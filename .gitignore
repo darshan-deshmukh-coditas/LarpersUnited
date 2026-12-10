@@ -4,7 +4,8 @@
 !.env.example
 
 # Factory runtime state
-var/
+var/*
+!var/.gitkeep
 .factory/
 
 # Build output

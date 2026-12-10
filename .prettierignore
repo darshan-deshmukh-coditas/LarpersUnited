@@ -1,0 +1,9 @@
+node_modules/
+dist/
+coverage/
+var/
+.factory/
+.claude/
+package-lock.json
+**/*.md
+**/*.html

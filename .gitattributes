@@ -1,0 +1,5 @@
+# Keep LF everywhere: bash scripts break on CRLF, and Prettier checks for LF.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
