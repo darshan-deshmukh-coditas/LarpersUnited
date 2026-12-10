@@ -79,6 +79,7 @@ flowchart LR
 | `<factory>/var/vault/<runId>/` | Sealed tests | Outside the target repo, so no coder worktree can ever see them (idea 2) |
 | `<factory>/var/worktrees/<runId>/<cardId>/` | One git worktree per card | Each card starts from a clean commit and can be reset |
 | `<factory>/var/map/<repoHash>/` | Repo map cache | Built once at preflight (§3) |
+| `<factory>/var/runs.json` | Run index: `runId → target` | `status`, `answer` and `resume` take no target path, so they look the run up here (`--target` overrides it). Written by `factory run` (M01). |
 
 **Shared types.** These are defined once in M01 (`src/core/schemas.ts`). Other modules import them and never redefine them.
 - **`Envelope`:** `{ agent, model, station, cardId?, status: "done" | "failed" | "blocked", why, evidence: { files, testOutput?, citations? }, payload }`

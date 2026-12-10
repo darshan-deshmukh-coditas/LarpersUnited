@@ -1,11 +1,225 @@
+#!/usr/bin/env node
 /**
- * Factory CLI entry point (spec §8): `factory run | status | answer | resume`.
+ * Factory CLI (M01, spec §0 "Hands off", §8): `factory run | status | answer | resume`.
  *
- * Placeholder from M00. M01 builds the real CLI skeleton.
+ * There is no command that edits code. In M01, `run` and `resume` drive the state machine with
+ * no-op stations; M14 plugs in the real ones. `status` prints `state.json` raw until M13.
  */
-export const COMMANDS = ["run", "status", "answer", "resume"] as const;
-export type Command = (typeof COMMANDS)[number];
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { Command, CommanderError } from "commander";
+import { config, loadConfig, setConfig } from "./core/config.js";
+import { DEFAULT_INDEX_FILE, RunIndex } from "./core/run-index.js";
+import { RunStore, runsDir } from "./core/run-store.js";
+import { systemClock, type Station } from "./core/station.js";
+import { runPipeline, type PipelineResult } from "./orchestrator/state-machine.js";
+import { noopStations } from "./orchestrator/stations.js";
+import { EventLog } from "./status/events.js";
 
-export function isCommand(value: string): value is Command {
-  return (COMMANDS as readonly string[]).includes(value);
+export const COMMANDS = ["run", "status", "answer", "resume"] as const;
+export type CommandName = (typeof COMMANDS)[number];
+
+export interface CliDeps {
+  /** Where `run` records runId -> target. Default `<factory>/var/runs.json`. */
+  indexFile?: string;
+  out?: (text: string) => void;
+  err?: (text: string) => void;
+  /** The station list; M14 passes the real one. Default: no-op stations. */
+  stations?: () => Station[];
 }
+
+/** An error the user can fix; printed without a stack. */
+class UsageError extends Error {}
+
+export function buildProgram(deps: CliDeps = {}): Command {
+  const out = deps.out ?? ((text: string) => process.stdout.write(text));
+  const err = deps.err ?? ((text: string) => process.stderr.write(text));
+  const index = new RunIndex(deps.indexFile ?? DEFAULT_INDEX_FILE);
+  const stations = deps.stations ?? noopStations;
+
+  const program = new Command("factory")
+    .description("Free-model dark software factory")
+    .helpCommand(false)
+    .exitOverride()
+    .configureOutput({ writeOut: out, writeErr: err });
+
+  program
+    .command("run")
+    .description("Start a run on a target repo")
+    .argument("<target>", "path of the target repo")
+    .requiredOption("--problem <file>", "the problem statement (Markdown)")
+    .action(async (target: string, options: { problem: string }) => {
+      const targetDir = path.resolve(target);
+      if (!existsSync(targetDir) || !statSync(targetDir).isDirectory()) {
+        throw new UsageError(`Target is not a folder: ${targetDir}`);
+      }
+      const problemFile = path.resolve(options.problem);
+      if (!existsSync(problemFile)) throw new UsageError(`Problem file not found: ${problemFile}`);
+
+      const windowMinutes = config().factory.run.windowMinutes;
+      const store = RunStore.create(
+        realpathSync.native(targetDir),
+        windowMinutes === undefined ? {} : { windowMinutes },
+      );
+      store.writeText("PROBLEM.md", readFileSync(problemFile, "utf8"));
+      index.record({ runId: store.runId, target: store.target, startedAt: store.loadState().startedAt });
+      out(`run ${store.runId} in ${store.dir}\n`);
+      await drive(store, stations(), out);
+    });
+
+  program
+    .command("status")
+    .description("Print the state of a run (the latest one if no id is given)")
+    .argument("[runId]")
+    .option("--target <path>", "look in this target repo instead of the run index")
+    .action((runId: string | undefined, options: { target?: string }) => {
+      const store = locate(index, runId, options.target);
+      out(readFileSync(store.stateFile, "utf8"));
+    });
+
+  program
+    .command("answer")
+    .description("Answer a human question")
+    .argument("<questionId>")
+    .argument("<text>")
+    .option("--target <path>", "look in this target repo instead of the run index")
+    .action((questionId: string, text: string, options: { target?: string }) => {
+      const store = findQuestion(index, questionId, options.target);
+      const answeredAt = new Date().toISOString();
+      store.updateState((state) => ({
+        ...state,
+        questions: state.questions.map((q) => (q.id === questionId ? { ...q, answer: text, answeredAt } : q)),
+      }));
+      const station = store.loadState().questions.find((q) => q.id === questionId)?.station ?? "understand";
+      const events = EventLog.open(store.eventsFile);
+      try {
+        events.append({ runId: store.runId, station, type: "question.answered", data: { questionId, text } });
+      } finally {
+        events.close();
+      }
+      out(`answered ${questionId} in run ${store.runId}\n`);
+    });
+
+  program
+    .command("resume")
+    .description("Continue a run from its persisted station")
+    .argument("<runId>")
+    .option("--target <path>", "look in this target repo instead of the run index")
+    .action(async (runId: string, options: { target?: string }) => {
+      const store = locate(index, runId, options.target);
+      out(`resume ${store.runId} from ${store.loadState().station}\n`);
+      await drive(store, stations(), out);
+    });
+
+  return program;
+}
+
+async function drive(store: RunStore, stations: Station[], out: (text: string) => void): Promise<void> {
+  const events = EventLog.open(store.eventsFile);
+  let result: PipelineResult;
+  try {
+    result = await runPipeline({ store, events, config: config(), clock: systemClock }, stations);
+  } finally {
+    events.close();
+  }
+  if (result.status === "failed") {
+    throw new UsageError(
+      `run ${store.runId} stopped at ${result.station}${result.note ? `: ${result.note}` : ""}`,
+    );
+  }
+  out(`run ${store.runId} done\n`);
+}
+
+/** Find a run by id (or the latest), through `--target` or the run index. */
+function locate(index: RunIndex, runId: string | undefined, target: string | undefined): RunStore {
+  if (target !== undefined) {
+    const id = runId ?? newestRunIn(target);
+    if (id === undefined) throw new UsageError(`No runs in ${path.resolve(target)}`);
+    return openRun(target, id);
+  }
+  const entry = runId === undefined ? index.latest() : index.find(runId);
+  if (!entry) {
+    throw new UsageError(
+      runId === undefined
+        ? "No runs recorded yet"
+        : `Unknown run ${runId} (not in ${index.file}; try --target)`,
+    );
+  }
+  return openRun(entry.target, entry.runId);
+}
+
+function openRun(target: string, runId: string): RunStore {
+  try {
+    return RunStore.open(target, runId);
+  } catch (error) {
+    throw new UsageError(error instanceof Error ? error.message : String(error));
+  }
+}
+
+function newestRunIn(target: string): string | undefined {
+  const dir = runsDir(target);
+  if (!existsSync(dir)) return undefined;
+  return readdirSync(dir)
+    .filter((name) => existsSync(path.join(dir, name, "state.json")))
+    .sort()
+    .at(-1);
+}
+
+/** The run that holds `questionId`, newest run first. */
+function findQuestion(index: RunIndex, questionId: string, target: string | undefined): RunStore {
+  const candidates =
+    target === undefined
+      ? index
+          .list()
+          .reverse()
+          .map((entry) => ({ target: entry.target, runId: entry.runId }))
+      : (existsSync(runsDir(target)) ? readdirSync(runsDir(target)).sort().reverse() : []).map((runId) => ({
+          target,
+          runId,
+        }));
+  for (const candidate of candidates) {
+    let store: RunStore;
+    try {
+      store = RunStore.open(candidate.target, candidate.runId);
+    } catch {
+      continue; // The target moved or the run was deleted.
+    }
+    if (store.loadState().questions.some((q) => q.id === questionId)) return store;
+  }
+  throw new UsageError(`No question ${questionId} in any known run`);
+}
+
+/** Run the CLI and return the exit code. */
+export async function main(argv: readonly string[], deps: CliDeps = {}): Promise<number> {
+  const err = deps.err ?? ((text: string) => process.stderr.write(text));
+  const program = buildProgram(deps);
+  if (argv.length === 0) {
+    err(program.helpInformation());
+    return 1;
+  }
+  try {
+    setConfig(loadConfig());
+    await program.parseAsync([...argv], { from: "user" });
+    return 0;
+  } catch (error) {
+    if (error instanceof CommanderError) return error.exitCode === 0 ? 0 : error.exitCode || 1;
+    const message = error instanceof Error ? error.message : String(error);
+    err(`factory: ${message}\n`);
+    if (!(error instanceof UsageError) && error instanceof Error && error.stack) err(`${error.stack}\n`);
+    return 1;
+  }
+}
+
+/** True when this file is the script node was started with (not when imported by tests). */
+function isEntryScript(): boolean {
+  const entry = process.argv[1];
+  if (entry === undefined) return false;
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(entry)).href;
+  } catch {
+    return false;
+  }
+}
+
+if (isEntryScript()) process.exitCode = await main(process.argv.slice(2));

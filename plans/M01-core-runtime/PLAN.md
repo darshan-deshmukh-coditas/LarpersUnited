@@ -66,6 +66,12 @@ FactoryEvent = { ts: string; runId: string; station: StationName; cardId?: strin
 - **The events table:** `events(id INTEGER PK, ts TEXT, run_id TEXT, station TEXT, card_id TEXT, type TEXT, data TEXT)` with an index on `(run_id, ts)`.
 - **Library choice:** `better-sqlite3`. It is synchronous and simple, and WAL lets the reporter and dashboard read while the orchestrator writes.
 
+## Decisions made while building
+
+- **Required env vars are per caller.** Every var in `.env.example` is optional in the schema. `loadConfig({ require: [...] })` names what a caller needs, and the error lists every missing one. A missing secret then stops only the station that needs it (§5, case c), and the M01 no-op run needs none.
+- **Finding a run.** `factory run` records `runId → target` in `<factory>/var/runs.json`. `status` (latest run when no id is given), `answer` (searches runs newest first for the question id) and `resume` look runs up there. Each takes `--target <path>` to skip the index. This adds options, not commands.
+- **`RunState.completed`** lists the stations that have ended. Resume skips them; `station` is the one running now, or the one that failed.
+
 ## Done when
 
 - A no-op run creates the run folder, `state.json` and `events.db`, and walks every station name in order.

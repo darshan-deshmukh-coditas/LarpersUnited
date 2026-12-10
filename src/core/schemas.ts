@@ -1,0 +1,146 @@
+/**
+ * Shared shapes that stations hand to each other (M01, spec §1 idea 5, §2, §3).
+ *
+ * The Zod schemas are the source of truth. Other modules import these and never redefine them.
+ */
+import { z } from "zod";
+
+/** Station names use the briefing's words [S4], in pipeline order. */
+export const STATION_NAMES = [
+  "understand",
+  "specify",
+  "plan",
+  "build",
+  "test",
+  "review",
+  "deploy",
+  "watch",
+] as const;
+export const StationNameSchema = z.enum(STATION_NAMES);
+export type StationName = z.infer<typeof StationNameSchema>;
+
+const nonEmpty = z.string().min(1);
+const isoTime = z.iso.datetime({ offset: true });
+
+/** A file:line pointer that backs a claim (reviewers must cite one, §2 station 5). */
+export const CitationSchema = z.object({ file: nonEmpty, line: z.number().int().nonnegative() });
+
+/**
+ * The written handoff: "who did what, and why" [S10]. Every agent output is wrapped in one.
+ * `why` is one or two sentences on the decision, 1–300 characters.
+ */
+export const EnvelopeSchema = z.object({
+  agent: nonEmpty,
+  model: nonEmpty,
+  station: StationNameSchema,
+  cardId: nonEmpty.optional(),
+  status: z.enum(["done", "failed", "blocked"]),
+  why: z.string().min(1).max(300),
+  evidence: z.object({
+    files: z.array(z.string()),
+    testOutput: z.string().optional(),
+    citations: z.array(CitationSchema).optional(),
+  }),
+  payload: z.unknown(),
+});
+export type Envelope = z.infer<typeof EnvelopeSchema>;
+
+/** One task card from the planner (§2 station 3). */
+export const CardSchema = z.object({
+  id: nonEmpty,
+  title: nonEmpty,
+  kind: z.enum(["build", "fix", "setup"]),
+  /** Criterion IDs from SPEC.md. */
+  criteria: z.array(nonEmpty).min(1),
+  layers: z.array(nonEmpty),
+  allowedFiles: z.array(nonEmpty).min(1),
+  targetSymbols: z.array(nonEmpty),
+  nearestPattern: nonEmpty.optional(),
+  sunsetComponents: z.array(nonEmpty).optional(),
+  ruleIds: z.array(nonEmpty),
+  testCommand: nonEmpty,
+  dependsOn: z.array(nonEmpty),
+  priority: z.number().int(),
+  contextTier: z.enum(["S", "M", "L"]),
+});
+export type Card = z.infer<typeof CardSchema>;
+
+/** A blocking question for a human (§5: only cases a, b and c). */
+export const QuestionSchema = z.object({
+  id: nonEmpty,
+  station: StationNameSchema,
+  cardId: nonEmpty.optional(),
+  reason: z.enum(["spec-conflict", "ladder-exhausted", "missing-secret"]),
+  text: nonEmpty,
+  askedAt: isoTime,
+  answer: z.string().optional(),
+  answeredAt: isoTime.optional(),
+});
+export type Question = z.infer<typeof QuestionSchema>;
+
+export const CardStateSchema = z.object({
+  status: z.enum(["queued", "building", "review", "committed", "parked"]),
+  attempts: z.number().int().nonnegative(),
+  startCommit: z.string().optional(),
+  model: z.string().optional(),
+  parkedReason: z.string().optional(),
+});
+export type CardState = z.infer<typeof CardStateSchema>;
+
+/** `state.json`: everything needed to resume a run. */
+export const RunStateSchema = z.object({
+  runId: nonEmpty,
+  /** Absolute path of the target repo. */
+  target: nonEmpty,
+  startedAt: isoTime,
+  /** The station running now, or the last one that ran; "done" once the pipeline finished. */
+  station: z.union([StationNameSchema, z.literal("done")]),
+  /** Stations that have ended, in order. Resume skips these. */
+  completed: z.array(StationNameSchema).default([]),
+  cards: z.record(z.string(), CardStateSchema),
+  gates: z.record(z.string(), z.object({ ok: z.boolean(), at: isoTime, log: z.string().optional() })),
+  questions: z.array(QuestionSchema),
+  clock: z.object({ windowMinutes: z.number().positive().optional(), startedAt: isoTime }),
+});
+export type RunState = z.infer<typeof RunStateSchema>;
+
+/** One row of the event log (§6). */
+export const FactoryEventSchema = z.object({
+  ts: isoTime,
+  runId: nonEmpty,
+  station: StationNameSchema,
+  cardId: nonEmpty.optional(),
+  type: nonEmpty,
+  data: z.unknown(),
+});
+export type FactoryEvent = z.infer<typeof FactoryEventSchema>;
+
+/** Thrown when an agent's output isn't a valid envelope. `issues` feeds M02's one repair retry. */
+export class EnvelopeError extends Error {
+  readonly issues: z.core.$ZodIssue[];
+
+  constructor(issues: z.core.$ZodIssue[]) {
+    const summary = issues.map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`).join("; ");
+    super(`Invalid envelope: ${summary}`);
+    this.name = "EnvelopeError";
+    this.issues = issues;
+  }
+}
+
+/** Validate an agent's output (an object or a JSON string) as an Envelope. */
+export function parseEnvelope(raw: unknown): Envelope {
+  let value = raw;
+  if (typeof raw === "string") {
+    try {
+      value = JSON.parse(raw) as unknown;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new EnvelopeError([
+        { code: "custom", path: [], message: `not valid JSON (${message})`, input: raw },
+      ]);
+    }
+  }
+  const result = EnvelopeSchema.safeParse(value);
+  if (!result.success) throw new EnvelopeError(result.error.issues);
+  return result.data;
+}
