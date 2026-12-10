@@ -32,19 +32,23 @@ Nothing.
 ## Design
 
 ```
-package.json           scripts: build, typecheck, lint, format:check, test, test:live, check
+package.json           engines node >=22.12 (Node 24 works; .nvmrc says 22); scripts: build, typecheck, lint,
+                       format:check, test, test:live, check; TypeScript pinned to 6.0.x (typescript-eslint
+                       doesn't support TS 7 yet)
 tsconfig.json          strict, ES2023, NodeNext
 eslint.config.mjs      typescript-eslint strict + no-floating-promises
 vitest.config.ts       projects: unit+integration (default), live (tag)
 .env.example           POTATO_CLIENT_ID, POTATO_CLIENT_SECRET, POTATO_REDIRECT_URI, POTATO_BASE_URL,
-                       NPM_THERIXAI_PASSWORD, one key per model provider (GEMINI_API_KEY, NVIDIA_API_KEY,
-                       OPENROUTER_API_KEY, GROQ_API_KEY, OPENCODE_API_KEY, ZAI_API_KEY),
-                       FACTORY_BACKEND_SKILL (path to backend-standards SKILL.md; M09)
+                       NPM_THERIXAI_USERNAME, NPM_THERIXAI_PASSWORD, one key per model provider (GEMINI_API_KEY, NVIDIA_API_KEY,
+                       OPENROUTER_API_KEY, GROQ_API_KEY, OPENCODE_API_KEY, ZAI_API_KEY)
 .gitignore             .env, var/, node_modules, dist, .factory/
 src/…                  folders from §8, each with an index.ts placeholder
-scripts/npm-login.sh   npm login against https://npm.therixai.com using NPM_THERIXAI_PASSWORD; never writes a token into the project .npmrc
+scripts/npm-login.sh   non-interactive login against https://npm.therixai.com: curl PUT /-/user/org.couchdb.user:<name>
+                       with NPM_THERIXAI_USERNAME + NPM_THERIXAI_PASSWORD (env, else .env); token goes to the
+                       user-level npm config only, never the project .npmrc; NPM_THERIXAI_REGISTRY overrides the
+                       URL (tests use a fake registry); 401 -> "registry 401", exit 1; unreachable -> exit 2
 test/fixtures/sample-app/
-test/support/          shared helpers (tmp git repo, fixture copy)
+test/support/          shared helpers (tmp git repo, fixture copy, run/npmRun/envWith, fake registry, bash path)
 var/                   runtime state (vault, worktrees, map); git-ignored
 ```
 

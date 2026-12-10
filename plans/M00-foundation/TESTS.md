@@ -4,7 +4,7 @@ These tests come from the M00 "Done when" list and §7d. They are written before
 
 | ID | Asserts | Level | File |
 |---|---|---|---|
-| M00.T01 | `npm run check` exits 0 on a clean clone (smoke: a trivial test exists and runs) | integration | `test/m00/check.test.ts` |
+| M00.T01 | Every part of `npm run check` except Vitest (`typecheck`, `lint`, `format:check`) exits 0, and a trivial test runs. Vitest itself isn't re-run from inside a test (it would recurse); the outer `npm run check` covers it. | integration | `test/m00/check.test.ts` |
 | M00.T02 | `.env` is git-ignored and `.env.example` lists every variable name in the PLAN, with no values | unit | `test/m00/env-example.test.ts` |
 | M00.T03 | `tmpRepo(fixture)` copies the sample app into a fresh temp dir, runs `git init`, makes one commit and returns its path and commit SHA | integration | `test/support/tmp-repo.test.ts` |
 | M00.T04 | In that temp copy, the sample app's `npm run typecheck`, `npm run lint` and `npm test` all exit 0 | integration | `test/m00/sample-app.test.ts` |

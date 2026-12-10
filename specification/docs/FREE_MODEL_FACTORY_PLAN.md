@@ -59,7 +59,7 @@ The first criterion counts most by far, and on a close call "the factory whose w
 6. **The final status format, and where judges read it.** The slide is marked *Draft* [S20].
 7. **The free model list** the organizer promised [S19, S21].
 8. **Does the Buildathon codebase already use Sunset UI?** If yes: which version is pinned, and are `SunsetProvider`, the committed `.npmrc` and the ESLint plugin already in place? If no: do new screens bring Sunset in next to the existing components (our default, §7d setup card)? On Codisoc this matters, because `frontend-standards` builds screens from shadcn components copied into the app, and `sunset/no-foreign-ui-imports` rejects a copied `components/ui`. Our default is that the Coditas-wide pack wins on new screens and old screens stay as they are.
-9. **Sunset access and contrast.** Can we get the read-only CI account's `NPM_THERIXAI_PASSWORD`, and will the Buildathon network reach `https://npm.therixai.com`? Do the judges expect `contrast="aa"` (meets WCAG 2.2 AA, our default, UI-18) or Sunset's default house look?
+9. **Sunset access and contrast.** Can we get the read-only CI account's username and `NPM_THERIXAI_PASSWORD`, and will the Buildathon network reach `https://npm.therixai.com`? Do the judges expect `contrast="aa"` (meets WCAG 2.2 AA, our default, UI-18) or Sunset's default house look?
 
 ---
 
@@ -435,7 +435,7 @@ Tokens: access token and ID token are RS256 JWTs valid 7 days. The refresh token
 | Topic | Fact |
 |---|---|
 | Registry | `https://npm.therixai.com`. The project's committed `.npmrc` has `@coditas-ai:registry=https://npm.therixai.com/`. A personal token lives only in `~/.npmrc`, never in the project. It lasts 30 days, and an expired one gives a 401 on install. |
-| CI access | No personal token. The read-only CI account's password is the secret `NPM_THERIXAI_PASSWORD`, and `scripts/npm-login.sh` logs in before `npm ci`. In Docker the password is a build secret, so it never lands in an image layer. |
+| CI access | No personal token. The read-only CI account's username is `NPM_THERIXAI_USERNAME` and its password the secret `NPM_THERIXAI_PASSWORD`; `scripts/npm-login.sh` logs in before `npm ci` (non-interactive: `PUT /-/user/org.couchdb.user:<name>`, token written only to the user-level npm config). In Docker the password is a build secret, so it never lands in an image layer. |
 | Install | `npm install @coditas-ai/sunset-ui recharts`. Peer dependencies: `react`/`react-dom` 19.2+ and `recharts` 3.8+. recharts is needed even with no charts. |
 | Versions | 0.x, so a minor release can break things and a patch never does. **The factory pins the exact version for the run** and reads `CHANGELOG.md` before any minor upgrade, which never happens during a run. |
 | Entry points | One per component, e.g. `@coditas-ai/sunset-ui/button`. A Next.js App Router page uses these, because the main entry ships every component. |
@@ -558,11 +558,11 @@ Also fix three gaps in the current skills:
 
 ## 8. Tech stack
 
-- **Orchestrator:** Node 22 + TypeScript (our stack). A plain state machine plus a `p-queue` per pool. No agent framework is needed.
+- **Orchestrator:** Node 22 + TypeScript (our stack). `engines` is `>=22.12`, so Node 24 works too; `.nvmrc` says 22. TypeScript is pinned to 6.0.x because typescript-eslint doesn't support TypeScript 7 yet. A plain state machine plus a `p-queue` per pool. No agent framework is needed.
 - **Coding agent:** **OpenCode** in headless mode (`opencode run --model … --agent …`). It is model-agnostic, Zen free models only work through it, and the organizer suggested it. The orchestrator gives each card its own git worktree.
 - **Thinking and review calls:** direct OpenAI-compatible HTTP calls (no tools needed), with Zod-validated JSON output plus one repair retry on the fast model.
 - **Checks:** existing `npm run typecheck/lint/test:be`, Vitest, Supertest, Playwright + axe, gitleaks, semgrep, dependency-cruiser, autocannon, Lighthouse CI, and the ESLint plugin shipped in `@coditas-ai/sunset-ui/eslint` (ESLint 9 + the typescript-eslint parser).
-- **Sunset UI:** `@coditas-ai/sunset-ui` pinned to an exact version, from the private registry `https://npm.therixai.com`. Access is the read-only CI account: `NPM_THERIXAI_PASSWORD` in the factory's `.env` (git-ignored) and `scripts/npm-login.sh` before every `npm ci`. The factory uses the codebase's `scripts/npm-login.sh` if it has one, otherwise its own copy. No personal token is used.
+- **Sunset UI:** `@coditas-ai/sunset-ui` pinned to an exact version, from the private registry `https://npm.therixai.com`. Access is the read-only CI account: `NPM_THERIXAI_USERNAME` and `NPM_THERIXAI_PASSWORD` in the factory's `.env` (git-ignored) and `scripts/npm-login.sh` before every `npm ci`. The factory uses the codebase's `scripts/npm-login.sh` if it has one, otherwise its own copy. No personal token is used.
 - **Deploy:** the codebase's own production build. The preview is a second local instance (or the organizer's target, open question 4). Rollback restores the last good git tag and rebuilds. If the build uses Docker, `NPM_THERIXAI_PASSWORD` is passed as a build secret so it never lands in an image layer.
 - **Storage:** files under `.factory/`, plus SQLite for events.
 - **Dashboard:** Vite + React served on `localhost:4317`.

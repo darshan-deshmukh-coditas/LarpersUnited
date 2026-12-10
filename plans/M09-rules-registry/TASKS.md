@@ -16,7 +16,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - [ ] Status
 - **Files:** `rules/sources/backend-standards.SKILL.md`, `rules/sources/frontend-standards.SKILL.md`, `scripts/sync-skill-sources.ts`
 - **Steps:**
-  1. Copy `~/.claude/skills/backend-standards/SKILL.md` (path from `FACTORY_BACKEND_SKILL`) and `.claude/skills/frontend-standards/SKILL.md` into `rules/sources/`, with their sha256 in a header.
+  1. Copy `.claude/skills/backend-standards/SKILL.md` and `.claude/skills/frontend-standards/SKILL.md` (both in this repo since M00) into `rules/sources/`, with their sha256 in a header.
   2. Record the decision (vendor vs. read live) under Open items in PLAN.md.
 - **Done when:** both copies exist, and the sync script refreshes them.
 

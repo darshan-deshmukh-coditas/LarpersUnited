@@ -10,7 +10,8 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** registration is confirmed, and the questions are sent with the date noted in spec §0.
 
 ### M00.02 Scaffold the factory repo
-- [ ] Status
+- [x] Status
+  - Note: Repo already existed, so no `git init`. Node `>=22.12` (runs on 24), TypeScript 6.0.3 (typescript-eslint doesn't support TS 7), typescript-eslint `strictTypeChecked`. Also added `tsconfig.build.json`, `.prettierignore` (Markdown and HTML docs are hand-formatted) and `.nvmrc`. T01 runs the gate minus Vitest to avoid recursion (TESTS.md updated).
 - **Files:** `package.json`, `tsconfig.json`, `eslint.config.mjs`, `.prettierrc`, `vitest.config.ts`, `.gitignore`, `src/**/index.ts` placeholders from the §8 layout, `var/.gitkeep`
 - **Tests:** M00.T01
 - **Steps:**
@@ -22,19 +23,22 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M00.T01 passes.
 
 ### M00.03 Env handling
-- [ ] Status
+- [x] Status
+  - Note: Added `NPM_THERIXAI_USERNAME`, needed for a non-interactive login (spec §7d and §8 updated). Dropped `FACTORY_BACKEND_SKILL`: the backend-standards skill is now in the repo at `.claude/skills/backend-standards/`.
 - **Files:** `.env.example`, `.gitignore`
 - **Tests:** M00.T02
 - **Done when:** M00.T02 passes. `.env` is ignored, and every name in the PLAN is listed with an empty value.
 
 ### M00.04 Sample target app
-- [ ] Status
+- [x] Status
+  - Note: Single package (not workspaces): `server/` (Express 5) + `src/` (React 19, Vite 8), Vitest 5 with jsdom only for the page test. `start` serves the built page and the API on `PORT` (default 3001). Its `.gitignore` uses `node_modules` with no slash so a linked `node_modules` is ignored too.
 - **Files:** `test/fixtures/sample-app/**` (Express backend with `GET /api/items` + Supertest test; Vite React page listing items with one button + Vitest test; its own `package.json` with `typecheck`, `lint`, `test`, `build`, `start` scripts)
 - **Tests:** M00.T04
 - **Done when:** the sample app's own scripts pass when run from a copy.
 
 ### M00.05 Temp repo helper
-- [ ] Status
+- [x] Status
+  - Note: Dependencies install once with `npm ci` into `var/cache/fixture-deps/<name>-<lockhash>/` and are linked in (a junction on Windows) after the baseline commit. Option `deps: "none"` skips them. The first run takes about 2 minutes.
 - **Files:** `test/support/tmp-repo.ts`, `test/support/tmp-repo.test.ts`
 - **Tests:** M00.T03, M00.T04
 - **Steps:**
@@ -51,16 +55,18 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
   - Put `POTATO_CLIENT_ID`, `POTATO_CLIENT_SECRET`, `POTATO_REDIRECT_URI` and `POTATO_BASE_URL` straight into `.env`. The secret is shown only once.
 - **Tests:** M00.T08
 - **Done when:** M00.T08 passes.
+- Note: `test/live/potato-cc.live.test.ts` is written. It reads `token_endpoint` from Potato's OIDC discovery and uses `client_secret_post`, which discovery lists. It skips until the credentials are in `.env`.
 
 ### M00.07 (human) Get Sunset registry access
 - [ ] Status
 - **Do:**
-  - Get the read-only CI account's `NPM_THERIXAI_PASSWORD` into `.env`.
+  - Get the read-only CI account's `NPM_THERIXAI_USERNAME` and `NPM_THERIXAI_PASSWORD` into `.env`.
   - Confirm that `https://npm.therixai.com` is reachable from the Buildathon network (open question 9).
 - **Done when:** the password is in `.env`, and the reachability answer is recorded in spec §0.
 
 ### M00.08 `scripts/npm-login.sh`
-- [ ] Status
+- [x] Status
+  - Note: Uses curl `PUT /-/user/org.couchdb.user:<name>`, with the password on stdin. Reads env, falling back to `.env`. `NPM_THERIXAI_REGISTRY` overrides the URL. Exit 2 means the registry can't be reached. On Windows, tests run Git Bash and replace env names case-insensitively (`envWith`), because an inherited `NPM_CONFIG_USERCONFIG` otherwise wins. T07 is written and skips until M00.07 and M00.09 are done.
 - **Files:** `scripts/npm-login.sh`, `test/m00/npm-login.test.ts`, `test/support/fake-registry.ts`
 - **Tests:** M00.T05, M00.T06, M00.T07
 - **Steps:**
