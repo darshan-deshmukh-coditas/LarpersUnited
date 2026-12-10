@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Free-model dark factory</title>
+<meta name="claude:search" content="A design page for an autonomous software factory that runs only on free LLMs. A large flowchart shows stations from preflight through spec, planning, a per-card build loop with code gates and reviewers, sealed tests, and shipping. Tables cover agent roles, context tiers, model pools, the retry ladder, status reporting, standards additions and a build schedule.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Urbanist:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical design for colleagues, dense and ordered
+   IDEA an assembly-line floor plan: stations in zones, the work piece (a task card) moving through
+   PICTURE one wide flowchart of the factory floor, zones tinted by who works there
+   COLOUR Coditas: violet for model stations, turquoise for code stations, torch red for the human
+   TYPE Urbanist display + Inter text (Coditas brand)
+   LAYOUT violet title band, the floor plan full width under it, then reference sections */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121016);--ink:light-dark(#171717,#ECE9F2);--muted:light-dark(#625a73,#a9a2b8);--line:light-dark(#EBE9EF,#2c2836);--card:light-dark(#ffffff,#1b1822);--vi:light-dark(#9900E6,#c46bff);--tq:light-dark(#0a8fa3,#11CAE6);--rd:light-dark(#d4002f,#ff5a7e);--soft:light-dark(#f5f5f5,#1a1720)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Urbanist,Inter,sans-serif;line-height:1.08;letter-spacing:-.02em;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,52px);font-weight:800}
+h2{font-size:clamp(24px,3vw,32px);font-weight:700;margin-bottom:10px}
+h3{font-size:18px;font-weight:700;margin-bottom:6px}
+p{margin:0 0 12px;max-width:70ch}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:#9900E6;color:#fff}
+.top p{color:#f3e6ff;font-size:18px;max-width:78ch;margin-top:14px}
+.top .meta{font-size:14px;color:#e2c8ff;margin-top:6px}
+nav.scroll{display:flex;gap:6px;flex-wrap:nowrap;padding:10px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg)}
+nav.scroll a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;font-weight:500;padding:10px 12px;border-radius:8px}
+nav.scroll a:hover,nav.scroll a:focus-visible{background:var(--soft);color:var(--vi);outline:none}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+.scroll{overflow-x:auto}
+figure{margin:0}
+.floor{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:8px}
+.floor svg{display:block;width:100%;min-width:960px;height:auto;color:var(--ink)}
+figcaption{font-size:14px;color:var(--muted);margin-top:10px;max-width:none}
+.key{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;color:var(--muted);margin-top:8px}
+.key i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:6px;border:2px solid}
+svg text{font:12px Inter,sans-serif;fill:currentColor;paint-order:stroke;stroke:var(--card);stroke-width:3px}
+svg .zl{font:700 13px Urbanist,Inter,sans-serif}
+svg .zs{font-size:11px;fill:var(--muted)}
+svg .el{font-size:11px;fill:var(--muted)}
+svg .z{stroke:none}
+svg .za{fill:color-mix(in srgb,var(--tq) 9%,var(--card))}
+svg .zb{fill:color-mix(in srgb,var(--vi) 8%,var(--card))}
+svg .zc{fill:color-mix(in srgb,var(--vi) 4%,color-mix(in srgb,var(--tq) 6%,var(--card)))}
+svg .zd{fill:color-mix(in srgb,var(--tq) 9%,var(--card))}
+svg .n rect{fill:var(--card);stroke-width:1.6}
+svg .m rect{stroke:var(--vi)}
+svg .c rect{stroke:var(--tq)}
+svg .h rect{stroke:var(--rd);stroke-dasharray:5 4}
+svg .v rect{stroke:var(--muted);stroke-dasharray:4 3}
+svg .pill rect{fill:var(--vi);stroke:none}
+svg .pill text{fill:#fff;stroke:none;font-weight:600}
+svg .b{font-weight:600}
+svg .e{stroke:currentColor;stroke-width:1.4;fill:none;opacity:.75}
+svg .d{stroke-dasharray:5 4}
+svg .er{stroke:var(--rd);opacity:1}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px 36px}
+.idea{border-top:2px solid var(--line);padding-top:12px}
+.idea b{display:block;font-family:Urbanist,Inter,sans-serif;font-size:18px;margin-bottom:4px}
+.idea span{font-size:15px;color:var(--muted)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-weight:600;font-size:13px;color:var(--muted);border-bottom:2px solid var(--line);padding:8px 10px}
+td{border-bottom:1px solid var(--line);padding:9px 10px;vertical-align:top}
+td:first-child{font-weight:600}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.t-m{background:color-mix(in srgb,var(--vi) 14%,transparent);color:var(--vi)}
+.t-c{background:color-mix(in srgb,var(--tq) 16%,transparent);color:var(--tq)}
+.t-h{background:color-mix(in srgb,var(--rd) 14%,transparent);color:var(--rd)}
+.alt{background:var(--soft)}
+.tiers{display:grid;gap:14px;margin-top:8px}
+.tier{display:grid;grid-template-columns:120px minmax(0,1fr);gap:14px;align-items:center}
+.tier .lab b{display:block;font-family:Urbanist,Inter,sans-serif;font-size:18px}
+.tier .lab span{font-size:13px;color:var(--muted)}
+.bar{display:flex;height:40px;border-radius:8px;overflow:hidden;border:1px solid var(--line)}
+.bar div{display:flex;align-items:center;padding:0 8px;font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;color:#fff}
+.s1{background:#5B0FFE}.s2{background:#9900E6}.s3{background:#0a8fa3}.s4{background:#11CAE6;color:#171717!important}.s5{background:#FF174F}.s6{background:var(--soft);color:var(--muted)!important}
+.ladder{display:grid;gap:8px;margin-top:6px}
+.rung{display:grid;grid-template-columns:110px minmax(0,1fr);gap:14px;align-items:center;padding:12px 14px;border-radius:10px;background:var(--card);border:1px solid var(--line)}
+.rung b{font-family:Urbanist,Inter,sans-serif;font-size:16px;white-space:nowrap}
+.rung:last-child{border-color:var(--rd)}
+pre{background:#171717;color:#ECE9F2;border-radius:12px;padding:18px;font:14px/1.6 ui-monospace,Consolas,monospace;margin:0}
+pre .k{color:#7fe3f2}
+.split{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:28px;align-items:start}
+ul{margin:0 0 12px;padding-left:20px}li{margin-bottom:6px}
+.note{font-size:14px;color:var(--muted)}
+footer{font-size:14px;color:var(--muted);border-top:1px solid var(--line)}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--muted);font-weight:500;font-size:12px}.stack td:empty{display:none}.tier{grid-template-columns:1fr}.rung{grid-template-columns:1fr;gap:4px}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band top">
+  <div class="wrap">
+    <h1>Free-model dark factory</h1>
+    <p>Code runs the line and free models work the stations. Big-context models think, small-context models build one self-contained card at a time, a different model family checks every card, and sealed tests stand in for the judges' hidden ones. A human is called only when a card blocks everything else.</p>
+    <div class="meta">Design for the AI FwD Buildathon, Sat 12 Dec 2026 · Codisoc monorepo · free cloud models only</div>
+  </div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+  <a href="#floor">Flowchart</a><a href="#ideas">Principles</a><a href="#roles">Agents</a><a href="#context">Context</a><a href="#models">Models</a><a href="#ladder">Retries</a><a href="#status">Status</a><a href="#standards">Standards</a><a href="#build">Build order</a><a href="#risks">Risks</a>
+</nav>
+
+<section class="band" id="floor">
+  <div class="wrap">
+    <figure>
+      <div class="floor scroll">
+        <svg viewBox="0 0 1200 510" role="img" aria-label="Factory flowchart: preflight, thinking stations producing a spec, sealed tests and task cards, a per-card build loop of coder, code gates and reviewers with retries, then integration with regression and sealed tests, acceptance review, merge gate and output. A human is asked only when the retry ladder is exhausted.">
+          <defs>
+            <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+            <marker id="ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#FF174F"/></marker>
+          </defs>
+          <!-- zones -->
+          <rect class="z za" x="20" y="56" width="172" height="368" rx="12"/>
+          <rect class="z zb" x="208" y="56" width="334" height="368" rx="12"/>
+          <rect class="z zc" x="556" y="56" width="386" height="368" rx="12"/>
+          <rect class="z zd" x="956" y="56" width="224" height="368" rx="12"/>
+          <text class="zl" x="34" y="80">Preflight</text><text class="zs" x="104" y="80">code</text>
+          <text class="zl" x="222" y="80">Think</text><text class="zs" x="266" y="80">large-context models</text>
+          <text class="zl" x="570" y="80">Build loop</text><text class="zs" x="645" y="80">per card</text>
+          <text class="zl" x="970" y="80">Verify and ship</text>
+
+          <!-- preflight -->
+          <g class="n pill"><rect x="35" y="88" width="140" height="44" rx="22"/><text x="105" y="114" text-anchor="middle">Problem in · CLI</text></g>
+          <g class="n c"><rect x="35" y="168" width="140" height="44" rx="8"/><text x="105" y="186" text-anchor="middle" class="b">Ping every model</text><text x="105" y="203" text-anchor="middle" class="el">probe tool calls</text></g>
+          <g class="n c"><rect x="35" y="238" width="140" height="44" rx="8"/><text x="105" y="256" text-anchor="middle" class="b">Baseline tests</text><text x="105" y="273" text-anchor="middle" class="el">install · lint · suite</text></g>
+          <g class="n c"><rect x="35" y="308" width="140" height="44" rx="8"/><text x="105" y="326" text-anchor="middle" class="b">Repo map</text><text x="105" y="343" text-anchor="middle" class="el">symbols + summaries</text></g>
+          <path class="e" d="M105,132 V166" marker-end="url(#ah)"/>
+          <path class="e" d="M105,212 V236" marker-end="url(#ah)"/>
+          <path class="e" d="M105,282 V306" marker-end="url(#ah)"/>
+          <path class="e" d="M175,330 H198 V120 H228" marker-end="url(#ah)"/>
+
+          <!-- think -->
+          <g class="n m"><rect x="230" y="98" width="140" height="44" rx="8"/><text x="300" y="125" text-anchor="middle" class="b">Spec writer A</text></g>
+          <g class="n m"><rect x="385" y="98" width="140" height="44" rx="8"/><text x="455" y="125" text-anchor="middle" class="b">Spec writer B</text></g>
+          <g class="n m"><rect x="305" y="173" width="145" height="44" rx="8"/><text x="377" y="191" text-anchor="middle" class="b">Spec judge</text><text x="377" y="208" text-anchor="middle" class="el">merge · assumptions</text></g>
+          <g class="n m"><rect x="230" y="253" width="140" height="44" rx="8"/><text x="300" y="271" text-anchor="middle" class="b">Planner</text><text x="300" y="288" text-anchor="middle" class="el">task cards (DAG)</text></g>
+          <g class="n m"><rect x="385" y="253" width="140" height="44" rx="8"/><text x="455" y="271" text-anchor="middle" class="b">Sealed test author</text><text x="455" y="288" text-anchor="middle" class="el">other model family</text></g>
+          <g class="n m"><rect x="230" y="328" width="140" height="44" rx="8"/><text x="300" y="346" text-anchor="middle" class="b">Plan checker</text><text x="300" y="363" text-anchor="middle" class="el">coverage · card size</text></g>
+          <g class="n v"><rect x="385" y="328" width="140" height="44" rx="8"/><text x="455" y="346" text-anchor="middle" class="b">Test vault</text><text x="455" y="363" text-anchor="middle" class="el">outside the repo</text></g>
+          <path class="e" d="M300,142 L340,171" marker-end="url(#ah)"/>
+          <path class="e" d="M455,142 L415,171" marker-end="url(#ah)"/>
+          <path class="e" d="M350,217 L310,251" marker-end="url(#ah)"/>
+          <path class="e" d="M405,217 L445,251" marker-end="url(#ah)"/>
+          <path class="e" d="M300,297 V326" marker-end="url(#ah)"/>
+          <path class="e d" d="M455,297 V326" marker-end="url(#ah)"/>
+          <path class="e" d="M300,372 V400 H548 V125 H578" marker-end="url(#ah)"/>
+          <text class="el" x="430" y="394" text-anchor="middle">cards</text>
+
+          <!-- build loop -->
+          <g class="n c"><rect x="580" y="103" width="140" height="44" rx="8"/><text x="650" y="121" text-anchor="middle" class="b">Card queue</text><text x="650" y="138" text-anchor="middle" class="el">ready cards first</text></g>
+          <g class="n m"><rect x="580" y="178" width="140" height="44" rx="8"/><text x="650" y="196" text-anchor="middle" class="b">Coder · OpenCode</text><text x="650" y="213" text-anchor="middle" class="el">fresh session, 1 card</text></g>
+          <g class="n c"><rect x="580" y="258" width="140" height="44" rx="8"/><text x="650" y="276" text-anchor="middle" class="b">Code gates</text><text x="650" y="293" text-anchor="middle" class="el">scope·types·lint·tests</text></g>
+          <g class="n m"><rect x="770" y="258" width="160" height="44" rx="8"/><text x="850" y="276" text-anchor="middle" class="b">Reviewers ×4</text><text x="850" y="293" text-anchor="middle" class="el">standards·security·tests·UI</text></g>
+          <g class="n c"><rect x="780" y="178" width="140" height="44" rx="8"/><text x="850" y="205" text-anchor="middle" class="b">Commit card</text></g>
+          <g class="n c"><rect x="595" y="343" width="300" height="44" rx="8"/><text x="745" y="361" text-anchor="middle" class="b">Failure note → reset worktree</text><text x="745" y="378" text-anchor="middle" class="el">retry fresh · switch model family on attempt 3</text></g>
+          <path class="e" d="M650,147 V176" marker-end="url(#ah)"/>
+          <path class="e" d="M650,222 V256" marker-end="url(#ah)"/>
+          <path class="e" d="M720,280 H768" marker-end="url(#ah)"/>
+          <text class="el" x="744" y="272" text-anchor="middle">pass</text>
+          <path class="e" d="M850,258 V224" marker-end="url(#ah)"/>
+          <text class="el" x="858" y="245">approve</text>
+          <path class="e" d="M850,178 V125 H722" marker-end="url(#ah)"/>
+          <text class="el" x="786" y="118" text-anchor="middle">next card</text>
+          <path class="e" d="M650,302 V341" marker-end="url(#ah)"/>
+          <text class="el" x="642" y="326" text-anchor="end">fail</text>
+          <path class="e" d="M850,302 V341" marker-end="url(#ah)"/>
+          <text class="el" x="858" y="326">changes</text>
+          <path class="e" d="M595,365 H570 V200 H578" marker-end="url(#ah)"/>
+
+          <!-- verify -->
+          <g class="n c"><rect x="1000" y="128" width="140" height="44" rx="8"/><text x="1070" y="146" text-anchor="middle" class="b">Regression + sealed</text><text x="1070" y="163" text-anchor="middle" class="el">throwaway copy</text></g>
+          <g class="n m"><rect x="1000" y="208" width="140" height="44" rx="8"/><text x="1070" y="226" text-anchor="middle" class="b">Acceptance review</text><text x="1070" y="243" text-anchor="middle" class="el">spec vs final diff</text></g>
+          <g class="n c"><rect x="1000" y="288" width="140" height="44" rx="8"/><text x="1070" y="306" text-anchor="middle" class="b">Merge gate</text><text x="1070" y="323" text-anchor="middle" class="el">every check ran</text></g>
+          <g class="n pill"><rect x="1000" y="360" width="140" height="44" rx="22"/><text x="1070" y="386" text-anchor="middle">Branch + report</text></g>
+          <path class="e" d="M920,200 H948 V150 H998" marker-end="url(#ah)"/>
+          <text class="el" x="962" y="142">done</text>
+          <path class="e" d="M1070,172 V206" marker-end="url(#ah)"/>
+          <path class="e" d="M1070,252 V286" marker-end="url(#ah)"/>
+          <path class="e" d="M1070,332 V358" marker-end="url(#ah)"/>
+          <path class="e d" d="M1070,128 V94 H650 V101" marker-end="url(#ah)"/>
+          <text class="el" x="880" y="89" text-anchor="middle">failures → fix cards (message only, never test source)</text>
+
+          <!-- human + status -->
+          <g class="n h"><rect x="655" y="448" width="180" height="44" rx="8"/><text x="745" y="466" text-anchor="middle" class="b">Ask a human</text><text x="745" y="483" text-anchor="middle" class="el">only if a card blocks the rest</text></g>
+          <path class="e d er" d="M745,387 V446" marker-end="url(#ahr)"/>
+          <text class="el" x="753" y="424">ladder exhausted</text>
+          <g class="n c"><rect x="35" y="448" width="400" height="44" rx="8"/><text x="235" y="466" text-anchor="middle" class="b">Status reporter · every 3 min</text><text x="235" y="483" text-anchor="middle" class="el">reads every station's event log → status.md + dashboard</text></g>
+        </svg>
+      </div>
+      <div class="key"><span><i style="border-color:var(--vi)"></i>model call</span><span><i style="border-color:var(--tq)"></i>code, no model</span><span><i style="border-color:var(--rd);border-style:dashed"></i>human, rare</span><span><i style="border-color:var(--muted);border-style:dashed"></i>hidden from the coder</span></div>
+      <figcaption>One task card moves through the loop at a time per worktree. Failed checks always send work back, never forward. Acceptance gaps also become fix cards.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="band alt" id="ideas">
+  <div class="wrap">
+    <h2>Seven principles, each borrowed from a working factory</h2>
+    <div class="grid2">
+      <div class="idea"><b>Code runs the line</b><span>A deterministic orchestrator owns order, gates, git and retries. One factory's LLM dispatcher invented runs for work that didn't exist. (Super Simple Software Factory, dark-factory-experiment)</span></div>
+      <div class="idea"><b>Nobody marks their own homework</b><span>Sealed acceptance tests come from the spec, are written by another model family, and are stored outside the repo. The coder sees only failure messages. (DUBSOpenHub dark-factory)</span></div>
+      <div class="idea"><b>Small context is a packaging problem</b><span>Coders get one self-contained card with its code, rules and criteria inlined. They are never told to "go read the spec". (LoopTroop beads, APM)</span></div>
+      <div class="idea"><b>Throw failed sessions away</b><span>Reset to the card's start commit, write a five-line failure note, start fresh. Correct format slips in place. (LoopTroop, GSD)</span></div>
+      <div class="idea"><b>Trust the diff, not the narration</b><span>Every agent returns a typed envelope, and gates compare its claims with the real diff and test run. (SSSF)</span></div>
+      <div class="idea"><b>A rule nobody checks is a wish</b><span>Each standard becomes a rule card: the rule, where it lives, and which linter, test or reviewer checks it. (Buildathon brief)</span></div>
+      <div class="idea"><b>Rate limits are the real enemy</b><span>A router spreads calls across providers, tracks daily budgets, and falls back across model families on a 429.</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="roles">
+  <div class="wrap">
+    <h2>One job per agent, and reviewers never share the coder's model family</h2>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>Agent</th><th>Job</th><th>Context it gets</th><th>Model pool</th></tr></thead>
+      <tbody>
+        <tr><td>Spec writers ×2 + judge</td><td>Problem → SPEC.md with verbatim acceptance criteria, API contract, UI states, assumptions</td><td>Problem, repo-map summary, standards index</td><td><span class="tag t-m">think-L</span></td></tr>
+        <tr><td>Sealed test author</td><td>Supertest and Playwright acceptance tests from the spec only. They must fail before any code is built.</td><td>Spec, route and component contracts</td><td><span class="tag t-m">think-M · other family</span></td></tr>
+        <tr><td>Planner + checker</td><td>Task-card DAG. Every criterion covered, every card fits its budget, parallel cards touch different files.</td><td>Spec, repo map, module summaries</td><td><span class="tag t-m">think-L</span></td></tr>
+        <tr><td>Backend / frontend coder</td><td>One card in a fresh OpenCode session, editing only its allowed files</td><td>The card alone, about 6–12K tokens</td><td><span class="tag t-m">code-S</span></td></tr>
+        <tr><td>Standards reviewer</td><td>backend-standards / frontend-standards rule cards for the touched layers</td><td>Diff + matching rule cards</td><td><span class="tag t-m">review-M</span></td></tr>
+        <tr><td>Security reviewer</td><td>OWASP API Top 10, object-level authorization (BOLA), injection, secrets</td><td>Diff + gitleaks and semgrep output</td><td><span class="tag t-m">review-M</span></td></tr>
+        <tr><td>Test reviewer</td><td>Do tests assert behaviour? Are 401, 403, 400 and empty states covered?</td><td>Test diff + card criteria</td><td><span class="tag t-m">review-M</span></td></tr>
+        <tr><td>UI reviewer</td><td>Phone and desktop screenshots vs the design mock, axe report</td><td>Screenshots + mock + axe JSON</td><td><span class="tag t-m">vision</span></td></tr>
+        <tr><td>Acceptance reviewer</td><td>Final diff vs spec. Each gap becomes a fix card.</td><td>Spec, diff summary, test report</td><td><span class="tag t-m">think-L</span></td></tr>
+        <tr><td>Gates, router, status</td><td>Scope, typecheck, lint, tests, protected paths, budgets, status block</td><td>—</td><td><span class="tag t-c">code</span></td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section class="band alt" id="context">
+  <div class="wrap split">
+    <div>
+      <h2>The packer fills each model's window, never more</h2>
+      <p>Every prompt is assembled by code from budgeted parts. The coder's window size, declared in <code>models.yaml</code>, decides how much code it sees.</p>
+      <ul>
+        <li><b>Stable prefix first:</b> the role prompt and output schema stay identical across calls, so providers can cache them.</li>
+        <li><b>Only the matching rules:</b> 5–10 rule cards for the layers this card touches (route, service, repo, migration, page, form, table).</li>
+        <li><b>Truncated tool output:</b> the first lines plus the last 40, with a handle to fetch the rest.</li>
+        <li><b>Fresh session at about 60% full:</b> quality drops well before the limit.</li>
+        <li><b>Whole-file edits for small files:</b> search/replace is normalized for whitespace and quotes.</li>
+        <li><b>Handoffs are files:</b> each station writes to <code>.factory/runs/&lt;id&gt;/</code>, so any run can resume.</li>
+      </ul>
+    </div>
+    <div class="tiers" aria-label="Prompt composition by context tier">
+      <div class="tier"><div class="lab"><b>S · ≤32K</b><span>small coder</span></div><div class="bar"><div class="s1" style="width:16%">prefix</div><div class="s2" style="width:14%">rules</div><div class="s3" style="width:18%">card</div><div class="s4" style="width:30%">target symbols</div><div class="s5" style="width:7%">note</div><div class="s6" style="width:15%">reply</div></div></div>
+      <div class="tier"><div class="lab"><b>M · 32–128K</b><span>coder, reviewer</span></div><div class="bar"><div class="s1" style="width:8%">prefix</div><div class="s2" style="width:9%">rules</div><div class="s3" style="width:10%">card</div><div class="s4" style="width:55%">whole files + neighbours</div><div class="s5" style="width:4%"></div><div class="s6" style="width:14%">reply</div></div></div>
+      <div class="tier"><div class="lab"><b>L · 128K+</b><span>spec, plan, review</span></div><div class="bar"><div class="s1" style="width:4%"></div><div class="s2" style="width:10%">standards</div><div class="s3" style="width:12%">spec</div><div class="s4" style="width:62%">repo map + module folders</div><div class="s6" style="width:12%">reply</div></div></div>
+      <p class="note">Bar widths are the share of the window each part is allowed; each bar has its own scale.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="models">
+  <div class="wrap">
+    <h2>Six pools, three providers deep, swapped by config</h2>
+    <p>The organizer will name the free model sources. The router reads <code>models.yaml</code>, so the roster below (checked 10 Dec 2026) can be swapped on Saturday without code changes.</p>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>Pool</th><th>Primary</th><th>Fallback 1</th><th>Fallback 2</th><th>Used for</th></tr></thead>
+      <tbody>
+        <tr><td>think-L</td><td>Gemini 4 Hydrogen · Google AI Studio</td><td>Kimi K3.1 Pro · NVIDIA</td><td>Nemotron 3 Ultra :free · OpenRouter</td><td>Spec, plan, acceptance</td></tr>
+        <tr><td>think-M</td><td>Kimi K3.1 Pro · NVIDIA</td><td>GLM-5.3 Flash · NVIDIA</td><td>Gemini 3.8 Flash · Google</td><td>Sealed tests, plan check, fixer</td></tr>
+        <tr><td>code-S</td><td>DeepSeek V4.1 Flash Free · OpenCode Zen</td><td>GLM-5.3 Flash · NVIDIA</td><td>GLM-4.7 Flash · Z.ai</td><td>Coders</td></tr>
+        <tr><td>review-M</td><td>Mistral Large 4 · NVIDIA</td><td>gpt-oss-120b · Groq</td><td>Gemma 4 31B :free · OpenRouter</td><td>Standards, security, test review</td></tr>
+        <tr><td>vision</td><td>Gemini 3.8 Flash · Google</td><td>Nemotron 3.5 Super VL :free · OpenRouter</td><td>—</td><td>UI review</td></tr>
+        <tr><td>fast</td><td>gpt-oss-20b · Groq</td><td>Gemma 4 · Google</td><td>GLM-4.5 Flash · Z.ai</td><td>JSON repair, log triage</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note" style="margin-top:12px">Gemini Flash gives about 20 requests a day and OpenRouter free about 50, so the factory spends them only on thinking calls. NVIDIA (about 40 per minute), Groq and OpenCode Zen carry the coding volume. Groq's 8K tokens-per-minute cap limits it to diff-sized prompts. Any Anthropic endpoint is rejected at preflight.</p>
+  </div>
+</section>
+
+<section class="band alt" id="ladder">
+  <div class="wrap split">
+    <div>
+      <h2>Five rungs before a human hears about it</h2>
+      <div class="ladder">
+        <div class="rung"><b>Attempt 1</b><span>Primary coder, fresh session</span></div>
+        <div class="rung"><b>Attempt 2</b><span>Same model, fresh session + failure note</span></div>
+        <div class="rung"><b>Attempt 3</b><span>Different model family + all failure notes</span></div>
+        <div class="rung"><b>Re-plan</b><span>Fixer splits the card or raises its context tier</span></div>
+        <div class="rung"><b>Park</b><span>Continue other cards. Ask a human only if this card blocks the rest.</span></div>
+      </div>
+    </div>
+    <div>
+      <h3>Stuck detectors jump straight to the next rung</h3>
+      <ul><li>The same test fails three times</li><li>A file is edited back and forth</li><li>A "done" envelope with an empty diff</li><li>No events for four minutes</li></ul>
+      <h3>Guards that block the card outright</h3>
+      <ul><li>Editing protected paths: existing tests, lint and tsconfig, <code>.factory/</code>, rule files</li><li>Adding <code>eslint-disable</code>, <code>.skip</code>, <code>.only</code> or <code>@ts-ignore</code></li><li>A lower test count than the baseline</li><li>Going over the per-card time or call ceiling</li></ul>
+      <h3>When the human is asked</h3>
+      <p>When the two spec drafts disagree on behaviour and the repo has no default, when a blocking card has gone through the whole ladder, or when a secret is missing. Questions appear on the dashboard and in <code>factory answer</code>. Work continues meanwhile.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="status">
+  <div class="wrap split">
+    <div>
+      <h2>The factory says where it is, every three minutes</h2>
+      <p>Every station appends events to a SQLite log. The status writer and the dashboard only read it, so the numbers come from the run itself.</p>
+      <p>The dashboard (Vite + React on localhost) shows a lane per card, a live log tail, per-model calls and 429s against daily budgets, the test trend, open human questions and a cost table.</p>
+    </div>
+<pre aria-label="Example status block"><span class="k"># status · team &lt;name&gt; · 14:45</span>
+task:      3 of 7 · RTK endpoint for risk filters
+station:   review (standards, security)
+tests:     14 of 16 passing
+           sealed 9/12 · regression 412/412
+commits:   23 so far
+cost:      $0.00 · 1,284 calls · 3.1M tokens
+stuck on:  nothing</pre>
+  </div>
+</section>
+
+<section class="band alt" id="standards">
+  <div class="wrap">
+    <h2>Your two skills stay first; these additions each come with a checker</h2>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>Addition</th><th>Why</th><th>Checked by</th></tr></thead>
+      <tbody>
+        <tr><td>Object-level authorization on every <code>:id</code> route</td><td>OWASP API #1, not covered by the permission chain</td><td>"User B can't read A's object" route test; security reviewer</td></tr>
+        <tr><td><code>.strict()</code> Zod schemas; response attribute allowlist</td><td>Mass assignment, leaked fields</td><td>Semgrep; test asserts no password or token keys</td></tr>
+        <tr><td>Body, pagination and auth rate limits; <code>helmet()</code></td><td>Resource abuse, header hygiene</td><td>Supertest: 413, 400 on <code>limit=10000</code>, 429, header checks</td></tr>
+        <tr><td>No floating promises; raw SQL only with binds</td><td>Silent failures, injection</td><td>typescript-eslint rules; <code>semgrep p/expressjs</code></td></tr>
+        <tr><td>Module boundary enforced by tooling</td><td>The service-to-service rule is a convention today</td><td>dependency-cruiser with a legacy baseline</td></tr>
+        <tr><td>Permission keys match 1:1 across backend and frontend</td><td>The mirror rule in both skills</td><td>A test comparing both files</td></tr>
+        <tr><td>Features don't import features; tags on every endpoint</td><td>Coupling, stale cache</td><td><code>import/no-restricted-paths</code>; reviewer rule</td></tr>
+        <tr><td>Loading, error and empty states; zero axe violations</td><td>"Looks right" and accessible</td><td>MSW test per page; <code>@axe-core/playwright</code></td></tr>
+        <tr><td>The agent can't silence its tools</td><td>Weak models game gates</td><td>eslint-comments, no-focused/disabled-tests, test count, gitleaks</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note" style="margin-top:12px">Also: add <code>prettier --check</code> to the frontend gate, settle the frontend PLAN step, and add a schema-vs-migration drift test plus a migrate → undo → migrate round-trip.</p>
+  </div>
+</section>
+
+<section class="band" id="build">
+  <div class="wrap">
+    <h2>Build order, weighted by how the factory is judged</h2>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>When</th><th>Build</th><th>Done when</th></tr></thead>
+      <tbody>
+        <tr><td>Thu night</td><td>Router, <code>models.yaml</code>, preflight probe, headless OpenCode call</td><td>Tool probe passes on 3+ providers; a 429 falls through to the next model</td></tr>
+        <tr><td>Thu night</td><td>Card loop: worktree, coder, code gates, failure note, reset, ladder</td><td>A hand-written Codisoc card goes green; a broken card climbs the ladder</td></tr>
+        <tr><td>Fri AM</td><td>Repo map, context packer, rule cards generated from both skills</td><td>A backend route card is under 10K tokens with the right rules</td></tr>
+        <tr><td>Fri AM</td><td>Spec writers + judge, planner + checker</td><td>A sample problem yields cards covering every criterion</td></tr>
+        <tr><td>Fri PM</td><td>Sealed test author, vault, integration run</td><td>Sealed tests red before the build, green after</td></tr>
+        <tr><td>Fri PM</td><td>Four reviewers, Playwright screenshots</td><td>Findings with file:line become fix cards</td></tr>
+        <tr><td>Fri night</td><td>Status reporter, dashboard, run report</td><td>A status block every 3 min; lanes visible</td></tr>
+        <tr><td>Sat AM</td><td>Dress rehearsal; swap in the organizer's model list</td><td>A full run with zero human touches</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note" style="margin-top:12px">If time runs out, cut in this order: the second spec writer, vision UI review (keep axe + Playwright), the dashboard (keep status.md), parallel cards.</p>
+  </div>
+</section>
+
+<section class="band alt" id="risks">
+  <div class="wrap">
+    <h2>What can go wrong on the day</h2>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+      <tbody>
+        <tr><td>Free models vanish or hit limits mid-run</td><td>Three-deep pools across providers, preflight, <code>factory resume</code></td></tr>
+        <tr><td>The problem lands in another codebase</td><td>Repo map and baseline are generic; rule packs swap per project</td></tr>
+        <tr><td>Coder writes code to pass its own tests</td><td>Sealed tests from another family, protected paths, test-count check</td></tr>
+        <tr><td>A weak model loops</td><td>Stuck detectors, family switch on attempt 3, park and continue</td></tr>
+        <tr><td>Rule cards drift from the skills</td><td>A script generates them from the skills; never hand-edited</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<footer class="band"><div class="wrap">Full detail, including the directory layout and the <code>models.yaml</code> sketch, is in FREE_MODEL_FACTORY_PLAN.md in the Software Factory folder. Model availability and limits were checked on 10 Dec 2026 and change often.</div></footer>
+</body>
+</html>

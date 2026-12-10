@@ -1,0 +1,89 @@
+# M12 Release: TASKS
+
+Do these one at a time, in order. Each task: write its tests first (red), implement, run `npm run check`, tick it.
+
+### M12.01 Merge gate: checks exist and ran
+- [ ] Status
+- **Files:** `src/release/merge-gate.ts`, `src/release/merge-gate.test.ts`
+- **Tests:** M12.T01, M12.T03, M12.T04
+- **Steps:**
+  1. Read the required check names from the M03 gate registry and the M08 integration results.
+  2. Compare them with `state.json.gates`. Fail on any missing result, any result with 0 tests, or a test count below `baseline.json`.
+- **Done when:** M12.T01, M12.T03 and M12.T04 pass.
+
+### M12.02 Merge gate: trail, tests-required, parked cards
+- [ ] Status
+- **Files:** `src/release/merge-gate.ts`, tests
+- **Tests:** M12.T02, M12.T05, M12.T06
+- **Steps:**
+  1. Assert that `events.db`, `cost.jsonl` and `RUN_REPORT.md` exist in the run folder.
+  2. For each card commit, check that a commit changing source also changes tests.
+  3. Run gitleaks across the whole branch diff.
+  4. Check that no parked card's commit is reachable from the branch head.
+- **Done when:** M12.T02, M12.T05 and M12.T06 pass.
+
+### M12.03 Release target and process control
+- [ ] Status
+- **Files:** `src/release/types.ts`, `src/release/process.ts`
+- **Tests:** M12.T11 (part)
+- **Steps:**
+  1. Define `ReleaseTarget` as config, with `local-preview` as the default.
+  2. Start processes with `execa` and write a pid file under `<run>/release/`.
+  3. Write `stop()`, which kills only the recorded pid.
+  4. Check that the preview port is free before starting.
+- **Done when:** a started preview can be stopped and the pid file is removed.
+
+### M12.04 Smoke tests
+- [ ] Status
+- **Files:** `src/release/smoke.ts`, `src/release/smoke.test.ts`
+- **Tests:** M12.T09
+- **Steps:** Check the health route, then that each key page returns 200. Then run the key journeys from `rules/coditas/JOURNEYS.md` with `runHarness({ baseUrl: previewUrl, journeys, journeysOnly: true })`.
+- **Done when:** M12.T09 passes.
+
+### M12.05 Deploy station and promotion
+- [ ] Status
+- **Files:** `src/release/deploy.ts`, `src/release/deploy.test.ts`
+- **Tests:** M12.T07, M12.T08, M12.T16
+- **Steps:**
+  1. Tag `factory/good/<runId>/0` at the baseline if it doesn't exist.
+  2. Run the target's own `build` script and start it on the preview.
+  3. Point it at non-production Potato.
+  4. Run `smoke`. If it passes, promote and tag `factory/good/<runId>/<n+1>`.
+  5. Emit `deploy.*` events.
+- **Done when:** M12.T07, M12.T08 and M12.T16 pass.
+
+### M12.06 Rollback
+- [ ] Status
+- **Files:** `src/release/rollback.ts`, `src/release/rollback.test.ts`
+- **Tests:** M12.T10, M12.T11
+- **Steps:**
+  1. Stop the preview.
+  2. Check out the last `factory/good/*` tag into the release worktree, rebuild and restart.
+  3. Pass the failure output to `fixer.fromFailures` and queue the fix card.
+  4. Emit `deploy.rolled_back`.
+- **Done when:** M12.T10 (the §9 "deliberately broken deploy rolls itself back") and M12.T11 pass.
+
+### M12.07 (cut-6) Watch station
+- [ ] Status
+- **Files:** `src/release/watch.ts`, `src/release/watch.test.ts`
+- **Tests:** M12.T12, M12.T13, M12.T14
+- **Steps:**
+  1. Poll health every 10 seconds and tail the app log for the window (default 3 minutes, from config).
+  2. A 5xx or failed health check triggers `rollback`, with a failure note triaged by the fast pool.
+  3. Add the config switch `release.watch.enabled`.
+- **Done when:** M12.T12, M12.T13 and M12.T14 pass.
+
+### M12.08 Docker build secret
+- [ ] Status
+- **Files:** `src/release/docker.ts`, `src/release/docker.test.ts`, `test/fixtures/docker/Dockerfile`
+- **Tests:** M12.T15
+- **Steps:**
+  1. Write the `docker` `ReleaseTarget` adapter: `docker build --secret id=npm,env=NPM_THERIXAI_PASSWORD`.
+  2. The fixture Dockerfile reads `/run/secrets/npm` in `npm-login`.
+- **Done when:** M12.T15 passes, or is skipped with a reason when Docker isn't installed.
+
+### M12.09 Register the stations
+- [ ] Status
+- **Files:** `src/release/index.ts`
+- **Steps:** Export `mergeGate`, `deployStation` and `watchStation` for M14 to wire in after acceptance. A failure in any of them returns `{ ok: false }` and queues the fix card; it never commits [S11].
+- **Done when:** M14 can import the three stations. There is no new test; they are covered by M14's end-to-end test.

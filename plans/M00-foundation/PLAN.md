@@ -1,0 +1,69 @@
+# M00 Foundation and prerequisites: PLAN
+
+## Goal
+
+Get a factory repo every later module can build in, a sample target app the tests can run against, and the outside access only a human can arrange. "Done" means the next module can start writing tests on Thursday night without waiting on anyone.
+
+## Spec references
+
+- §8 Tech stack and folder layout
+- §9, the two "Thu (today)" rows: registration, the Potato app, Sunset registry access
+- §0 Open questions 1–9
+- §7c "Before Saturday (a human does this)"
+- §7d Setup facts: registry, CI access, pinning
+
+## Depends on
+
+Nothing.
+
+## Scope
+
+**In**
+- Node 22 + TypeScript repo with ESLint 9, Prettier and Vitest. One `npm run check` gate.
+- The folder layout from §8, with empty, typed entry points.
+- `.env.example` listing every secret by name; `.env` git-ignored.
+- `test/fixtures/sample-app/`: a tiny Express + React (Vite) app with one API route, one page, one passing test and a `typecheck`/`lint`/`test` script. Later modules run gates, harness checks and the build loop against it.
+- `scripts/npm-login.sh`: logs in to the Sunset registry with the read-only CI account.
+- The human tasks: Buildathon registration, organizer questions, the non-production Potato app, the Sunset CI password, the pinned Sunset version, and Sunset's `AGENTS.md` template copied into `templates/AGENTS.sunset.md`.
+
+**Out**
+- Any factory behaviour. That starts in M01.
+
+## Design
+
+```
+package.json           scripts: build, typecheck, lint, format:check, test, test:live, check
+tsconfig.json          strict, ES2023, NodeNext
+eslint.config.mjs      typescript-eslint strict + no-floating-promises
+vitest.config.ts       projects: unit+integration (default), live (tag)
+.env.example           POTATO_CLIENT_ID, POTATO_CLIENT_SECRET, POTATO_REDIRECT_URI, POTATO_BASE_URL,
+                       NPM_THERIXAI_PASSWORD, one key per model provider (GEMINI_API_KEY, NVIDIA_API_KEY,
+                       OPENROUTER_API_KEY, GROQ_API_KEY, OPENCODE_API_KEY, ZAI_API_KEY),
+                       FACTORY_BACKEND_SKILL (path to backend-standards SKILL.md; M09)
+.gitignore             .env, var/, node_modules, dist, .factory/
+src/…                  folders from §8, each with an index.ts placeholder
+scripts/npm-login.sh   npm login against https://npm.therixai.com using NPM_THERIXAI_PASSWORD; never writes a token into the project .npmrc
+test/fixtures/sample-app/
+test/support/          shared helpers (tmp git repo, fixture copy)
+var/                   runtime state (vault, worktrees, map); git-ignored
+```
+
+**`npm run check`** = `typecheck && lint && format:check && vitest run --project default`.
+
+**Sample app.** Kept deliberately small, about 10 files:
+- the backend has `GET /api/items` with one Supertest test;
+- the frontend has one page listing items, one button and one Vitest test;
+- it needs no Sunset, so it installs without registry access. M06 adds a Sunset variant once access exists.
+
+## Done when
+
+- `npm run check` passes on a clean clone.
+- `test/support/tmp-repo.ts` can copy the sample app into a temp git repo, and the sample app's own `typecheck`, `lint` and `test` pass there.
+- On a machine with no `~/.npmrc` token, `scripts/npm-login.sh && npm ci` installs the pinned `@coditas-ai/sunset-ui` in a scratch project, and `node_modules/@coditas-ai/sunset-ui/agents/rules.md` exists. A wrong password gives a clear "registry 401".
+- A `client_credentials` call to Potato with the non-production credentials returns a token.
+- The organizer's answers (or our defaults) are written into §0 of the spec.
+
+## Risks and open items
+
+- **The Sunset CI password or registry may not be available Thursday.** M06 and M09's `UI-SUNSET` generator then wait, and the rest goes on.
+- **Open question 1** (can code be written before Saturday?) may move this whole plan to the morning-only order in the README.

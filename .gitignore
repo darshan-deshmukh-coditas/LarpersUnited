@@ -1,0 +1,13 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Factory runtime state
+var/
+.factory/
+
+# Build output
+node_modules/
+dist/
+coverage/
