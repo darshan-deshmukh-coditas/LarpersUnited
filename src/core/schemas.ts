@@ -24,6 +24,7 @@ const isoTime = z.iso.datetime({ offset: true });
 
 /** A file:line pointer that backs a claim (reviewers must cite one, §2 station 5). */
 export const CitationSchema = z.object({ file: nonEmpty, line: z.number().int().nonnegative() });
+export type Citation = z.infer<typeof CitationSchema>;
 
 /**
  * The written handoff: "who did what, and why" [S10]. Every agent output is wrapped in one.

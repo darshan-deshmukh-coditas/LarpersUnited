@@ -250,13 +250,38 @@ export class Router {
     issues: readonly string[],
     schema: z.ZodType<T>,
   ): Promise<CallResult<T>> {
+    const fixed = await this.repairOutput(first.content, issues, schema, options);
+    return {
+      output: fixed.output,
+      model: first.model,
+      family: first.family,
+      toolCalls: first.toolCalls,
+      usage: {
+        tokensIn: first.usage.tokensIn + fixed.usage.tokensIn,
+        tokensOut: first.usage.tokensOut + fixed.usage.tokensOut,
+        ms: first.usage.ms + fixed.usage.ms,
+      },
+    };
+  }
+
+  /**
+   * The repair path on its own: one call on the `fast` pool that turns `raw` into JSON matching
+   * `schema`. Throws `SchemaError` if that fails or is still invalid. Used by `call` and by the
+   * build loop for a coder's malformed envelope (M03).
+   */
+  async repairOutput<T>(
+    raw: string,
+    issues: readonly string[],
+    schema: z.ZodType<T>,
+    context: { station: StationName; cardId?: string | undefined; timeoutMs?: number | undefined },
+  ): Promise<CallResult<T>> {
     let fixed: CallResult<string> & { content: string };
     try {
       fixed = await this.attempt({
         pool: REPAIR_POOL,
-        station: options.station,
-        ...(options.cardId === undefined ? {} : { cardId: options.cardId }),
-        timeoutMs: options.timeoutMs ?? this.timeoutMs,
+        station: context.station,
+        ...(context.cardId === undefined ? {} : { cardId: context.cardId }),
+        timeoutMs: context.timeoutMs ?? this.timeoutMs,
         messages: [
           {
             role: "system",
@@ -268,18 +293,14 @@ export class Router {
               "This output does not match the schema.",
               `Schema (JSON Schema):\n${JSON.stringify(jsonSchemaOf(schema))}`,
               `Problems:\n${issues.join("\n")}`,
-              `Output to fix:\n${first.content}`,
+              `Output to fix:\n${raw}`,
             ].join("\n\n"),
           },
         ],
       });
     } catch (error) {
       if (error instanceof NoModelAvailable) {
-        throw new SchemaError(
-          `Output is invalid and the repair call failed: ${error.message}`,
-          first.content,
-          issues,
-        );
+        throw new SchemaError(`Output is invalid and the repair call failed: ${error.message}`, raw, issues);
       }
       throw error;
     }
@@ -291,17 +312,7 @@ export class Router {
         parsed.issues,
       );
     }
-    return {
-      output: parsed.value,
-      model: first.model,
-      family: first.family,
-      toolCalls: first.toolCalls,
-      usage: {
-        tokensIn: first.usage.tokensIn + fixed.usage.tokensIn,
-        tokensOut: first.usage.tokensOut + fixed.usage.tokensOut,
-        ms: first.usage.ms + fixed.usage.ms,
-      },
-    };
+    return { ...fixed, output: parsed.value };
   }
 
   /** Models whose provider has no API key set. */

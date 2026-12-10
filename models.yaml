@@ -33,6 +33,7 @@ providers:
     maxPromptTokens: 6000
   opencode-zen:
     baseUrl: https://opencode.ai/zen/v1
+    opencode: opencode # OpenCode's own id for Zen; coder sessions run `--model opencode/<id>`
     keyEnv: OPENCODE_API_KEY
     rpm: 30
     rpd: 2000

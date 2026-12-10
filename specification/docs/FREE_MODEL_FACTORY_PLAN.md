@@ -313,7 +313,9 @@ The escalation ladder for a card:
 - the same test fails 3 times;
 - the same file is edited back and forth;
 - no diff after a "done" envelope;
-- no events for 4 minutes (stall timeout).
+- no events for 4 minutes (stall timeout). A coder session that is silent for 4 minutes is killed early.
+
+A stuck signal on attempt 1 skips the same-model retry and goes straight to attempt 3 (a different family). On attempt 2 or 3 it moves up one rung as usual. A plain failure moves one rung. A "does not fit the window" answer from the context packer goes straight to attempt 4.
 
 **A human is asked only when:**
 - (a) the two spec drafts disagree on something that changes behaviour and no default exists in the repo;
@@ -383,8 +385,8 @@ These come straight from the briefing, so they apply whichever codebase is revea
 |---|---|---|
 | **Login uses Potato** [S12] | `rules/coditas/AUTH-POTATO.md` (§7c) | Standards reviewer + static checks + the login test suite against a local Potato stub (§7c) |
 | **Screens use Sunset UI** [S12] | `rules/coditas/UI-SUNSET.md` (§7d), generated from `agents/rules.md` in the pinned `@coditas-ai/sunset-ui` package | Code gate: the shipped `sunset/*` ESLint rules, TypeScript and the setup check. Screen check at 375 and 1440 px: `[sunset-ui]` console check, overlay, foreign-kit, font, no-reload and axe checks. UI reviewer for the rest (§7d) |
-| **Every change has tests** [S12] | `AGENTS.md` | Merge gate: a card that changes source files with no added or changed test files fails; the test count can't drop |
-| **No passwords or keys in code** [S12] | `AGENTS.md` | gitleaks in the code gate and in the merge gate |
+| **Every change has tests** [S12] | `AGENTS.md` | Merge gate: a card that changes source files with no added or changed test files fails; the test count of each test file the card ran can't drop below its baseline |
+| **No passwords or keys in code** [S12] | `AGENTS.md` | gitleaks in the code gate and in the merge gate. The gate fails closed if the gitleaks binary is missing |
 | **Fast enough** [S8] | `rules/coditas/PERF.md` (starting budgets: new API p95 under 300 ms at 20 rps locally; new page LCP under 2.5 s on the mobile profile) | autocannon on new routes and Lighthouse CI on new pages, in integration |
 | **Works with a keyboard, readable contrast** [S9] | `rules/coditas/A11Y.md` | axe with zero violations + a keyboard-only Playwright journey |
 | **Every button does something** [S9] | `rules/coditas/JOURNEYS.md` | Click-crawler: on each new or changed page, click every button and link; fail on console errors, 5xx responses or dead clicks |

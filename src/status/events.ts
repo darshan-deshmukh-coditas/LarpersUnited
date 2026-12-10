@@ -34,6 +34,14 @@ export class EventReader {
     return rows.reverse().map(toEvent);
   }
 
+  /** The newest event for a card, or undefined when it has none (the stall detector, M03). */
+  lastFor(cardId: string): FactoryEvent | undefined {
+    const row = this.raw
+      .prepare<[string], Row>("SELECT * FROM events WHERE card_id = ? ORDER BY id DESC LIMIT 1")
+      .get(cardId);
+    return row === undefined ? undefined : toEvent(row);
+  }
+
   /** Events strictly after `ts`, oldest first. */
   since(ts: string): FactoryEvent[] {
     const rows = this.raw

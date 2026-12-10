@@ -35,8 +35,8 @@ Take one task card and either land it on the run branch with every code gate gre
   - `scope.ts`: every changed path is in `card.allowedFiles`, either as an exact path or a glob.
   - `protected-paths.ts`: no change to tests the card didn't create, lint or tsconfig config, `.factory/`, rules files or `AGENTS.md`. New files may be created only inside `allowedFiles`.
   - `no-silencing.ts`: no added `eslint-disable`, `.skip(`, `.only(`, `@ts-ignore` or `@ts-nocheck` lines in the diff.
-  - `tests-required.ts`: a diff that changes source files must add or change at least one test file, and the test count from run-checks must not drop below the baseline.
-  - `gitleaks.ts`: `gitleaks` on the diff, failing on any finding.
+  - `tests-required.ts`: a diff that changes source files must add or change at least one test file, and for every test file the card's run covered the test count from run-checks must not drop below that file's baseline count (`baseline.testsByFile`).
+  - `gitleaks.ts`: `gitleaks` on the added lines of the diff, failing on any finding. It fails closed if the binary is missing.
   - `run-checks.ts`: the target's typecheck and lint, plus `card.testCommand`. Lint is compared with the baseline, so only new problems fail.
 - **`baseline.capture(target)`:** installs, then runs typecheck, lint and the full test suite on the base commit, and writes `<run>/baseline.json` with `{ commit, testCount, passing, lintCount, lintByFile, timings, commands, app: { devCommand, startCommand, port } }`. The commands come from the target's `package.json` (M14 calls this from preflight). M08 reads `commands`, `testCount` and `app` from it.
 - **`baseline.register(name, capture)`:** other modules add their own baseline sections (M06 adds `sunset`, M04 writes its own screen baseline). Each section is stored under its name in `baseline.json`.
@@ -52,7 +52,7 @@ Take one task card and either land it on the run branch with every code gate gre
   3. Different family (`pick("code-S", { notFamily })`) + notes.
   4. `hooks.replan(card, notes)`. The stub parks; M07's fixer replaces it, splitting the card or widening the tier.
   5. Park the card. It never merges partly.
-- **Stuck detectors, which jump straight to the next rung:**
+- **Stuck detectors.** A signal on rung 1 skips the same-model retry and goes to rung 3 (a different family); on rung 2 or 3 it moves up one rung. A plain failure moves one rung, and a "does not fit" from pack goes to rung 4. A session with no output for 4 minutes is killed and counts as a stall.
   - the same test fails 3 times;
   - the same file is edited back and forth (A→B→A content hash);
   - no diff after `done`;
@@ -81,7 +81,7 @@ src/orchestrator/
   hooks.ts           pack / review / replan, with stubs; set by later modules
   failure-note.ts    5-line note
   stuck.ts           the 4 detectors
-  ladder.ts          nextRung(cardState, signal) → { rung, model, notes }
+  ladder.ts          nextRung(state, signal, deps) → attempt | replan | park; afterReplan; ceilings
   card-loop.ts       runCard(ctx, card) → "committed" | "parked"
 ```
 
