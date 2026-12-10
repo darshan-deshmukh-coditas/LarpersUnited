@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Clean page</title>
+    <style>
+      body { font-family: sans-serif; color: #111; background: #fff; margin: 0; padding: 1rem; }
+      
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Clean page</h1>
+      <p>Everything here works.</p>
+      <label for="q">Search</label>
+      <input id="q" type="text" />
+      <button id="primary" type="button" data-primary>Load data</button>
+      <p id="out" role="status"></p>
+      <a href="/clean.html?again=1">Reload this page</a>
+      <a href="https://example.com/">External site</a>
+      <button type="button" data-harness-skip id="danger">Delete everything</button>
+      <script>
+        document.getElementById("primary").addEventListener("click", async () => {
+          const res = await fetch("/api/fast");
+          document.getElementById("out").textContent = JSON.stringify(await res.json());
+        });
+        document.getElementById("danger").addEventListener("click", () => {
+          console.error("danger clicked");
+        });
+      </script>
+    </main>
+  </body>
+</html>

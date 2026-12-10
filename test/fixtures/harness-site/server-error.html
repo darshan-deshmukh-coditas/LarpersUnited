@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Server error</title>
+    <style>
+      body { font-family: sans-serif; color: #111; background: #fff; margin: 0; padding: 1rem; }
+      
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Server error</h1>
+      <button type="button" id="call">Call the broken route</button>
+      <script>
+        document.getElementById("call").addEventListener("click", () => {
+          fetch("/api/boom");
+        });
+      </script>
+    </main>
+  </body>
+</html>

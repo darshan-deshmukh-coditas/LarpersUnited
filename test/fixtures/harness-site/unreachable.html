@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Unreachable controls</title>
+    <style>
+      body { font-family: sans-serif; color: #111; background: #fff; margin: 0; padding: 1rem; }
+      button#ringless:focus, button#ringless:focus-visible { outline: none; box-shadow: none; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Unreachable controls</h1>
+      <button type="button" tabindex="-1" id="skipped">Skipped by Tab</button>
+      <button type="button" id="ringless" onclick="document.title = &quot;clicked&quot;">No focus ring</button>
+    </main>
+  </body>
+</html>
