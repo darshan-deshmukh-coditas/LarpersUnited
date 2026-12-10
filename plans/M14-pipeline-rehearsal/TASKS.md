@@ -106,3 +106,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
   3. Record the start and end times, the requests per provider, and any question raised.
   4. Warm the npm cache for `--prefer-offline`.
 - **Done when:** a full run finishes with zero human touches inside the expected run window (§9 Sat AM), and the results are noted here.
+
+### Fallback notes (services off)
+
+- **M14.03** (preflight): run only the steps for services that are on. Do `npm-login.sh` + `npm ci --prefer-offline` only when `sunset` is `on` (a plain `npm ci` otherwise) and `checkPotatoCredentials()` only when `potato` is `full`. Write `<run>/logs/services.json`. Only a non-empty `missing` list raises the case (c) question.

@@ -28,3 +28,4 @@ These tests come from §2, §5 and §9 Sat AM. Integration tests use the sample 
 ## Manual checks (human tasks, no automated test)
 
 - [ ] **Dress rehearsal (Sat AM):** a full run on a fresh feature in the real target, with zero human touches, inside the expected run window. Record start and end times, the number of requests per provider, and any question raised.
+| M14.T21 | Preflight with both services off skips their checks, writes `services.json`, puts the notes at the head of `RUN_REPORT.md`, and does not fail; `sunset: on` with no account stops the run naming the missing vars | integration | `src/orchestrator/preflight.test.ts` |

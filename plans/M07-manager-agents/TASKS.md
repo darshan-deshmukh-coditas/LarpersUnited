@@ -92,3 +92,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
   1. Run spec → plan on `items-filter.md` with real models.
   2. Tune the prompts until the plan checker passes, and note each prompt change here.
 - **Done when:** M07.T25 passes live.
+
+### Fallback notes (services off)
+
+- **M07.06** (Sunset components, UI-09, setup and sign-in cards): with `sunset: off` skip the `sunsetComponents` check, the setup card and the AuthSplit sign-in card; with `potato: off` skip the login card. Cards use the codebase's own kit.

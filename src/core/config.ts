@@ -69,6 +69,16 @@ export const FactoryConfigSchema = z.strictObject({
     .strictObject({ ui: z.strictObject({ enabled: z.boolean().default(true) }).prefault({}) })
     .prefault({}),
   dashboard: z.strictObject({ enabled: z.boolean().default(true) }).prefault({}),
+  /**
+   * Coditas services the day may not provide (spec �0 "Optional Coditas services").
+   * `auto` follows the credentials in `.env`; see `resolveServices`.
+   */
+  services: z
+    .strictObject({
+      potato: z.enum(["auto", "stub", "off"]).default("auto"),
+      sunset: z.enum(["auto", "on", "off"]).default("auto"),
+    })
+    .prefault({}),
   /** Cards built at once. 1 is cut-4 (one card at a time). */
   queue: z.strictObject({ parallel: z.number().int().positive().default(2) }).prefault({}),
   harness: z.strictObject({ lighthouse: z.boolean().default(true) }).prefault({}),

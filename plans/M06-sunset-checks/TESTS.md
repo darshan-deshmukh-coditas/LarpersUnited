@@ -43,3 +43,4 @@ These tests come from §7d and the §9 Fri AM "Sunset checks" row. They are writ
 | ID | Asserts | Level | File |
 |---|---|---|---|
 | M06.T22 | **live:** with the real pinned package installed, T01, T02, T08 and T20 give the same results as with `fake-sunset` | live | `test/live/sunset-checks.live.test.ts` |
+| M06.T23 | With `sunset: off` none of the Sunset gates or screen checks are registered, no Sunset baseline is written, and the generic console-error check still fails on a page error | unit | `src/gates/sunset-setup.test.ts` |

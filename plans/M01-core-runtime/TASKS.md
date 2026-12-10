@@ -79,3 +79,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
   4. `status` prints `state.json` raw. M13 replaces it with the status block.
   5. `answer` appends the answer to `questions` in `state.json` and emits a `question.answered` event.
 - **Done when:** M01.T13 and M01.T14 pass.
+
+### Fallback notes (services off)
+
+- **M01.11 `resolveServices`** (added after the fact): `services.potato` and `services.sunset` in `factory.config.yaml`, and `src/core/services.ts` with `src/core/services.test.ts` (M01.T16). Done.

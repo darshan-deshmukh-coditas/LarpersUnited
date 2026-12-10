@@ -124,3 +124,7 @@ writeAgentsMd(worktree: string, baseline: Baseline): void
 - **Summary budget.** Module summaries use think-L calls, which are the scarce free-tier budget (§4). Cap them at one call per module, batch small modules together, and skip summaries if the budget is under 20% at preflight. The planner then gets the symbol index only.
 - **File names inside the Sunset package** (e.g. `dialog.md` vs `Dialog.md`) are only known after M00.09. `sunsetDocsFor` resolves names through `agents/components/index.md`, never by guessing.
 - **The tokenizer estimate may be off.** It can be wrong for some free models (e.g. GLM, Kimi). The 10% margin and the 60% session budget absorb this. Log real usage from M02 next to the estimate to check it.
+
+## Fallback when a service is off
+
+With `sunset: off` the packer sends no Sunset docs, no `UI-SUNSET` rules, and the generated `AGENTS.md` leaves out the Sunset section (the template is not merged). The tier budgets are unchanged; the space goes to the nearest-pattern example.

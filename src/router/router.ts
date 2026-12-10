@@ -1,0 +1,378 @@
+/**
+ * The model router (M02, spec §4): every model call in the factory goes through `Router.call`.
+ *
+ * pick -> send -> fall back on 429 / 5xx / timeout -> validate with Zod -> repair once on `fast` -> log.
+ * It never sleeps: a model that fails is skipped and the next one in the pool is tried at once.
+ */
+import { z } from "zod";
+import type { StationName } from "../core/schemas.js";
+import { estimateTokens, hasImages, stripUnsupported, type ChatMessage } from "./capabilities.js";
+import { chat, ModelCallError, type ChatResult, type ChatToolCall } from "./client.js";
+import type { Budgets } from "./budgets.js";
+import type { Cap, ModelEntry, ModelRegistry } from "./models.js";
+import { pick, type PickOptions } from "./pick.js";
+import type { RouterLog } from "./usage.js";
+
+/** Every model in the pool is out of budget, has no key, or failed in this call. */
+export class NoModelAvailable extends Error {
+  constructor(
+    readonly pool: string,
+    readonly failures: readonly { model: string; reason: string }[] = [],
+  ) {
+    const why = failures.map((failure) => `${failure.model}: ${failure.reason}`).join("; ");
+    super(`No model available in pool "${pool}"${why ? ` (${why})` : ""}`);
+    this.name = "NoModelAvailable";
+  }
+}
+
+/** The output was invalid after the repair retry. `raw` is the last output. */
+export class SchemaError extends Error {
+  constructor(
+    message: string,
+    readonly raw: string,
+    readonly issues: readonly string[] = [],
+  ) {
+    super(message);
+    this.name = "SchemaError";
+  }
+}
+
+export interface CallOptions {
+  pool: string;
+  station: StationName;
+  cardId?: string;
+  messages: ChatMessage[];
+  /** Family or families the model must not belong to. */
+  notFamily?: string | readonly string[];
+  /** Caps the model must have. Images in `messages` add `vision`. */
+  needs?: readonly Cap[];
+  /** Extra request fields (`tools`, `tool_choice`, `temperature`, `max_tokens` ...). Unsupported ones are stripped. */
+  params?: Record<string, unknown>;
+  timeoutMs?: number;
+}
+
+export interface CallResult<T> {
+  output: T;
+  /** The `<id>@<provider>` of the model that answered. */
+  model: string;
+  family: string;
+  /** Tokens and wall-clock time, repair call included. */
+  usage: { tokensIn: number; tokensOut: number; ms: number };
+  /** Tool calls the model made, if any. */
+  toolCalls: ChatToolCall[];
+}
+
+export interface RouterOptions {
+  registry: ModelRegistry;
+  budgets: Budgets;
+  log: RouterLog;
+  /** API keys by env var name (`GEMINI_API_KEY` ...). A model whose provider has no key is skipped. */
+  env: Readonly<Record<string, string | undefined>>;
+  /** Per-attempt timeout. Default 60 s. */
+  timeoutMs?: number;
+  /** Use another fetch (tests). */
+  fetch?: typeof fetch;
+  /** How long a provider that answered 429 is left alone. Default 30 s. */
+  rateCooldownMs?: number;
+}
+
+const DEFAULT_TIMEOUT_MS = 60_000;
+const DEFAULT_COOLDOWN_MS = 30_000;
+const REPAIR_POOL = "fast";
+
+export class Router {
+  readonly registry: ModelRegistry;
+  readonly budgets: Budgets;
+  private readonly log: RouterLog;
+  private readonly env: Readonly<Record<string, string | undefined>>;
+  private readonly timeoutMs: number;
+  private readonly fetchImpl: typeof fetch | undefined;
+  private readonly cooldownMs: number;
+  private readonly unhealthy = new Set<string>();
+
+  constructor(options: RouterOptions) {
+    this.registry = options.registry;
+    this.budgets = options.budgets;
+    this.log = options.log;
+    this.env = options.env;
+    this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.fetchImpl = options.fetch;
+    this.cooldownMs = options.rateCooldownMs ?? DEFAULT_COOLDOWN_MS;
+  }
+
+  /** The family of a model (`<id>@<provider>` or a bare id). */
+  family(modelId: string): string {
+    return this.registry.family(modelId);
+  }
+
+  /** Is there an API key for this model's provider? */
+  hasKey(ref: string): boolean {
+    return Boolean(this.env[this.registry.provider(this.registry.model(ref).provider).keyEnv]);
+  }
+
+  /** Drop a model from its pools for the rest of this run (a failed probe). */
+  markUnhealthy(ref: string): void {
+    this.unhealthy.add(this.registry.model(ref).ref);
+  }
+
+  isHealthy(ref: string): boolean {
+    return !this.unhealthy.has(this.registry.model(ref).ref);
+  }
+
+  /** The smallest context among a pool's healthy models, so cards are sized to fit all of them. */
+  poolContext(pool: string): number {
+    const live = this.registry.pool(pool).filter((model) => !this.unhealthy.has(model.ref));
+    if (live.length === 0) throw new NoModelAvailable(pool);
+    return Math.min(...live.map((model) => model.context));
+  }
+
+  /** The first model in the pool that can take the call right now, or null. */
+  pick(pool: string, options: PickOptions = {}): ModelEntry | null {
+    return pick(this.registry, this.budgets, pool, {
+      ...options,
+      exclude: new Set([...this.unhealthy, ...this.keyless(), ...(options.exclude ?? [])]),
+    });
+  }
+
+  call(options: CallOptions & { schema?: undefined }): Promise<CallResult<string>>;
+  call<T>(options: CallOptions & { schema: z.ZodType<T> }): Promise<CallResult<T>>;
+  async call(options: CallOptions & { schema?: z.ZodType | undefined }): Promise<CallResult<unknown>> {
+    const first = await this.attempt(options);
+    if (!options.schema) return { ...first, output: first.content };
+
+    const parsed = validate(first.content, options.schema);
+    if (parsed.ok) return { ...first, output: parsed.value };
+
+    this.log.event({
+      type: "model.schema_invalid",
+      station: options.station,
+      ...(options.cardId === undefined ? {} : { cardId: options.cardId }),
+      data: { model: first.model, issues: parsed.issues },
+    });
+    return this.repair(options, first, parsed.issues, options.schema);
+  }
+
+  /** One model call with fallback: no validation. */
+  private async attempt(options: CallOptions): Promise<CallResult<string> & { content: string }> {
+    const est = estimateTokens(options.messages);
+    const needs = new Set<Cap>(options.needs ?? []);
+    if (hasImages(options.messages)) needs.add("vision");
+    const tried = new Set<string>();
+    const failures: { model: string; reason: string }[] = [];
+    let failedModel: ModelEntry | undefined;
+    let failedReason = "";
+
+    for (;;) {
+      const model = this.pick(options.pool, {
+        ...(options.notFamily === undefined ? {} : { notFamily: options.notFamily }),
+        needs: [...needs],
+        estTokens: est,
+        exclude: tried,
+      });
+      if (!model) throw new NoModelAvailable(options.pool, failures);
+      if (failedModel) {
+        this.emit(options, "model.fallback", { from: failedModel.ref, to: model.ref, reason: failedReason });
+      }
+      tried.add(model.ref);
+
+      try {
+        const sent = await this.send(model, options);
+        return {
+          output: sent.result.content,
+          content: sent.result.content,
+          model: model.ref,
+          family: model.family,
+          usage: { tokensIn: sent.tokensIn, tokensOut: sent.tokensOut, ms: sent.ms },
+          toolCalls: sent.result.toolCalls,
+        };
+      } catch (error) {
+        if (!(error instanceof ModelCallError)) throw error;
+        if (error.kind === "rate") {
+          this.budgets.cooldown(model.provider, this.cooldownMs);
+          this.emit(options, "model.429", { model: model.ref, provider: model.provider });
+        }
+        failures.push({ model: model.ref, reason: `${error.kind}: ${error.message}` });
+        failedModel = model;
+        failedReason = error.kind;
+      }
+    }
+  }
+
+  /** Send to one named model, with no fallback. Logs the attempt. Used by the probe. */
+  async callModel(ref: string, options: Omit<CallOptions, "pool">): Promise<ChatResult & { ms: number }> {
+    const model = this.registry.model(ref);
+    const sent = await this.send(model, { ...options, pool: "" });
+    return { ...sent.result, ms: sent.ms };
+  }
+
+  /** The send-and-log step shared by `attempt` and `callModel`. Throws `ModelCallError`. */
+  private async send(
+    model: ModelEntry,
+    options: CallOptions,
+  ): Promise<{ result: ChatResult; tokensIn: number; tokensOut: number; ms: number }> {
+    const provider = this.registry.provider(model.provider);
+    const request = stripUnsupported(
+      { ...options.params, model: model.id, messages: options.messages },
+      model.caps,
+    );
+    const started = Date.now();
+    try {
+      const result = await chat({
+        baseUrl: provider.baseUrl,
+        apiKey: this.env[provider.keyEnv],
+        request,
+        timeoutMs: options.timeoutMs ?? this.timeoutMs,
+        ...(this.fetchImpl ? { fetch: this.fetchImpl } : {}),
+      });
+      const ms = Date.now() - started;
+      const tokensIn = result.usage?.tokensIn ?? estimateTokens(options.messages);
+      const tokensOut = result.usage?.tokensOut ?? Math.ceil(result.content.length / 4);
+      this.budgets.spend(model.provider, tokensIn + tokensOut);
+      this.record(options, model, { tokensIn, tokensOut, ms, status: "ok" });
+      return { result, tokensIn, tokensOut, ms };
+    } catch (error) {
+      if (error instanceof ModelCallError) {
+        this.record(options, model, {
+          tokensIn: 0,
+          tokensOut: 0,
+          ms: Date.now() - started,
+          status: error.kind,
+        });
+      }
+      throw error;
+    }
+  }
+
+  /** One repair call on the `fast` pool; if the result is still invalid, throw `SchemaError`. */
+  private async repair<T>(
+    options: CallOptions,
+    first: CallResult<string> & { content: string },
+    issues: readonly string[],
+    schema: z.ZodType<T>,
+  ): Promise<CallResult<T>> {
+    let fixed: CallResult<string> & { content: string };
+    try {
+      fixed = await this.attempt({
+        pool: REPAIR_POOL,
+        station: options.station,
+        ...(options.cardId === undefined ? {} : { cardId: options.cardId }),
+        timeoutMs: options.timeoutMs ?? this.timeoutMs,
+        messages: [
+          {
+            role: "system",
+            content: "You repair JSON. Reply with the corrected JSON only: no prose, no code fences.",
+          },
+          {
+            role: "user",
+            content: [
+              "This output does not match the schema.",
+              `Schema (JSON Schema):\n${JSON.stringify(jsonSchemaOf(schema))}`,
+              `Problems:\n${issues.join("\n")}`,
+              `Output to fix:\n${first.content}`,
+            ].join("\n\n"),
+          },
+        ],
+      });
+    } catch (error) {
+      if (error instanceof NoModelAvailable) {
+        throw new SchemaError(
+          `Output is invalid and the repair call failed: ${error.message}`,
+          first.content,
+          issues,
+        );
+      }
+      throw error;
+    }
+    const parsed = validate(fixed.content, schema);
+    if (!parsed.ok) {
+      throw new SchemaError(
+        `Output is still invalid after one repair: ${parsed.issues.join("; ")}`,
+        fixed.content,
+        parsed.issues,
+      );
+    }
+    return {
+      output: parsed.value,
+      model: first.model,
+      family: first.family,
+      toolCalls: first.toolCalls,
+      usage: {
+        tokensIn: first.usage.tokensIn + fixed.usage.tokensIn,
+        tokensOut: first.usage.tokensOut + fixed.usage.tokensOut,
+        ms: first.usage.ms + fixed.usage.ms,
+      },
+    };
+  }
+
+  /** Models whose provider has no API key set. */
+  private keyless(): string[] {
+    return [...this.registry.models.values()]
+      .filter((model) => !this.env[this.registry.provider(model.provider).keyEnv])
+      .map((model) => model.ref);
+  }
+
+  private record(
+    options: CallOptions,
+    model: ModelEntry,
+    result: {
+      tokensIn: number;
+      tokensOut: number;
+      ms: number;
+      status: "ok" | "rate" | "server" | "timeout" | "bad-request";
+    },
+  ): void {
+    this.log.call({
+      ts: new Date().toISOString(),
+      station: options.station,
+      ...(options.cardId === undefined ? {} : { cardId: options.cardId }),
+      model: model.ref,
+      provider: model.provider,
+      ...result,
+      cost: 0,
+    });
+  }
+
+  private emit(options: CallOptions, type: string, data: unknown): void {
+    this.log.event({
+      type,
+      station: options.station,
+      ...(options.cardId === undefined ? {} : { cardId: options.cardId }),
+      data,
+    });
+  }
+}
+
+type Parsed<T> = { ok: true; value: T } | { ok: false; issues: string[] };
+
+/** Parse JSON out of a reply (code fences stripped) and validate it. */
+function validate<T>(content: string, schema: z.ZodType<T>): Parsed<T> {
+  let json: unknown;
+  try {
+    json = JSON.parse(stripFences(content));
+  } catch (error) {
+    return {
+      ok: false,
+      issues: [`not valid JSON: ${error instanceof Error ? error.message : String(error)}`],
+    };
+  }
+  const result = schema.safeParse(json);
+  if (result.success) return { ok: true, value: result.data };
+  return {
+    ok: false,
+    issues: result.error.issues.map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`),
+  };
+}
+
+function stripFences(text: string): string {
+  const trimmed = text.trim();
+  const fenced = /^```[a-zA-Z0-9]*\s*\n([\s\S]*?)\n?```$/.exec(trimmed);
+  return fenced?.[1]?.trim() ?? trimmed;
+}
+
+function jsonSchemaOf(schema: z.ZodType): unknown {
+  try {
+    return z.toJSONSchema(schema);
+  } catch {
+    return "(schema not expressible as JSON Schema)";
+  }
+}

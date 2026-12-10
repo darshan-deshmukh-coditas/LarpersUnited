@@ -95,3 +95,7 @@ test/support/fake-llm.ts
 - **The free model list changes on Saturday** [S19, S21]. Everything about models lives in `models.yaml`, and nothing is hard-coded.
 - **Providers differ in tool-calling.** The capability map plus the probe catch this before the run. A model that fails the probe is dropped from its pools for the run.
 - **OpenCode's CLI flags or transcript format may change.** Pin the OpenCode version and keep the transcript parser in one file.
+
+## Fallback when a service is off
+
+None. The router uses only the free LLM providers and does not depend on Potato or Sunset.

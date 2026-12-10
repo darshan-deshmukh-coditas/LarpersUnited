@@ -81,3 +81,7 @@ acceptanceStation: Station                                  // name: "review"
 - **Free models hallucinate line numbers.** The evidence filter checks the line against the diff hunk, plus or minus 3 lines.
 - **Vision models are on the scarcest budget** (Gemini Flash is about 20 requests a day). The UI reviewer runs once per UI card, not once per retry, unless the UI files changed.
 - **Too many minor findings would flood the fix queue.** Only blockers and majors become fix cards.
+
+## Fallback when a service is off
+
+With `sunset: off`, the UI reviewer gets the screenshots, the mock and the axe report, and no `UI-SUNSET` card or S-1 to S-8 JSON. With `potato: off`, the security and standards reviewers do not look for `AUTH-POTATO` findings. Other reviewer duties, and the evidence rule, are unchanged.

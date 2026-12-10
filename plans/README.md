@@ -88,7 +88,7 @@ flowchart LR
 - **`FactoryEvent`:** `{ ts, runId, station, cardId?, type, data }`
 - **`Station`:** `{ name: StationName; run(ctx: RunContext): Promise<StationResult> }`. `StationName` uses the briefing's words [S4]: `understand | specify | plan | build | test | review | deploy | watch`.
 
-**Config.** Everything a person tunes lives in two files: `models.yaml` (M02) and `factory.config.yaml` (M14). The second holds the run window, the ceilings, the card limits (`card.maxTokens`, `card.maxMinutes`, `card.maxAttempts`) and the cut flags (`spec.council`, `reviewers.ui.enabled`, `dashboard.enabled`, `queue.parallel`, `harness.lighthouse`, `release.watch.enabled`). Every module reads it through M01's `config.ts`.
+**Config.** Everything a person tunes lives in two files: `models.yaml` (M02) and `factory.config.yaml` (M14). The second holds the run window,  the optional-service switches (`services.potato`, `services.sunset`), the ceilings, the card limits (`card.maxTokens`, `card.maxMinutes`, `card.maxAttempts`) and the cut flags (`spec.council`, `reviewers.ui.enabled`, `dashboard.enabled`, `queue.parallel`, `harness.lighthouse`, `release.watch.enabled`). Every module reads it through M01's `config.ts`.
 
 **Plug-in points.** Later modules extend earlier ones through hooks, never by editing them:
 - M03 `hooks.pack` (M10), `hooks.review` (M11) and `hooks.replan` (M07);
@@ -131,3 +131,7 @@ Never cut anything that serves criteria 1–3: sealed tests, regression, code ga
 5. M12 (build + smoke + tag rollback).
 
 The other modules get prepared on paper: prompts, rule cards, the registry, the status template and `models.yaml`.
+
+## Optional Coditas services
+
+Potato credentials and the Sunset registry account may only arrive on the day (spec §0, "Optional Coditas services"). Two settings in `factory.config.yaml`, `services.potato` (`auto|stub|off`) and `services.sunset` (`auto|on|off`), decide what runs. `auto` follows the credentials in `.env`. `resolveServices` in `src/core/services.ts` (M01) is the only code that reads them. Each module's PLAN has a "Fallback when a service is off" section. Build and test everything against the stub and `fake-sunset` first, so nothing waits on the credentials.

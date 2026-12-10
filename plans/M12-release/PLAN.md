@@ -85,3 +85,7 @@ rollback(ctx: RunContext, reason: string): Promise<{ restoredTag: string }>
 - **Open question 4** may change the deploy target on the day. `ReleaseTarget` is config, so only the adapter changes.
 - **Port clashes** with the dev server that the harness uses. The preview port is chosen from config and checked as free before starting.
 - **Rollback of database migrations** isn't covered by a git-tag rollback. For a local preview, the database is recreated from migrations at the good tag. Note this in `RUN_REPORT.md` when it happens.
+
+## Fallback when a service is off
+
+With `potato: off` the deploy needs no Potato settings and T16 does not apply. With `sunset: off` the production build needs no registry secret, so the Docker build secret (`NPM_THERIXAI_PASSWORD`) is not passed.

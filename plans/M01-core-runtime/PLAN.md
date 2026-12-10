@@ -82,3 +82,7 @@ FactoryEvent = { ts: string; runId: string; station: StationName; cardId?: strin
 ## Risks
 
 - **Native module.** `better-sqlite3` needs a prebuilt binary for Node 22 on Windows. If it fails, fall back to `node:sqlite` (Node 22.5+).
+
+## Fallback when a service is off
+
+`factory.config.yaml` gains `services.potato` (`auto|stub|off`) and `services.sunset` (`auto|on|off`). `src/core/services.ts` exports `resolveServices(config)` → `{ potato: "full"|"stub"|"off", sunset: "on"|"off", missing, notes }`. It is the only reader of these settings; every other module asks it. `notes` go in the run report header. Test: `src/core/services.test.ts` (M01.T16).

@@ -87,3 +87,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Files:** `src/release/index.ts`
 - **Steps:** Export `mergeGate`, `deployStation` and `watchStation` for M14 to wire in after acceptance. A failure in any of them returns `{ ok: false }` and queues the fix card; it never commits [S11].
 - **Done when:** M14 can import the three stations. There is no new test; they are covered by M14's end-to-end test.
+
+### Fallback notes (services off)
+
+- **M12.05** (deploy: the non-production Potato settings step) is skipped when `potato` is `off`. **M12.08** (Docker adapter) passes the `npm` build secret only when `sunset` is `on`.

@@ -100,3 +100,7 @@ A card, or the integration run, fails only on entries that aren't in the baselin
 - **Registry access.** All fixtures that install Sunset need it (M00.07). Until then, the gate and setup tests use a fake package in `test/fixtures/fake-sunset/` that copies the entry points, the `eslint` export and `tokens.json`. Live tests confirm against the real one.
 - **Rule names.** The ESLint rule names come from the docs read on 10 Dec. If the pinned version renames one, the gate still runs `recommended`, and only the tests that name rules change.
 - **S-4 on phones.** Whether a Dialog or Sheet becomes a bottom Drawer on a phone isn't in the docs read. It is added only once the pinned `agents/components/` confirms it.
+
+## Fallback when a service is off
+
+With `sunset: off` this whole module is inert: `sunsetLintGate`, `sunsetSetupGate`, `sunset-console` and S-1 to S-8 are not registered, and no Sunset baselines are captured. The generic harness checks (M04) still run, including a plain console-error and page-error check that does not look for `[sunset-ui]`. Built and tested against `fake-sunset` first, so only T22 (live) needs the real package.

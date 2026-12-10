@@ -106,3 +106,7 @@ There is no path from a failed gate to `commit` (§5, [S11]). This is enforced i
 - **Slow test commands** make every attempt slow. `card.testCommand` runs only the card's tests, and the full suite runs in M08's integration station.
 - **Git worktrees on Windows** hit long paths and file locks. Keep worktree paths short (`var/wt/<short>`) if needed, and always use `git worktree remove --force` on cleanup.
 - **The gitleaks binary** must be installed. Preflight (M14) checks that it is on PATH.
+
+## Fallback when a service is off
+
+With `sunset: off` the gate registry does not register `sunsetLintGate` or `sunsetSetupGate` (M06), and baselines for them are not captured. Core gates (write scope, protected paths, typecheck, lint, the card's tests, no new skips) are unchanged.

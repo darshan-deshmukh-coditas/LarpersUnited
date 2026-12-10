@@ -84,3 +84,8 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
   3. Copy the `AGENTS.md` template from `/docs/agents/agents-md` into `templates/AGENTS.sunset.md`.
   4. Open `agents/rules.md` and note its format in `plans/M09-rules-registry/PLAN.md` under "Open items".
 - **Done when:** the version file and the template exist, and the rules.md format is noted.
+
+### Fallback notes (services off)
+
+- **M00.06, M00.07, M00.09 (human)** are no longer blockers (spec §0 "Optional Coditas services"). If the credentials are not available yet, leave the `.env` values empty and carry on; `services.potato` / `services.sunset` resolve to `off` under `auto`. Do them when the credentials arrive, and until then `templates/sunset-version.txt` and `templates/AGENTS.sunset.md` may stay as placeholders.
+- **M00.08** (`npm-login.sh`) is still built and tested against the fake registry; it is only run when `sunset` is `on`.

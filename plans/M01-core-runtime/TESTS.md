@@ -17,3 +17,4 @@
 | M01.T13 | The CLI exposes exactly `run`, `status`, `answer` and `resume`, and any other command exits non-zero | unit | `src/cli.test.ts` |
 | M01.T14 | `factory run <sample-app> --problem p.md` with no-op stations exits 0 and leaves `state.json` with `station: "done"` | integration | `src/cli.test.ts` |
 | M01.T15 | `config.load()` fails with a clear message that names a required env var missing from `.env` | unit | `src/core/config.test.ts` |
+| M01.T16 | `resolveServices`: `auto` follows the credentials in `.env` (none → both off, nothing missing); `stub` keeps the login rule without credentials; `sunset: on` without the account lists the missing vars; an unknown mode is rejected | unit | `src/core/services.test.ts` |

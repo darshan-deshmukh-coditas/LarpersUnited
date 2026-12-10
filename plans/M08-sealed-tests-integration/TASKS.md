@@ -91,3 +91,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Files:** `test/live/test-author.live.test.ts`
 - **Tests:** M08.T13
 - **Done when:** M08.T13 passes on at least one free think-M model. Record the model and token use as a note here.
+
+### Fallback notes (services off)
+
+- **M08.06** (login tests join the sealed suite): runs only when `potato` is `stub` or `full`. With `off`, skip the step and record "login: off" in the vault manifest (M08.T07 gets a second case for this).

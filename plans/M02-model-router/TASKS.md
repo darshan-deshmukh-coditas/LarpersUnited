@@ -3,7 +3,7 @@
 Do these one at a time, in order. Each task: write its tests first (red), implement, run `npm run check`, tick it.
 
 ### M02.01 Fake LLM server
-- [ ] Status
+- [x] Status
 - **Files:** `test/support/fake-llm.ts`, `test/support/fake-llm.test.ts`
 - **Tests:** M02.T19
 - **Steps:**
@@ -14,7 +14,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M02.T19 passes. Every later router test uses this server.
 
 ### M02.02 `models.yaml` and loader with the Anthropic guard
-- [ ] Status
+- [x] Status
 - **Files:** `models.yaml`, `src/router/models.ts`, `src/router/models.test.ts`
 - **Tests:** M02.T01, M02.T02
 - **Steps:**
@@ -25,7 +25,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M02.T01 and M02.T02 pass.
 
 ### M02.03 Budgets
-- [ ] Status
+- [x] Status
 - **Files:** `src/router/budgets.ts`, `src/router/budgets.test.ts`
 - **Tests:** M02.T03, M02.T04
 - **Steps:**
@@ -35,7 +35,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M02.T03 and M02.T04 pass.
 
 ### M02.04 Capabilities and `pick`
-- [ ] Status
+- [x] Status
 - **Files:** `src/router/capabilities.ts`, `src/router/pick.ts`, their tests
 - **Tests:** M02.T05–T09
 - **Steps:**
@@ -45,7 +45,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M02.T05–T09 pass.
 
 ### M02.05 HTTP client and `router.call` with fallback
-- [ ] Status
+- [x] Status
 - **Files:** `src/router/client.ts`, `src/router/router.ts`, `src/router/router.test.ts`
 - **Tests:** M02.T10, M02.T11, M02.T14
 - **Steps:**
@@ -56,7 +56,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M02.T10, M02.T11 and M02.T14 pass.
 
 ### M02.06 Schema validation and repair retry
-- [ ] Status
+- [x] Status
 - **Files:** `src/router/router.ts`, `src/router/router.test.ts`
 - **Tests:** M02.T12, M02.T13
 - **Steps:**
@@ -66,7 +66,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M02.T12 and M02.T13 pass.
 
 ### M02.07 Usage log
-- [ ] Status
+- [x] Status
 - **Files:** `src/router/usage.ts`, `src/router/usage.test.ts`
 - **Tests:** M02.T15
 - **Steps:**
@@ -75,7 +75,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M02.T15 passes.
 
 ### M02.08 Model probe
-- [ ] Status
+- [x] Status
 - **Files:** `src/router/probe.ts`, `src/router/probe.test.ts`, `test/live/probe.live.test.ts`
 - **Tests:** M02.T16, M02.T17, M02.T20
 - **Steps:**
@@ -87,7 +87,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M02.T16 and M02.T17 pass, and M02.T20 passes live on 3+ providers.
 
 ### M02.09 OpenCode runner
-- [ ] Status
+- [x] Status
 - **Files:** `src/router/opencode.ts`, `src/router/opencode.test.ts`, `test/support/fake-opencode.js`, `test/live/opencode.live.test.ts`
 - **Tests:** M02.T18, M02.T21
 - **Steps:**

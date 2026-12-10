@@ -79,3 +79,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
   1. Write `checkPotatoCredentials(env)`, which makes one `client_credentials` call to `POTATO_BASE_URL`.
   2. Report which environment the credentials belong to (AUTH-09). On a 401 or no network, return `ok: false` with a message M14 shows as a §5 case (c) "missing secret or service".
 - **Done when:** M05.T17 passes, and M05.T18 passes live.
+
+### Fallback notes (services off)
+
+- **M05.T18** (live) needs real credentials and is skipped when `potato` is not `full`. All other tasks run against the stub.

@@ -100,3 +100,7 @@ integrationStation.run(ctx) → StationResult & { failures: Failure[]; counts: {
 - **Bad tests in the vault.** The test author may write tests that rely on implementation details (selectors, exact copy). The prompt asks for user-visible behaviour (roles, labels, status codes). A sealed test that stays red after the ladder is listed in the run report as "not done" rather than edited.
 - **Weak test review.** The vault isn't reviewed by the coder's family. M11's test reviewer only sees *card* tests, so sealed test quality rests on the author prompt and the red check.
 - **Playwright needs a running app.** The integration copy starts the app with the target's `start` script. The port and start command come from `baseline.json`.
+
+## Fallback when a service is off
+
+With `potato: off`, the login tests are not copied into the vault and no `source: "login"` entry exists. If `SPEC.md` still has sign-in criteria, they are tested like any other criterion by the test author, against the codebase's own auth. With `potato: stub` or `full`, M05's 7 login tests join the vault as written.

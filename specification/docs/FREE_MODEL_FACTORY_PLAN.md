@@ -49,6 +49,21 @@ The first criterion counts most by far, and on a close call "the factory whose w
 | When a check fails, the work goes back, never forward [S11] | §5 | No path from a failed gate to a commit; parked cards never merge |
 | Every handoff written down: who did what, and why [S10] | `.factory/runs/<id>/` | The envelope schema requires `agent`, `model` and `why` |
 
+### Optional Coditas services (fallback if the day doesn't hand them out)
+
+The Potato app credentials and the Sunset registry account (`NPM_THERIXAI_*`) are given out on the day, so the factory must run without either. Two settings in `factory.config.yaml` (default `auto`) decide, and `resolveServices` (M01) is the only code that reads them:
+
+| Service | `auto` | Other values |
+|---|---|---|
+| `services.potato` | `full` if all four `POTATO_*` vars are set, otherwise `off` | `stub`: keep the login rule and tests against the local stub, without real credentials. `off`: leave Potato out. |
+| `services.sunset` | `on` if `NPM_THERIXAI_USERNAME` and `NPM_THERIXAI_PASSWORD` are set, otherwise `off` | `on`: the account is required, and preflight stops the run without it (§5, case c). `off`: leave Sunset out. |
+
+**Potato `off` drops:** the `AUTH-POTATO` rule card, the Potato stub, the 7 login tests, the AUTH-03 bundle check, the preflight `client_credentials` call, and the planner's login card. If the problem needs login, the codebase's own auth is used and the standards reviewer checks it against the codebase pack (§7e) only.
+
+**Sunset `off` drops:** the `UI-SUNSET` rule card, the Sunset ESLint gate, the setup check, the S-1 to S-8 screen checks, `[sunset-ui]` console matching, the Sunset docs in the packer, the merged `AGENTS.sunset.md`, the registry login and `npm ci` check in preflight, and the setup card. UI follows the codebase's own kit (shadcn and Tailwind on Codisoc, §7e). The generic harness checks still run: screenshots at 375 and 1440 px, click-crawler, keyboard journey, axe, and any console error or page error. The UI reviewer judges the screenshots against the mock and the axe report, with no `UI-SUNSET` card.
+
+**Both off** is the safe floor. The sign-in page then uses the codebase's own components. The run report's header lists what was left out and why, so the judges see it was a choice and not an omission. Leaving them out costs points on criterion 2 (Coditas standards), but never on criteria 1, 3 or 4.
+
 ### Open questions for the organizer (ask before Friday night)
 
 1. **Can factory code be written before Saturday?** The briefing says to *plan on paper* before Saturday [S21] and to *build your factory* on Saturday morning [S17]. §9 assumes building Thursday–Friday. If only the morning is allowed, use the morning-only order in §9.
@@ -153,7 +168,7 @@ The status report names stations with the briefing's words [S4]: **understand** 
 
 | # | Station | Who | Input → Output | Gate (who checks) |
 |---|---|---|---|---|
-| 0 | **Preflight** | code | config → model health, registry access, baseline results, repo map | Every model answers a tool-call probe. `scripts/npm-login.sh` logs in to the Sunset registry with the read-only CI account (`NPM_THERIXAI_PASSWORD`, never a personal token), then `npm ci` must fetch the pinned `@coditas-ai/sunset-ui`. A 401 or an unreachable registry stops the run here as a missing secret or service (§5, case c). The baseline test count, lint baseline and screen-check baseline are recorded so "broke nothing" can be measured. |
+| 0 | **Preflight** | code | config → model health, registry access, baseline results, repo map | Every model answers a tool-call probe. It first resolves the optional services (§0): Potato and Sunset checks below run only for a service that is on. `scripts/npm-login.sh` logs in to the Sunset registry with the read-only CI account (`NPM_THERIXAI_PASSWORD`, never a personal token), then `npm ci` must fetch the pinned `@coditas-ai/sunset-ui`. A 401 or an unreachable registry stops the run here as a missing secret or service (§5, case c). The baseline test count, lint baseline and screen-check baseline are recorded so "broke nothing" can be measured. |
 | 1 | **Spec** | 2 thinking models + 1 judge | problem + repo map summary → `SPEC.md`: user stories, **verbatim** acceptance criteria, API contract, UI states, assumptions | Judge checks that every sentence of the problem maps to a criterion. |
 | 2 | **Sealed tests** | test author (different family from the coder) | `SPEC.md` + public contracts → API tests (Supertest), UI tests (Playwright) | Must run red on the current code: a test that already passes proves nothing. |
 | 3 | **Plan** | planner + plan checker | spec + repo map → task-card DAG (`.factory/cards/*.json`) | Every criterion is covered by a card, every card fits the coder's context budget, and parallel cards touch disjoint files. |
@@ -380,6 +395,8 @@ The Potato card is written from its docs (§7c) and the Sunset UI card from its 
 
 ### 7c. Potato login ("Login with Coditas")
 
+> **Optional.** Applies only when `services.potato` is `full` or `stub` (§0 "Optional Coditas services"). When it is `off`, none of this runs.
+
 **Source:** https://potato.coditas.org/docs/auth/overview and the 7 Authentication pages after it (read 10 Dec 2026).
 
 **What Potato is.** Coditas's central OAuth 2.0 / OpenID Connect provider. Users sign in with Google Workspace, and only `@coditas.com` accounts get through. Base URL `https://potato.coditas.org`.
@@ -425,6 +442,8 @@ Tokens: access token and ID token are RS256 JWTs valid 7 days. The refresh token
 **Before Saturday (a human does this, not the factory):** register one **non-production** Potato app (instant; via `POST /auth/applications` or the portal at `/register-app`) with callback URLs for `localhost` and the preview. Save the client secret straight into the factory's `.env`, because it is shown only once and must never be committed.
 
 ### 7d. Sunset UI
+
+> **Optional.** Applies only when `services.sunset` is `on` (§0 "Optional Coditas services"). When it is `off`, none of this runs and UI follows the codebase's own kit.
 
 **Source:** https://sunset-ui.therixai.com/docs/getting-started, `/docs/agents`, `/docs/agents/agents-md`, `/docs/accessibility` and `/docs/patterns` (read 10 Dec 2026). The site needs a Coditas sign-in, so at run time agents read the docs **inside the installed package**, never the site. The docs mark form patterns, empty and error states, and loading as "not written yet" (open items at the end of this section).
 
@@ -601,7 +620,7 @@ Ordered by judging weight [S18]. "Feature works" counts most, so the gates, seal
 
 | When | Build | Done when | Serves |
 |---|---|---|---|
-| Thu (today) | Register (the deadline is 10 Dec [S17]). Send the organizer open questions 1–6, 8 and 9. Register a non-production Potato app and put its credentials in `.env`. | Registered; answers, or our defaults, recorded in §0; a `client_credentials` call to Potato returns a token | — |
+| Thu (today) | (Services marked optional in §0 may arrive only on the day; build and test without them.) Register (the deadline is 10 Dec [S17]). Send the organizer open questions 1–6, 8 and 9. Register a non-production Potato app and put its credentials in `.env`. | Registered; answers, or our defaults, recorded in §0; a `client_credentials` call to Potato returns a token | — |
 | Thu (today) | **Sunset registry access** (§7d): get the read-only CI account's `NPM_THERIXAI_PASSWORD` into `.env`; write or reuse `scripts/npm-login.sh`; install and pin the exact Sunset version; copy Sunset's `AGENTS.md` template from the docs site into `templates/AGENTS.sunset.md`; read the installed `agents/rules.md` to fix the generator's format | On a clean machine with no `~/.npmrc` token, `scripts/npm-login.sh && npm ci` installs the pinned `@coditas-ai/sunset-ui`, and `node_modules/@coditas-ai/sunset-ui/agents/rules.md` exists; a wrong password makes preflight stop with a clear "registry 401" | 1, 2 |
 | Thu night | Router + `models.yaml` + preflight probe; OpenCode headless call with a chosen model | A tool-call probe passes on 3+ providers; one 429 falls through to the next model; an Anthropic endpoint is rejected | 3, 7 |
 | Thu night | Card build loop: worktree, coder, code gates (incl. tests-required and gitleaks), failure note, reset, ladder | A hand-written card goes green, and a deliberately broken card climbs the ladder and never commits | 1, 3, 5 |
@@ -635,6 +654,7 @@ Ordered by judging weight [S18]. "Feature works" counts most, so the gates, seal
 | Sunset UI rules differ between the docs we read and the version that runs | `UI-SUNSET` is generated from `agents/rules.md` in the pinned package, not from the site (§7d); a rule with no mapped checker shows as "reviewer only" in the registry |
 | The Sunset registry token expires and `npm ci` gets a 401 (personal tokens last 30 days) | No personal token: the read-only CI account via `NPM_THERIXAI_PASSWORD` + `scripts/npm-login.sh`; preflight fails fast on a 401 (station 0); `npm ci` is proven on Thursday and again in the Sat AM rehearsal |
 | A Sunset minor release breaks the build (0.x: minors can break, patches never do) | Pin the exact version in `package.json` and the lockfile for the run; the setup check fails any card that changes the pinned version; read `CHANGELOG.md` before any upgrade, never during a run |
+| Potato credentials or the Sunset account are not handed out | The services switch (§0): `auto` turns the service off, the run report says so, and criteria 1, 3 and 4 are unaffected. Everything is built and tested without them first (stub, fake registry) |
 | The Sunset registry can't be reached on the day | Warm the npm cache in the Sat AM rehearsal and install with `npm ci --prefer-offline`; otherwise it's a missing service (§5, case c) |
 | `NPM_THERIXAI_PASSWORD` leaks into the repo, an image or logs | Kept only in `.env` (git-ignored); the committed `.npmrc` holds no token (setup check, UI-19); Docker gets it as a build secret; gitleaks gate; the log truncator masks it and any npm `_authToken` |
 | Sunset's rules clash with the codebase's own UI (e.g. Codisoc's shadcn components) | Coditas-wide pack first on new screens; lint and screen checks run against a preflight baseline, so old screens don't fail; open question 8 |

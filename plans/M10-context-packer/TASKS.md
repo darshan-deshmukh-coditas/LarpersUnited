@@ -99,3 +99,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
   2. Write each prompt snapshot to `<run>/logs/prompts/`.
   3. Run the backend card budget test on `codisoc-mini`.
 - **Done when:** M10.T12 and M10.T20 pass. This is the §9 done-when "a backend card prompt is under 10K tokens with the right rules".
+
+### Fallback notes (services off)
+
+- **M10.06** (Sunset docs per card) returns nothing when `sunset` is `off`, and the `AUTH-POTATO` part of the sign-in card is dropped when `potato` is `off`. **M10.07** (generated `AGENTS.md`) leaves out the Sunset and Potato lines and does not merge `templates/AGENTS.sunset.md` when they are off.

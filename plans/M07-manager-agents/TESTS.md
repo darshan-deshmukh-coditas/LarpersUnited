@@ -50,3 +50,4 @@ These tests come from §2 stations 1 and 3, §5, §7b and the §9 Fri AM row. Th
 | ID | Asserts | Level | File |
 |---|---|---|---|
 | M07.T25 | **live:** with real `think-L`/`think-M` models, `items-filter.md` gives a valid `SPEC.md` and a card set that passes `planChecker` | live | `test/live/manager.live.test.ts` |
+| M07.T26 | With `potato: off` and `sunset: off` the planner prompt has no Potato or Sunset text, and a plan with a Sunset setup card or a Potato login card is rejected by the plan checker | unit | `src/agents/plan-checker.test.ts` |

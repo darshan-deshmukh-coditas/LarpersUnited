@@ -82,3 +82,7 @@ src/harness/
 - **Crawling a page with destructive buttons** (delete, logout) can change the app's state. Crawl in a fresh browser context per page, reseed the app between pages where the target has a seed script, and honour `data-harness-skip`.
 - **Lighthouse is slow and flaky on a shared laptop.** It is cut-5, and autocannon stays.
 - **Playwright browsers must be installed** (`npx playwright install chromium`). Preflight (M14) checks this.
+
+## Fallback when a service is off
+
+The harness has no dependency on Potato or Sunset. With `sunset: off` the generic checks are the whole UI check: screenshots at 375 and 1440 px, click-crawler, keyboard journey, axe, and a console-error and page-error check that fails on any uncaught error (it does not look for `[sunset-ui]`). Make that generic console check a built-in here, so M06's `sunset-console` only adds the `[sunset-ui]` match on top.

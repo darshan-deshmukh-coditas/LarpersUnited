@@ -20,3 +20,4 @@ These tests come from §2 stations 8–10, the §0 rules table and §8 Deploy. I
 | M12.T14 | cut-6: with `release.watch.enabled = false`, the pipeline goes from promote to report with no watch events | unit | `src/release/watch.test.ts` |
 | M12.T15 | Docker adapter: the build command passes `--secret id=npm` and never `--build-arg NPM_THERIXAI_PASSWORD`; given an image built by a fixture Dockerfile, `docker history` and `docker inspect` env don't contain the password (skipped if Docker is absent) [§8] | integration | `src/release/docker.test.ts` |
 | M12.T16 | Deploy uses non-production Potato settings (stub URL or the non-production app); production credentials make it stop with a missing-secret question [AUTH-09] | unit | `src/release/deploy.test.ts` |
+| M12.T17 | With `sunset: off` the Docker build is run without the registry secret, and with `potato: off` no Potato settings are injected | integration | `src/release/docker.test.ts` |
