@@ -3,7 +3,7 @@
 Do these one at a time, in order. Each task: write its tests first (red), implement, run `npm run check`, tick it.
 
 ### M05.01 Stub server: discovery, JWKS and token minting
-- [ ] Status
+- [x] Status
 - **Files:** `src/harness/potato-stub/index.ts`, `src/harness/potato-stub/keys.ts`, `src/harness/potato-stub/stub.test.ts`
 - **Tests:** M05.T08, M05.T09, M05.T10
 - **Steps:**
@@ -15,7 +15,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M05.T08–T10 pass.
 
 ### M05.02 Stub: authorization code + PKCE
-- [ ] Status
+- [x] Status
 - **Files:** `src/harness/potato-stub/routes-auth.ts`, `src/harness/potato-stub/stub.test.ts`
 - **Tests:** M05.T01, M05.T02, M05.T03
 - **Steps:**
@@ -25,7 +25,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M05.T01–T03 pass.
 
 ### M05.03 Stub: refresh rotation, client credentials, userinfo, logout
-- [ ] Status
+- [x] Status
 - **Files:** `src/harness/potato-stub/routes-token.ts`, `src/harness/potato-stub/stub.test.ts`
 - **Tests:** M05.T04, M05.T05, M05.T06, M05.T07
 - **Steps:**
@@ -37,7 +37,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M05.T04–T07 pass.
 
 ### M05.04 Login fixtures
-- [ ] Status
+- [x] Status
 - **Files:**
   - `test/fixtures/login-good/`: built from the M00 sample app, with backend `/auth/login` + `/auth/callback`, PKCE, `state` stored server-side, JWKS verification, rotation and logout.
   - `test/fixtures/login-no-state/`: the same app without the `state` check.
@@ -45,7 +45,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** both apps start with `POTATO_BASE_URL` set to a running stub, and a manual `curl` of the protected API returns 401.
 
 ### M05.05 The 7 login tests
-- [ ] Status
+- [x] Status
 - **Files:** `src/harness/login.spec.ts`, `src/harness/login-target.ts`, `test/m05/login-suite.test.ts`
 - **Tests:** M05.T11, M05.T12, M05.T13
 - **Steps:**
@@ -55,7 +55,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** `login-good` passes all 7, and `login-no-state` fails test 2 (the §9 done when).
 
 ### M05.06 Failure messages and harness registration
-- [ ] Status
+- [x] Status
 - **Files:** `src/harness/login-report.ts`, `src/harness/login-report.test.ts`, `src/harness/index.ts` (register the `login` section via `harness.register`)
 - **Tests:** M05.T14, M05.T16
 - **Steps:**
@@ -65,14 +65,14 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M05.T14 and M05.T16 pass.
 
 ### M05.07 AUTH-03 bundle secret check
-- [ ] Status
+- [x] Status
 - **Files:** `src/harness/bundle-secret.ts`, `test/m05/bundle-secret.test.ts`
 - **Tests:** M05.T15
 - **Steps:** after the production build, scan the frontend output folder for the `POTATO_CLIENT_SECRET` value and for the literal `client_secret`. Register it as a harness check.
 - **Done when:** M05.T15 passes.
 
 ### M05.08 Preflight credential check
-- [ ] Status
+- [x] Status
 - **Files:** `src/harness/potato-check.ts`, `src/harness/potato-check.test.ts`, `test/live/potato-cc.live.test.ts`
 - **Tests:** M05.T17, M05.T18
 - **Steps:**
