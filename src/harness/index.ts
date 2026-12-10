@@ -24,3 +24,16 @@ export {
   type JourneyContext,
   type RunHarnessOptions,
 } from "./run-harness.js";
+export {
+  loginCheck,
+  loginFindings,
+  registerLoginCheck,
+  stripSource,
+  toLoginFailures,
+  type LoginFailure,
+} from "./login-report.js";
+export { LOGIN_TESTS, runLoginTests, type LoginOutcome } from "./login.spec.js";
+export { LOGIN_DEFAULTS, resolveLoginTarget, startLoginStub, type LoginTarget } from "./login-target.js";
+export { startPotatoStub, type PotatoStub } from "./potato-stub/index.js";
+export { bundleSecretCheck, checkBundleSecret, registerBundleSecretCheck } from "./bundle-secret.js";
+export { checkPotatoCredentials, potatoEnvironment, type PotatoCheckResult } from "./potato-check.js";

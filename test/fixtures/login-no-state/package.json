@@ -1,0 +1,11 @@
+{
+  "name": "login-no-state",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Fixture for the M05 login tests: the same app as login-good, but the callback never checks state (AUTH-02 broken on purpose).",
+  "type": "module",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js"
+  }
+}
