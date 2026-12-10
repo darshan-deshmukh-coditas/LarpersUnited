@@ -34,3 +34,4 @@ These tests come from §7c and the M05 "Done when" list. They are written before
 |---|---|---|---|
 | M05.T17 | `checkPotatoCredentials()` with a fake server returning 401 gives `ok: false` with a clear error, and never throws | unit | `src/harness/potato-check.test.ts` |
 | M05.T18 | **live:** `checkPotatoCredentials()` with the real non-production credentials gives `ok: true` and `environment: "non-production"` (AUTH-09) | live | `test/live/potato-cc.live.test.ts` |
+| M05.T19 | With `potato: off` no Potato check is registered and the harness runs clean; with `stub`, `checkPotatoCredentials()` is skipped and reported as "not checked", not as a failure | unit | `src/harness/potato-check.test.ts` |

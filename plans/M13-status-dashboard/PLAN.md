@@ -105,3 +105,7 @@ stuck on:  nothing
 - **The status format may change on the day** (the slide is a draft [S20]). Only `templates/status.md` changes, because `renderStatus` reads the labels from it.
 - **SQLite locks** between the orchestrator and the readers. WAL plus read-only connections avoid writer blocking (M01).
 - **Cost is $0.00** on free models. The router still logs tokens and minutes, which are what get judged.
+
+## Fallback when a service is off
+
+The status reporter and `RUN_REPORT.md` read `<run>/logs/services.json` (written by preflight, M14). The report header lists each service as full/stub/on/off with its note, so a left-out service shows as a choice, not an omission. `status.md` shows nothing for a service that is off.

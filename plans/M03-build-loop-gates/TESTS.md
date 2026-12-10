@@ -25,3 +25,4 @@ These tests come from §1 ideas 4, 5 and 8, §2 station 4, §5 and the §9 Thu n
 | M03.T19 | Two cards land one after the other. The second is rebased on the first, its gates re-run, and the run branch passes typecheck, lint and tests after each merge (§1 idea 8) | integration | `src/orchestrator/card-loop.test.ts` |
 | M03.T20 | `land()` is the only call site that commits to the run branch, and it throws if any gate result is `ok: false` (static check + unit test) | unit | `src/orchestrator/card-loop.test.ts` |
 | M03.T21 | Every step emits a `card.*` event (`start`, `attempt`, `gate.fail`, `gate.pass`, `note`, `rung`, `committed`, `parked`) with `cardId` and the model | integration | `src/orchestrator/card-loop.test.ts` |
+| M03.T22 | With `sunset: off`, the registered gate list has no `sunset-*` gate and a card still passes or fails on the core gates alone | unit | `src/gates/registry.test.ts` |

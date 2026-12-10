@@ -103,3 +103,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
   3. Add a schema↔migration drift test and a `migrate → undo:all → migrate` round-trip to backend-standards.
   4. Regenerate the rule cards.
 - **Done when:** the three changes are in the skills, regeneration passes the drift check, and the new rules have checkers.
+
+### Fallback notes (services off)
+
+- **M09.04** (`AUTH-POTATO`, in the Coditas-wide pack) is loaded only when `potato` is `stub` or `full`. **M09.06** (`UI-SUNSET` generator) runs only when `sunset` is `on`; it can still be built and tested against the `sunset-pkg` fixture. **M09.05** counts only loaded rules in the "every rule has a checker" gate.

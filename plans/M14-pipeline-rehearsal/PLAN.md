@@ -97,3 +97,7 @@ phase(now, clock): "normal" | "focus" | "freeze"   // <70%, 70–90%, ≥90%
 - **The organizer's model list arrives late or differs.** `models.yaml` is config, and the swap is its own task. Preflight probes prove each model works before the run starts.
 - **Rate limits during the rehearsal burn Saturday's daily quota.** Rehearse on Saturday morning with the smallest feature possible, and count the requests per provider in the rehearsal report.
 - **Wiring bugs only appear end to end.** The fake-LLM end-to-end test is written first and kept green after every wiring task.
+
+## Fallback when a service is off
+
+Preflight (station 0) starts by calling `resolveServices` and writes the result to `<run>/logs/services.json` and the notes to the head of `RUN_REPORT.md`. It then runs only the checks for the services that are on: the Potato `client_credentials` call for `full`, and the registry login, `npm ci` and Sunset baselines for `on`. A non-empty `missing` list stops the run as a missing secret (spec §5, case c). `off` is never an error. The dress rehearsal is run twice: once with both services off (the floor), and once with them on if the credentials exist.

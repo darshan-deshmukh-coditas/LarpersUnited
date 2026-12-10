@@ -71,3 +71,7 @@ var/                   runtime state (vault, worktrees, map); git-ignored
 
 - **The Sunset CI password or registry may not be available Thursday.** M06 and M09's `UI-SUNSET` generator then wait, and the rest goes on.
 - **Open question 1** (can code be written before Saturday?) may move this whole plan to the morning-only order in the README.
+
+## Fallback when a service is off
+
+Potato credentials and the Sunset registry account may only arrive on the day (spec §0 "Optional Coditas services"). The human tasks for them (Potato app, registry account, `templates/AGENTS.sunset.md`) are therefore **not blockers**: leave the `.env` values empty and everything else proceeds. `.env.example` keeps the names. Items that need them are marked "(when provided)".

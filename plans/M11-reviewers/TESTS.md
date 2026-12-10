@@ -21,3 +21,4 @@ These tests come from §2 stations 5 and 7, §7c, §7d and §7e. They use the fa
 | M11.T15 | `acceptanceStation`: a spec criterion with no matching code or test returns a gap, the gap becomes a fix card, and the station result is `ok: false` [§2 station 7, S8 "Built the right thing"] | integration | `src/agents/reviewers/acceptance.test.ts` |
 | M11.T16 | `acceptanceStation`: when every criterion is covered it returns pass and writes `<run>/review/acceptance.json` with `agent`, `model` and `why` | integration | `src/agents/reviewers/acceptance.test.ts` |
 | M11.T17 | **live:** the security reviewer on a real review-M model flags the seeded hard-coded secret with the right file and line | live | `test/live/reviewers.live.test.ts` |
+| M11.T18 | With `sunset: off` / `potato: off`, no reviewer prompt mentions them and no finding cites an `UI-*` or `AUTH-*` Coditas rule | unit | `src/agents/reviewers/services-off.test.ts` |

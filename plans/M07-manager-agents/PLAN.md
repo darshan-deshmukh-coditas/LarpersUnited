@@ -110,3 +110,7 @@ fixer.replan(card, notes: string[]) → Card[]
 - **Weak models paraphrase.** The "verbatim" criteria are checked by code: each `AC-n` text must be a substring of the problem, after whitespace normalisation.
 - **Free-tier budget.** `think-L` daily limits are small (§4). The two writers plus the judge cost 3 calls. cut-1 brings it to 1.
 - **Planning blind.** Without the M10 repo map, the planner has less to go on. The file-listing stub is enough for the sample app, and quality improves once M10 lands.
+
+## Fallback when a service is off
+
+The planner gets the services from `resolveServices`. With `potato: off` it plans no Potato login card. With `sunset: off` it plans no Sunset setup card and names no Sunset components; frontend cards use the codebase's own kit. The spec writers and the judge do not mention Potato or Sunset in `SPEC.md` unless the problem does.

@@ -109,3 +109,7 @@ scripts/  gen-rule-cards.ts  gen-ui-sunset.ts  gen-registry.ts
 - **Resolved (M00):** `backend-standards` now lives in this repo at `.claude/skills/backend-standards/SKILL.md` (with `references/plan-template.md` and `references/tasks-template.md`), next to `frontend-standards`. No env var or config path is needed, and runs are reproducible on a clean machine.
 - **Open item:** `frontend-standards` is at `.claude/skills/frontend-standards/SKILL.md` in this folder. It currently targets shadcn/Tailwind, which clashes with `sunset/no-foreign-ui-imports` on new screens (open question 8). The Coditas-wide pack wins on new screens, so frontend styling rules that conflict with UI-SUNSET get `pack: frontend, superseded-by: UI-xx` and are not sent to coders.
 - **Bullet splitting is crude.** Some skill bullets hold two rules, so the generator splits on sentence boundaries only where a bullet holds two imperatives. A human reviews the first generated set once.
+
+## Fallback when a service is off
+
+With `potato: off`, `AUTH-POTATO` is not loaded. With `sunset: off`, `UI-SUNSET` is not generated and `gen-ui-sunset.ts` is not run. `REGISTRY.md` lists both as "off: not provided", and the "every rule has a checker" test checks only the rules that are loaded. The other Coditas-wide rules and the Codisoc pack are unchanged.

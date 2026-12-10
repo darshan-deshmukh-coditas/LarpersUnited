@@ -23,3 +23,4 @@ These tests come from §3, §7a–§7e and the §9 Fri PM rows. They are written
 | M09.T17 | **Permission-key match:** the test fails when the backend and frontend permission key files differ | unit | `rules/codisoc/checkers/tests/permission-keys.test.ts` |
 | M09.T18 | **BOLA probe template:** with user B's token, user A's `:id` returns 403/404 on a fixture route that checks ownership, and the probe fails on one that doesn't | integration | `rules/codisoc/checkers/tests/bola.test.ts` |
 | M09.T19 | The Codisoc pack loads only when the target has `apps/backend` and `apps/frontend`; on the M00 sample app only the Coditas-wide pack is active | unit | `src/rules/load.test.ts` |
+| M09.T20 | With a service off, its rule card is absent from the loaded set and shown as "off" in `REGISTRY.md`; the "every rule has a checker" test still passes | unit | `src/gates/registry.test.ts` |

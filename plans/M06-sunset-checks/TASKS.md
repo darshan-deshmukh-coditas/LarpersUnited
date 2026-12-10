@@ -104,3 +104,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
   2. Re-run the key cases.
   3. Update `fake-sunset` if any rule name or token differs, and note it here.
 - **Done when:** M06.T22 passes live.
+
+### Fallback notes (services off)
+
+- **M06.T22** (live) needs the real package and is skipped when `sunset` is not `on`. All other tasks run against `fake-sunset`.

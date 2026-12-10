@@ -1,0 +1,161 @@
+# The model roster (spec §4). Routing is config, not code: swap this file on Saturday.
+# Pool entries are `<model id>@<provider>` and must be listed under `models`.
+# Never add an Anthropic endpoint or a claude/opus/sonnet/haiku model: the loader refuses it.
+
+providers:
+  google:
+    baseUrl: https://generativelanguage.googleapis.com/v1beta/openai
+    keyEnv: GEMINI_API_KEY
+    rpm: 10
+    rpd: 20 # ~20 requests/day: thinking calls only
+    tpm: 250000
+    maxPromptTokens: 1000000
+  nvidia:
+    baseUrl: https://integrate.api.nvidia.com/v1
+    keyEnv: NVIDIA_API_KEY
+    rpm: 40
+    rpd: 5000
+    tpm: 1000000
+    maxPromptTokens: 128000
+  openrouter:
+    baseUrl: https://openrouter.ai/api/v1
+    keyEnv: OPENROUTER_API_KEY
+    rpm: 20
+    rpd: 50 # ~50 requests/day: thinking calls only
+    tpm: 200000
+    maxPromptTokens: 128000
+  groq:
+    baseUrl: https://api.groq.com/openai/v1
+    keyEnv: GROQ_API_KEY
+    rpm: 30
+    rpd: 1000
+    tpm: 8000 # 8K tokens/minute: diff-sized prompts only
+    maxPromptTokens: 6000
+  opencode-zen:
+    baseUrl: https://opencode.ai/zen/v1
+    keyEnv: OPENCODE_API_KEY
+    rpm: 30
+    rpd: 2000
+    tpm: 500000
+    maxPromptTokens: 128000
+  zai:
+    baseUrl: https://api.z.ai/api/paas/v4
+    keyEnv: ZAI_API_KEY
+    rpm: 20
+    rpd: 1000
+    tpm: 300000
+    maxPromptTokens: 128000
+
+models:
+  - {
+      id: gemini-4-hydrogen,
+      provider: google,
+      family: gemini,
+      context: 1000000,
+      caps: { tools: true, vision: true, toolChoice: true, jsonMode: true },
+    }
+  - {
+      id: gemini-3.8-flash,
+      provider: google,
+      family: gemini,
+      context: 1000000,
+      caps: { tools: true, vision: true, toolChoice: true, jsonMode: true },
+    }
+  - {
+      id: gemma-4,
+      provider: google,
+      family: gemma,
+      context: 128000,
+      caps: { tools: false, vision: false, toolChoice: false, jsonMode: false },
+    }
+  - {
+      id: kimi-k3.1-pro,
+      provider: nvidia,
+      family: kimi,
+      context: 256000,
+      caps: { tools: true, vision: false, toolChoice: true, jsonMode: true },
+    }
+  - {
+      id: glm-5.3-flash,
+      provider: nvidia,
+      family: glm,
+      context: 128000,
+      caps: { tools: true, vision: false, toolChoice: true, jsonMode: true },
+    }
+  - {
+      id: mistral-large-4,
+      provider: nvidia,
+      family: mistral,
+      context: 128000,
+      caps: { tools: true, vision: false, toolChoice: true, jsonMode: true },
+    }
+  - {
+      id: "nemotron-3-ultra:free",
+      provider: openrouter,
+      family: nemotron,
+      context: 128000,
+      caps: { tools: true, vision: false, toolChoice: false, jsonMode: false },
+    }
+  - {
+      id: "gemma-4-31b-it:free",
+      provider: openrouter,
+      family: gemma,
+      context: 128000,
+      caps: { tools: false, vision: false, toolChoice: false, jsonMode: false },
+    }
+  - {
+      id: "nemotron-3.5-super-vl:free",
+      provider: openrouter,
+      family: nemotron,
+      context: 128000,
+      caps: { tools: true, vision: true, toolChoice: false, jsonMode: false },
+    }
+  - {
+      id: gpt-oss-120b,
+      provider: groq,
+      family: gpt-oss,
+      context: 128000,
+      caps: { tools: true, vision: false, toolChoice: true, jsonMode: true },
+    }
+  - {
+      id: gpt-oss-20b,
+      provider: groq,
+      family: gpt-oss,
+      context: 128000,
+      caps: { tools: true, vision: false, toolChoice: true, jsonMode: true },
+    }
+  - {
+      id: deepseek-v4.1-flash-free,
+      provider: opencode-zen,
+      family: deepseek,
+      context: 128000,
+      caps: { tools: true, vision: false, toolChoice: true, jsonMode: true },
+    }
+  - {
+      id: glm-4.7-flash,
+      provider: zai,
+      family: glm,
+      context: 128000,
+      caps: { tools: true, vision: false, toolChoice: true, jsonMode: true },
+    }
+  - {
+      id: glm-4.5-flash,
+      provider: zai,
+      family: glm,
+      context: 128000,
+      caps: { tools: true, vision: false, toolChoice: true, jsonMode: true },
+    }
+
+pools:
+  think-L: [gemini-4-hydrogen@google, kimi-k3.1-pro@nvidia, "nemotron-3-ultra:free@openrouter"]
+  think-M: [kimi-k3.1-pro@nvidia, glm-5.3-flash@nvidia, gemini-3.8-flash@google]
+  code-S: [deepseek-v4.1-flash-free@opencode-zen, glm-5.3-flash@nvidia, glm-4.7-flash@zai]
+  review-M: [mistral-large-4@nvidia, gpt-oss-120b@groq, "gemma-4-31b-it:free@openrouter"]
+  vision: [gemini-3.8-flash@google, "nemotron-3.5-super-vl:free@openrouter"]
+  fast: [gpt-oss-20b@groq, gemma-4@google, glm-4.5-flash@zai]
+
+rules:
+  reviewer_family_must_differ_from: coder
+  test_author_family_must_differ_from: coder
+  on_429: next-in-pool # never sleep the whole line
+  escalate_family_on_retry: 2 # retry 2 uses a different model family

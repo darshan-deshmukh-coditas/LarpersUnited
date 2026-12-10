@@ -95,3 +95,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Files:** `test/live/reviewers.live.test.ts`
 - **Tests:** M11.T17
 - **Done when:** M11.T17 passes on at least one real review-M model. Note the model used here.
+
+### Fallback notes (services off)
+
+- The security reviewer drops the `AUTH-POTATO` rule card when `potato` is `off`. The UI reviewer drops the S-1 to S-8 JSON and the `UI-SUNSET` card when `sunset` is `off`.

@@ -27,3 +27,4 @@ These tests come from §1 idea 3, §3 and the §9 Fri PM rows. They are written 
 | M10.T18 | `sessionBudget(model)` is 60% of the model's window; M03's coder-session wrapper starts a fresh session past it (contract test against `hooks.pack`) | unit | `src/context/packer.test.ts` |
 | M10.T19 | **Edit hygiene:** search/replace matches despite CRLF vs LF, tabs vs spaces and curly vs straight quotes; a malformed tool-argument JSON becomes an error string, not a throw | unit | `src/context/edit-hygiene.test.ts` |
 | M10.T20 | Every packed prompt is written to `<run>/logs/prompts/<cardId>-<attempt>.json` with its parts and token counts | integration | `src/context/packer.test.ts` |
+| M10.T21 | With `sunset: off`, packed prompts and the generated `AGENTS.md` contain no Sunset text and stay within the tier budget | unit | `src/context/pack.test.ts` |

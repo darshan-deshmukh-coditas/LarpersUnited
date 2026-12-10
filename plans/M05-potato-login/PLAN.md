@@ -92,3 +92,11 @@ checkPotatoCredentials(env) → { ok: boolean, environment: "non-production" | "
 
 - **Contract drift.** Potato's real behaviour may differ from the docs read on 10 Dec. The stub follows the docs. The live `client_credentials` check is the only real contact, so a mismatch in the code flow shows up only on a real sign-in after the event.
 - **Fixtures needed.** The two sample apps for the §9 "done when" (one correct, one missing `state`) are new fixtures: `test/fixtures/login-good/` and `test/fixtures/login-no-state/`.
+
+## Fallback when a service is off
+
+Applies when `potato` is `stub` or `off`.
+- **`full`:** everything in this plan.
+- **`stub`:** the stub and the 7 login tests run as written. `checkPotatoCredentials()` is skipped and reported as "not checked: no credentials", not as a failure.
+- **`off`:** nothing in this module is registered: no stub, no login tests, no AUTH-03 bundle check, no preflight call. The harness list from M04 simply has no Potato entries.
+Everything here is built and tested against the stub first, so only T18 (live) needs real credentials.
