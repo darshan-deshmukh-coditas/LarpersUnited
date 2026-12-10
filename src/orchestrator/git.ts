@@ -1,0 +1,255 @@
+/**
+ * Git helpers for the build loop (M03, spec §2 station 4, §1 ideas 4 and 8).
+ *
+ * The run branch `factory/<runId>` lives in the target repo. Each card attempt works in its own
+ * detached worktree at `<factory>/var/worktrees/<runId>/<cardId>`, started from the run branch
+ * head. The target's `node_modules` is linked in (a junction on Windows) and survives resets.
+ */
+import { execFile } from "node:child_process";
+import { existsSync, lstatSync, mkdirSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
+import path from "node:path";
+import { promisify } from "node:util";
+import { FACTORY_ROOT } from "../core/config.js";
+
+const execFileAsync = promisify(execFile);
+
+const IDENTITY = ["-c", "user.name=software-factory", "-c", "user.email=factory@localhost"];
+
+export class GitError extends Error {
+  constructor(
+    readonly args: readonly string[],
+    readonly stderr: string,
+  ) {
+    super(`git ${args.join(" ")} failed: ${stderr.trim()}`);
+    this.name = "GitError";
+  }
+}
+
+/** Run git in `cwd` and return stdout. Throws `GitError` on a non-zero exit. */
+export async function git(cwd: string, args: readonly string[]): Promise<string> {
+  try {
+    const { stdout } = await execFileAsync("git", [...args], {
+      cwd,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+      windowsHide: true,
+    });
+    return stdout;
+  } catch (error) {
+    const stderr = (error as { stderr?: string }).stderr ?? (error as Error).message;
+    throw new GitError(args, stderr);
+  }
+}
+
+export function runBranch(runId: string): string {
+  return `factory/${runId}`;
+}
+
+/** The commit a branch (or any rev) points at. */
+export async function headOf(repo: string, rev: string): Promise<string> {
+  return (await git(repo, ["rev-parse", "--verify", `${rev}^{commit}`])).trim();
+}
+
+/** Create `factory/<runId>` from `base` (default HEAD) if it doesn't exist. Returns its head. */
+export async function ensureRunBranch(target: string, runId: string, base = "HEAD"): Promise<string> {
+  const branch = runBranch(runId);
+  try {
+    return await headOf(target, `refs/heads/${branch}`);
+  } catch {
+    await git(target, ["branch", branch, base]);
+    return headOf(target, `refs/heads/${branch}`);
+  }
+}
+
+export interface Worktree {
+  /** The target repo the worktree belongs to. */
+  target: string;
+  dir: string;
+  /** The run branch head the worktree started from. */
+  startCommit: string;
+}
+
+export const DEFAULT_WORKTREES_ROOT = path.join(FACTORY_ROOT, "var", "worktrees");
+
+export interface CreateWorktreeOptions {
+  target: string;
+  runId: string;
+  cardId: string;
+  /** Default `<factory>/var/worktrees`. */
+  root?: string;
+  /** Start here instead of the run branch head. */
+  from?: string;
+}
+
+/** A detached worktree at `<root>/<runId>/<cardId>` from the run branch head. Replaces a leftover one. */
+export async function createWorktree(options: CreateWorktreeOptions): Promise<Worktree> {
+  const target = path.resolve(options.target);
+  const dir = path.join(options.root ?? DEFAULT_WORKTREES_ROOT, options.runId, options.cardId);
+  if (existsSync(dir)) await removeWorktree({ target, dir });
+  await git(target, ["worktree", "prune"]);
+
+  const startCommit = options.from ?? (await ensureRunBranch(target, options.runId));
+  mkdirSync(path.dirname(dir), { recursive: true });
+  await git(target, ["worktree", "add", "--detach", dir, startCommit]);
+  linkNodeModules(target, dir);
+  return { target, dir, startCommit };
+}
+
+/** Link the target's `node_modules` into the worktree so checks can run without an install. */
+function linkNodeModules(target: string, dir: string): void {
+  const source = path.join(target, "node_modules");
+  const link = path.join(dir, "node_modules");
+  if (!existsSync(source) || existsSync(link)) return;
+  symlinkSync(source, link, process.platform === "win32" ? "junction" : "dir");
+}
+
+export interface AddedLine {
+  /** Line number in the new file. */
+  line: number;
+  text: string;
+}
+
+export interface ChangedFile {
+  /** Path relative to the worktree, with forward slashes. */
+  path: string;
+  /** A added, M modified, D deleted, R renamed (old path in `from`). */
+  status: "A" | "M" | "D" | "R";
+  from?: string;
+  added: AddedLine[];
+}
+
+export interface Diff {
+  files: ChangedFile[];
+  /** The unified diff, for logs and reviewers. */
+  patch: string;
+}
+
+/**
+ * Everything that changed since `startCommit`, untracked files included. Stages the worktree
+ * (`git add -A`), which is harmless: the worktree belongs to one card attempt.
+ */
+export async function diff(dir: string, startCommit: string): Promise<Diff> {
+  await git(dir, ["add", "-A"]);
+  const nameStatus = await git(dir, ["diff", "--cached", "--name-status", "-M", "-z", startCommit]);
+  const files = parseNameStatus(nameStatus);
+  if (files.length === 0) return { files, patch: "" };
+
+  const patch = await git(dir, ["diff", "--cached", "--no-color", "-M", startCommit]);
+  const zero = await git(dir, ["diff", "--cached", "--no-color", "-M", "--unified=0", startCommit]);
+  const added = parseAddedLines(zero);
+  for (const file of files) file.added = added.get(file.path) ?? [];
+  return { files, patch };
+}
+
+function parseNameStatus(out: string): ChangedFile[] {
+  const parts = out.split("\0").filter((part) => part !== "");
+  const files: ChangedFile[] = [];
+  for (let i = 0; i < parts.length;) {
+    const code = parts[i++] ?? "";
+    const kind = code.charAt(0);
+    if (kind === "R" || kind === "C") {
+      const from = parts[i++] ?? "";
+      const to = parts[i++] ?? "";
+      files.push({
+        path: to,
+        status: kind === "R" ? "R" : "A",
+        ...(kind === "R" ? { from } : {}),
+        added: [],
+      });
+    } else {
+      const file = parts[i++] ?? "";
+      const status = kind === "A" || kind === "D" ? kind : "M";
+      files.push({ path: file, status, added: [] });
+    }
+  }
+  return files;
+}
+
+/** Added lines per file from a `--unified=0` diff. */
+function parseAddedLines(patch: string): Map<string, AddedLine[]> {
+  const result = new Map<string, AddedLine[]>();
+  let current: AddedLine[] | undefined;
+  let line = 0;
+  for (const raw of patch.split("\n")) {
+    if (raw.startsWith("+++ ")) {
+      const name = raw.slice(4);
+      if (name === "/dev/null") {
+        current = undefined;
+      } else {
+        current = [];
+        result.set(unquote(name).replace(/^b\//, ""), current);
+      }
+      continue;
+    }
+    const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw);
+    if (hunk) {
+      line = Number(hunk[1]);
+      continue;
+    }
+    if (current && raw.startsWith("+")) {
+      current.push({ line, text: raw.slice(1).replace(/\r$/, "") });
+      line++;
+    }
+  }
+  return result;
+}
+
+function unquote(name: string): string {
+  if (!name.startsWith('"')) return name;
+  try {
+    return JSON.parse(name) as string;
+  } catch {
+    return name.slice(1, -1);
+  }
+}
+
+/** Back to `startCommit`: hard reset and remove every untracked file except `node_modules`. */
+export async function reset(worktree: Pick<Worktree, "dir" | "startCommit">): Promise<void> {
+  await git(worktree.dir, ["reset", "--hard", "--quiet", worktree.startCommit]);
+  await git(worktree.dir, ["clean", "-fdxq", "-e", "node_modules", "-e", "/node_modules"]);
+}
+
+/** Stage everything and commit. Returns the new commit. */
+export async function commitAll(dir: string, message: string): Promise<string> {
+  await git(dir, ["add", "-A"]);
+  await git(dir, [...IDENTITY, "commit", "--quiet", "--no-verify", "-m", message]);
+  return headOf(dir, "HEAD");
+}
+
+/** Move `branch` to `next` only if it still points at `expected` (compare-and-swap). */
+export async function advanceBranch(
+  repo: string,
+  branch: string,
+  next: string,
+  expected: string,
+): Promise<void> {
+  await git(repo, ["update-ref", `refs/heads/${branch}`, next, expected]);
+}
+
+/** Rebase the worktree's commits onto `onto`. Aborts and throws on a conflict. */
+export async function rebaseOnto(dir: string, onto: string, upstream: string): Promise<string> {
+  try {
+    await git(dir, [...IDENTITY, "rebase", "--quiet", "--onto", onto, upstream]);
+  } catch (error) {
+    await git(dir, ["rebase", "--abort"]).catch(() => undefined);
+    throw error;
+  }
+  return headOf(dir, "HEAD");
+}
+
+/** Remove the worktree. Unlinks `node_modules` first so the target's copy is never deleted. */
+export async function removeWorktree(worktree: Pick<Worktree, "target" | "dir">): Promise<void> {
+  const link = path.join(worktree.dir, "node_modules");
+  try {
+    if (lstatSync(link).isSymbolicLink()) unlinkSync(link);
+  } catch {
+    // no link
+  }
+  try {
+    await git(worktree.target, ["worktree", "remove", "--force", worktree.dir]);
+  } catch {
+    // not registered (or already gone): delete the folder ourselves
+  }
+  rmSync(worktree.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  await git(worktree.target, ["worktree", "prune"]).catch(() => undefined);
+}

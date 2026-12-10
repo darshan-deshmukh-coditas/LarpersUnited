@@ -56,6 +56,8 @@ export type Cap = keyof Caps;
 
 const ProviderSchema = z.strictObject({
   baseUrl: z.url(),
+  /** The provider's id in OpenCode, when it differs from the name here (`opencode-zen` is `opencode`). */
+  opencode: z.string().min(1).optional(),
   keyEnv: z.enum(ENV_VARS),
   rpm: positiveInt,
   rpd: positiveInt,

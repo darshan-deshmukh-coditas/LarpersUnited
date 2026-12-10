@@ -23,6 +23,22 @@ afterEach(() => {
   setConfig(undefined);
 });
 
+describe("lastFor (M03 stall detector)", () => {
+  it("returns the newest event of one card, or undefined", () => {
+    const log = EventLog.open(dbPath());
+    try {
+      log.append({ runId: "r1", station: "build", cardId: "C01", type: "card.start", data: null });
+      log.append({ runId: "r1", station: "build", cardId: "C02", type: "card.start", data: null });
+      log.append({ runId: "r1", station: "build", cardId: "C01", type: "card.attempt", data: null });
+      expect(log.lastFor("C01")?.type).toBe("card.attempt");
+      expect(log.lastFor("C02")?.type).toBe("card.start");
+      expect(log.lastFor("C03")).toBeUndefined();
+    } finally {
+      log.close();
+    }
+  });
+});
+
 describe("M01.T07 append, tail and a read-only reader (WAL)", () => {
   it("returns the last events in order, and a second connection sees them while the writer is open", () => {
     const file = dbPath();

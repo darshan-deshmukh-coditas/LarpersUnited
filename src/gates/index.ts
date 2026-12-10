@@ -1,6 +1,42 @@
 /**
- * Code gates: scope, checks, sealed tests, protected paths, Sunset setup (M03, M06, M08).
+ * Code gates (M03, M06, M08): the built-in gates in their fixed order, and `CHECKERS`, the gate
+ * names, which M09's registry test uses to prove every rule's checker exists.
  *
- * Placeholder entry point from M00 (spec §8). Later modules fill it in.
+ * Importing this module registers the built-ins in the build loop's registry: scope,
+ * protected-paths, no-silencing, gitleaks, run-checks, tests-required (tests-required reads the
+ * run-checks result, so it comes after it). M06 adds the Sunset gates with `register`.
  */
+import { gates, type Gate, type GateRegistry } from "./gate.js";
+import { createGitleaksGate } from "./gitleaks.js";
+import { noSilencingGate } from "./no-silencing.js";
+import { protectedPathsGate } from "./protected-paths.js";
+import { runChecksGate } from "./run-checks.js";
+import { scopeGate } from "./scope.js";
+import { testsRequiredGate } from "./tests-required.js";
+
 export const MODULE_NAME = "gates" as const;
+
+export const BUILTIN_GATES: readonly Gate[] = [
+  scopeGate,
+  protectedPathsGate,
+  noSilencingGate,
+  createGitleaksGate(),
+  runChecksGate,
+  testsRequiredGate,
+];
+
+/** The built-in gate names, in run order. */
+export const CHECKERS: readonly string[] = BUILTIN_GATES.map((gate) => gate.name);
+
+/** Register the built-ins in `registry`, skipping any already there. */
+export function registerBuiltinGates(registry: GateRegistry = gates): void {
+  const have = new Set(registry.names());
+  for (const gate of BUILTIN_GATES) {
+    if (!have.has(gate.name)) registry.register(gate);
+  }
+}
+
+registerBuiltinGates();
+
+export { gates, register, runGates } from "./gate.js";
+export type { Gate, GateInput, GateResult, GateRun, NamedGateResult } from "./gate.js";
