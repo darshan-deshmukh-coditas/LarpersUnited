@@ -1,0 +1,172 @@
+/**
+ * Loads the factory's `.env` and `factory.config.yaml` and validates them (M01, plans README "Config").
+ *
+ * Every env var is optional in the schema. Callers name what they need with `require`, so a
+ * missing secret stops only the station that needs it (spec §5, case c).
+ */
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import dotenv from "dotenv";
+import { parse as parseYaml } from "yaml";
+import { z } from "zod";
+
+/** Absolute path of the factory repo (works from `src/` and from the built `dist/`). */
+export const FACTORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+
+/** Every env var the factory knows, as listed in `.env.example`. */
+export const ENV_VARS = [
+  "POTATO_CLIENT_ID",
+  "POTATO_CLIENT_SECRET",
+  "POTATO_REDIRECT_URI",
+  "POTATO_BASE_URL",
+  "NPM_THERIXAI_USERNAME",
+  "NPM_THERIXAI_PASSWORD",
+  "GEMINI_API_KEY",
+  "NVIDIA_API_KEY",
+  "OPENROUTER_API_KEY",
+  "GROQ_API_KEY",
+  "OPENCODE_API_KEY",
+  "ZAI_API_KEY",
+] as const;
+export type EnvVar = (typeof ENV_VARS)[number];
+
+/** An empty value counts as unset. */
+const optionalVar = z
+  .string()
+  .optional()
+  .transform((value) => (value === undefined || value === "" ? undefined : value));
+
+export const EnvSchema = z.object(
+  Object.fromEntries(ENV_VARS.map((name) => [name, optionalVar])) as Record<EnvVar, typeof optionalVar>,
+);
+export type Env = z.infer<typeof EnvSchema>;
+
+/** `factory.config.yaml`: run window, ceilings, card limits and cut flags. M14 owns the values. */
+export const FactoryConfigSchema = z.strictObject({
+  run: z
+    .strictObject({
+      /** Length of the afternoon window, for the run clock (§5). Unset means no clock. */
+      windowMinutes: z.number().positive().optional(),
+    })
+    .prefault({}),
+  ceilings: z
+    .strictObject({
+      runTokens: z.number().int().positive().optional(),
+      runMinutes: z.number().positive().optional(),
+    })
+    .prefault({}),
+  card: z
+    .strictObject({
+      maxTokens: z.number().int().positive().default(200_000),
+      maxMinutes: z.number().positive().default(20),
+      /** Rungs of the escalation ladder (§5). */
+      maxAttempts: z.number().int().positive().default(5),
+    })
+    .prefault({}),
+  spec: z.strictObject({ council: z.boolean().default(true) }).prefault({}),
+  reviewers: z
+    .strictObject({ ui: z.strictObject({ enabled: z.boolean().default(true) }).prefault({}) })
+    .prefault({}),
+  dashboard: z.strictObject({ enabled: z.boolean().default(true) }).prefault({}),
+  /** Cards built at once. 1 is cut-4 (one card at a time). */
+  queue: z.strictObject({ parallel: z.number().int().positive().default(2) }).prefault({}),
+  harness: z.strictObject({ lighthouse: z.boolean().default(true) }).prefault({}),
+  release: z
+    .strictObject({ watch: z.strictObject({ enabled: z.boolean().default(true) }).prefault({}) })
+    .prefault({}),
+});
+export type FactoryConfig = z.infer<typeof FactoryConfigSchema>;
+
+export interface Config {
+  env: Env;
+  factory: FactoryConfig;
+  /** Every non-empty value from `.env` and the known vars, for the masker. */
+  secretValues(): string[];
+}
+
+export interface LoadOptions {
+  /** Default: `<factory>/.env`. A missing file is fine. */
+  envFile?: string;
+  /** Default: `<factory>/factory.config.yaml`. A missing file means all defaults. */
+  configFile?: string;
+  /** The process environment, which wins over the file. Default: `process.env`. */
+  env?: Record<string, string | undefined>;
+  /** Vars that must be set; the error names every missing one. */
+  require?: readonly EnvVar[];
+}
+
+export class ConfigError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ConfigError";
+  }
+}
+
+export function loadConfig(options: LoadOptions = {}): Config {
+  const envFile = options.envFile ?? path.join(FACTORY_ROOT, ".env");
+  const configFile = options.configFile ?? path.join(FACTORY_ROOT, "factory.config.yaml");
+  const processEnv = options.env ?? process.env;
+
+  const fileValues = existsSync(envFile) ? dotenv.parse(readFileSync(envFile)) : {};
+  const merged: Record<string, string | undefined> = { ...fileValues };
+  for (const name of ENV_VARS) {
+    const value = processEnv[name];
+    if (value !== undefined && value !== "") merged[name] = value;
+  }
+  const env = EnvSchema.parse(merged);
+
+  const missing = (options.require ?? []).filter((name) => env[name] === undefined);
+  if (missing.length > 0) {
+    throw new ConfigError(
+      `Missing required env var${missing.length > 1 ? "s" : ""}: ${missing.join(", ")}. ` +
+        `Set ${missing.length > 1 ? "them" : "it"} in ${envFile} (see .env.example).`,
+    );
+  }
+
+  const factory = parseFactoryConfig(configFile);
+  const secrets = [...new Set([...Object.values(fileValues), ...Object.values(env)])].filter(
+    (value): value is string => typeof value === "string" && value !== "",
+  );
+
+  return { env, factory, secretValues: () => [...secrets] };
+}
+
+function parseFactoryConfig(file: string): FactoryConfig {
+  if (!existsSync(file)) return FactoryConfigSchema.parse({});
+  let raw: unknown;
+  try {
+    raw = parseYaml(readFileSync(file, "utf8")) ?? {};
+  } catch (error) {
+    throw new ConfigError(
+      `${file} is not valid YAML: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  const result = FactoryConfigSchema.safeParse(raw);
+  if (!result.success) {
+    const issues = result.error.issues.map((issue) => {
+      const keys = issue.code === "unrecognized_keys" ? ` (${issue.keys.join(", ")})` : "";
+      return `${issue.path.join(".") || "(root)"}: ${issue.message}${keys}`;
+    });
+    throw new ConfigError(`Invalid ${file}: ${issues.join("; ")}`);
+  }
+  return result.data;
+}
+
+let current: Config | undefined;
+
+/** The process-wide config, loaded from the factory root on first use. */
+export function config(): Config {
+  current ??= loadConfig();
+  return current;
+}
+
+/** Replace the process-wide config (the CLI after loading, and tests). `undefined` resets it. */
+export function setConfig(value: Config | undefined): void {
+  current = value;
+}
+
+/** Values the masker hides: every value in `.env` (spec §3). */
+export function secretValues(): string[] {
+  return config().secretValues();
+}

@@ -564,7 +564,7 @@ Also fix three gaps in the current skills:
 - **Checks:** existing `npm run typecheck/lint/test:be`, Vitest, Supertest, Playwright + axe, gitleaks, semgrep, dependency-cruiser, autocannon, Lighthouse CI, and the ESLint plugin shipped in `@coditas-ai/sunset-ui/eslint` (ESLint 9 + the typescript-eslint parser).
 - **Sunset UI:** `@coditas-ai/sunset-ui` pinned to an exact version, from the private registry `https://npm.therixai.com`. Access is the read-only CI account: `NPM_THERIXAI_USERNAME` and `NPM_THERIXAI_PASSWORD` in the factory's `.env` (git-ignored) and `scripts/npm-login.sh` before every `npm ci`. The factory uses the codebase's `scripts/npm-login.sh` if it has one, otherwise its own copy. No personal token is used.
 - **Deploy:** the codebase's own production build. The preview is a second local instance (or the organizer's target, open question 4). Rollback restores the last good git tag and rebuilds. If the build uses Docker, `NPM_THERIXAI_PASSWORD` is passed as a build secret so it never lands in an image layer.
-- **Storage:** files under `.factory/`, plus SQLite for events.
+- **Storage:** files under `.factory/`, plus SQLite for events. The factory also keeps an index of its runs (`var/runs.json`, run id → target path), so `factory status`, `answer` and `resume` find a run without being given the target; a `--target <path>` option overrides the index.
 - **Dashboard:** Vite + React served on `localhost:4317`.
 
 ```
