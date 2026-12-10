@@ -81,7 +81,24 @@ export const FactoryConfigSchema = z.strictObject({
     .prefault({}),
   /** Cards built at once. 1 is cut-4 (one card at a time). */
   queue: z.strictObject({ parallel: z.number().int().positive().default(2) }).prefault({}),
-  harness: z.strictObject({ lighthouse: z.boolean().default(true) }).prefault({}),
+  harness: z
+    .strictObject({
+      lighthouse: z.boolean().default(true),
+      /** Speed budgets. The defaults are the spec's �7b numbers; M09's `rules/coditas/PERF.md` mirrors them. */
+      budgets: z
+        .strictObject({
+          /** New API routes: p95 under this, in ms. */
+          apiP95Ms: z.number().positive().default(300),
+          /** Requests per second sent to each route. */
+          apiRps: z.number().positive().default(20),
+          /** Seconds the load runs for. */
+          apiDurationSeconds: z.number().positive().default(10),
+          /** New pages: largest contentful paint under this, in ms, on the mobile profile. */
+          lcpMs: z.number().positive().default(2500),
+        })
+        .prefault({}),
+    })
+    .prefault({}),
   release: z
     .strictObject({ watch: z.strictObject({ enabled: z.boolean().default(true) }).prefault({}) })
     .prefault({}),

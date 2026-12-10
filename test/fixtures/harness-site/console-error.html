@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Console error</title>
+    <style>
+      body { font-family: sans-serif; color: #111; background: #fff; margin: 0; padding: 1rem; }
+      
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Console error</h1>
+      <button type="button" id="boom">Log an error</button>
+      <script>
+        document.getElementById("boom").addEventListener("click", () => {
+          console.error("boom from button");
+        });
+      </script>
+    </main>
+  </body>
+</html>

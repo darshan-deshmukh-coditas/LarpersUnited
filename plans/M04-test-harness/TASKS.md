@@ -3,7 +3,7 @@
 Do these one at a time, in order. Each task: write its tests first (red), implement, run `npm run check`, tick it.
 
 ### M04.01 Fixture site
-- [ ] Status
+- [x] Status
 - **Files:** `test/fixtures/harness-site/*.html`, `test/fixtures/harness-site/server.ts`
 - **Tests:** used by M04.T04–T10
 - **Steps:**
@@ -12,7 +12,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** the server starts in a test and serves every page.
 
 ### M04.02 App runner
-- [ ] Status
+- [x] Status
 - **Files:** `src/harness/app-runner.ts`, `src/harness/app-runner.test.ts`
 - **Tests:** M04.T01, M04.T02
 - **Steps:**
@@ -21,9 +21,10 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
   3. Write the masked app logs to `<run>/logs/app-<mode>.log`.
   4. Make `stop()` kill the whole process tree (which matters on Windows).
 - **Done when:** M04.T01 and M04.T02 pass.
+  - Note: `startApp` also takes `runDir` (log file), `port`, `readyPath` and `scripts`. The sample app's `vite.config.ts` now reads `PORT` (strict) and `API_URL`, since Vite ignores `PORT` by default. In dev mode `apiUrl` equals `baseUrl` (Vite proxies `/api`).
 
 ### M04.03 Report schema, registry and browser setup
-- [ ] Status
+- [x] Status
 - **Files:** `src/harness/report.ts`, `src/harness/registry.ts`, `src/harness/browser.ts`, tests
 - **Tests:** M04.T03, M04.T13
 - **Steps:**
@@ -32,16 +33,17 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
   3. Write `register(check)`.
   4. Write the Playwright launch with per-page listeners for `console`, `pageerror` and `response` (status ≥ 500), which collect findings.
 - **Done when:** M04.T03 and M04.T13 pass.
+  - Note: `tsconfig.json` now includes the `DOM` lib because the in-page code passed to `page.evaluate` is type-checked. Console errors that Chrome logs as "Failed to load resource" are skipped (5xx is reported by the response listener, and a missing favicon is not a finding).
 
 ### M04.04 Screenshots
-- [ ] Status
+- [x] Status
 - **Files:** `src/harness/screenshots.ts`, test
 - **Tests:** M04.T04
 - **Steps:** for each page and width (375, 1440), take a full-page PNG to `<run>/harness/shots/<page>-<width>.png` and record whether `scrollWidth > innerWidth`.
 - **Done when:** M04.T04 passes.
 
 ### M04.05 Click-crawler
-- [ ] Status
+- [x] Status
 - **Files:** `src/harness/crawler.ts`, test
 - **Tests:** M04.T05, M04.T06
 - **Steps:**
@@ -52,7 +54,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M04.T05 and M04.T06 pass.
 
 ### M04.06 Keyboard journey
-- [ ] Status
+- [x] Status
 - **Files:** `src/harness/keyboard.ts`, test
 - **Tests:** M04.T07
 - **Steps:**
@@ -63,28 +65,29 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M04.T07 passes.
 
 ### M04.07 axe check
-- [ ] Status
+- [x] Status
 - **Files:** `src/harness/axe.ts`, test
 - **Tests:** M04.T08
 - **Steps:** run `@axe-core/playwright` with `wcag2a`, `wcag2aa`, `wcag21aa` and `wcag22aa` at both widths. Each violation node becomes a finding.
 - **Done when:** M04.T08 passes.
 
 ### M04.08 Perf: autocannon
-- [ ] Status
+- [x] Status
 - **Files:** `src/harness/perf.ts`, test, `src/harness/budgets.ts` (defaults from §7b, overridable by config)
 - **Tests:** M04.T09, M04.T11
 - **Steps:** run autocannon at 20 rps for 10 s on each route in `routes`, and record p95. A p95 over budget is a finding.
 - **Done when:** M04.T09 and M04.T11 pass.
+  - Note: budgets live in `factory.config.yaml` under `harness.budgets` (`apiP95Ms`, `apiRps`, `apiDurationSeconds`, `lcpMs`), defaulting to the �7b numbers. autocannon has no p95, so each response time is collected and the p95 computed here.
 
 ### M04.09 (cut-5) Perf: Lighthouse
-- [ ] Status
+- [x] Status
 - **Files:** `src/harness/perf.ts`, test
 - **Tests:** M04.T10
 - **Steps:** run Lighthouse with the mobile profile on each page in `pages` marked new, and record LCP. An LCP over budget is a finding.
 - **Done when:** M04.T10 passes.
 
 ### M04.10 `runHarness`, journeys and baseline mode
-- [ ] Status
+- [x] Status
 - **Files:** `src/harness/run-harness.ts`, test
 - **Tests:** M04.T12, M04.T14, M04.T15, M04.T16
 - **Steps:**
@@ -93,3 +96,4 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
   3. In baseline mode, write `baseline.json` instead.
   4. Write the masked `report.json` and emit `harness.start`, `harness.end` and `harness.finding` events.
 - **Done when:** M04.T12 and M04.T14–T16 pass. M04.T15 is the §9 Fri AM "Done when".
+  - Note: `runHarness` takes a required `runDir`, plus optional `runId`, `events`, `budgets`, `lighthouse` and `browser`. A journey is a file that default-exports `(page, ctx)` (optional `name` and `keyboard` exports) or a `Journey` object, not a `@playwright/test` spec. A `keyboard: true` journey fails with `journey-used-mouse` if a real mouse click happens. Findings are de-duplicated by key within a section, so the same problem at 375 and 1440 px is one finding.
