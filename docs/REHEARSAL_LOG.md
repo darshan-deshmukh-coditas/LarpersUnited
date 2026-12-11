@@ -81,3 +81,7 @@ Known test breakage to fix: `src/router/pick.test.ts` M02.T05/T06 still expect t
 ## 21:55 — Haiku coder
 
 Plan passed on Haiku (4 cards). The build started on the free OpenCode coders; per the user ("use Haiku wherever it fails; happy-flow test"), a test-only Haiku coder was added (`runClaudeCoder`, `claude -p` in the card worktree, first in code-S, family `claude-coder`). Run stopped and resumed on it. Claude spend so far: ~$0.01 over 6 calls.
+
+## 21:57 — Haiku coder works; autopilot
+
+C-01 was coded by Haiku and passed on to review: three Haiku review calls of 13–25 s, and the largest prompt was 58k tokens in. Claude spend: $0.05 over 14 calls. The user went to sleep; Claude Code watches the run on autopilot from here and logs only the stops and the end.

@@ -2,6 +2,8 @@
 
 Last updated: 2026-12-11, about 22:00 IST. Branch: `integrate-real-modules`. Merged to main: PRs #17 and #18. Every commit after #18 is pushed to this branch but **not PR'd yet**.
 
+**For Mohit (morning of 2026-12-12):** Gaurav went to sleep about 22:05 with the rehearsal running unattended. Claude Code kept watching it on autopilot (it wakes only when the run stops or ends), fixed whatever it could, and logged each step in `docs/REHEARSAL_LOG.md`. Start there: the last entries say where the run got to. If the run is stopped, read the end of `logs/factory.log` in the run folder, fix or answer, then resume (see "Steer the run" below). The dashboard is at http://127.0.0.1:4317, if the home server is still up; otherwise run `node dist/status/home.js`.
+
 Every session: read this file first, and update it before you stop (what changed, what is running, what is next). The run-by-run detail lives in `docs/REHEARSAL_LOG.md`.
 
 ## Environment gotchas (read before running anything)
@@ -42,7 +44,7 @@ Every session: read this file first, and update it before you stop (what changed
 - **Problem:** `demo/01-item-count/PROBLEM.md`.
 - **Steps:**
   - understand ✓, specify ✓ (4 acceptance criteria, copied word for word), plan ✓ (4 cards, sealed tests written);
-  - **build in progress**, restarted on the Haiku coder;
+  - **build in progress** on the Haiku coder: at 21:57, card C-01 was coded and in review; C-02 to C-04 were queued. Claude spend was $0.05 over 14 calls;
   - then test, review, deploy and watch.
 - **Stops so far:** 9. Every one is logged with its cause and fix in `docs/REHEARSAL_LOG.md`. Most were free-model failures: no healthy model, 503s, 60 s timeouts, invalid JSON. Two were config mistakes: the registry login, and `sunset: on` for a plain React app (now `auto` again).
 - **Steer the run through the dashboard API.** Every POST needs the headers `Content-Type: application/json` and `Origin: http://127.0.0.1:4317`:
