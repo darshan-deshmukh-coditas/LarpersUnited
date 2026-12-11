@@ -103,3 +103,7 @@ C-01 failed review and was split into C-01.1 and C-01.2. On its retry, C-01.1 we
 ## 22:20 — fresh run
 
 The old run (`20261211-154158-b9fcaa`) was a dead end: answering the ladder questions re-queued nothing, and after the restart its cards kept their attempt counts (F-1-r2 had 4), so each parked at once without a coder call. Stopped it and started a fresh run, **`20261211-164736-66892c`**, on the same target and problem, with every test-mode fix in place from the start. `watch.sh` now follows the newest run.
+
+## 22:25 — preflight refused the test provider
+
+The fresh run crashed in preflight: `probeModels` re-checks every provider against the Anthropic ban and refused `claude-cli`. Test-mode models are now skipped by that check and by the probe (`src/router/probe.ts`). Resumed.
