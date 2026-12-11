@@ -1,26 +1,47 @@
 /**
- * The dashboard API (M13, spec §6 "control screen", cut-3): a read-only HTTP server on
- * `localhost:4317`.
+ * The dashboard server (M13, spec §6 "control screen"): the factory's home screen on
+ * `127.0.0.1:4317`.
  *
- * GET only: `/api/snapshot`, `/api/events?since=` and `/api/models`, plus the built
- * `dashboard/dist`. Every other method is 405; there is no route that writes. Data comes from
- * read-only SQLite connections and files, never from a model. `dashboard.enabled: false` (cut-3)
- * starts nothing; `status.md` and `factory status` work without it.
+ * GET routes only read: files, the run index and read-only SQLite connections, never a model
+ * ("honest numbers"), and they never write. They serve every run the factory knows (`?run=<id>`),
+ * so one long-lived server (`npm run dashboard`, src/status/home.ts) follows all of them.
+ *
+ * Three POST routes act, the same way the CLI does (src/status/actions.ts): start a run, answer a
+ * question, resume a run. They accept JSON from the local page only (Host and Origin are checked)
+ * and validate their input with zod. Every other method is 405. `dashboard.enabled: false` (cut-3)
+ * starts nothing during a run; `status.md` and `factory status` work without it.
  */
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { FACTORY_ROOT, type Config } from "../core/config.js";
+import { RunIndex } from "../core/run-index.js";
 import { RunStore } from "../core/run-store.js";
 import type { FactoryEvent, StationName } from "../core/schemas.js";
 import { Budgets, DEFAULT_BUDGETS_FILE } from "../router/budgets.js";
 import { DEFAULT_MODELS_FILE, loadModels } from "../router/models.js";
+import { ActionError, DEFAULT_CLI, answer, nodeLauncher, resume, startRun, type ActionDeps, type Launcher } from "./actions.js";
 import { openReadOnly } from "./events.js";
 import { renderStatus } from "./render.js";
+import {
+  STAGES,
+  cardDetail,
+  listRuns,
+  logTail,
+  questionViews,
+  readEnvelopes,
+  reportView,
+  runDetail,
+  runsIn,
+  specView,
+  tryOpen,
+  type ViewOptions,
+} from "./run-view.js";
 import { openQuestions, readSnapshot, testRun, type StatusSnapshot } from "./snapshot.js";
 
 export const DEFAULT_DIST_DIR = path.join(FACTORY_ROOT, "dashboard", "dist");
+export const DEFAULT_PORT = 4317;
 
 export interface DashboardSnapshot {
   status: StatusSnapshot;
@@ -45,14 +66,25 @@ export interface ModelRow {
 }
 
 export interface ServerOptions {
-  target: string;
-  runId: string;
+  /** The default run's target (a server started during a run). Optional for the home server. */
+  target?: string;
+  /** The default run. Without one, the newest run in the index is the default. */
+  runId?: string;
   /** Default 4317. 0 picks a free port (tests). */
   port?: number;
   team?: string;
   distDir?: string;
   modelsFile?: string;
   budgetsFile?: string;
+  /** The run index (`<factory>/var/runs.json`). */
+  indexFile?: string;
+  /** Starts the pipeline process (default: detached `node dist/cli.js resume ...`). */
+  launcher?: Launcher;
+  /** The run window for new runs (`factory.run.windowMinutes`). */
+  windowMinutes?: number;
+  focusAt?: number;
+  freezeAt?: number;
+  isAlive?: (pid: number) => boolean;
   now?: () => Date;
 }
 
@@ -82,7 +114,9 @@ function cardStation(status: string, runStation: StationName): StationName {
   }
 }
 
-export function dashboardSnapshot(options: ServerOptions): DashboardSnapshot {
+type RunOptions = ServerOptions & { target: string; runId: string };
+
+export function dashboardSnapshot(options: RunOptions): DashboardSnapshot {
   const now = options.now?.() ?? new Date();
   const left = budgetLeft(options.modelsFile, options.budgetsFile);
   const { snapshot, sources } = readSnapshot(options.target, options.runId, now, {
@@ -117,7 +151,7 @@ export function dashboardSnapshot(options: ServerOptions): DashboardSnapshot {
   };
 }
 
-export function modelRows(options: ServerOptions): ModelRow[] {
+export function modelRows(options: RunOptions): ModelRow[] {
   const left = budgetLeft(options.modelsFile, options.budgetsFile);
   const { sources } = readSnapshot(options.target, options.runId, options.now?.() ?? new Date(), {});
   return sources.cost.byModel.map((m) => {
@@ -156,51 +190,282 @@ const TYPES: Record<string, string> = {
 };
 
 function send(res: ServerResponse, status: number, body: string | Buffer, type = "application/json"): void {
-  res.writeHead(status, { "content-type": type, "cache-control": "no-store" });
+  res.writeHead(status, {
+    "content-type": type,
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+  });
   res.end(body);
 }
 
+function sendJson(res: ServerResponse, status: number, value: unknown): void {
+  send(res, status, JSON.stringify(value));
+}
+
 function serveStatic(res: ServerResponse, distDir: string, urlPath: string): void {
-  const relative = decodeURIComponent(urlPath === "/" ? "/index.html" : urlPath);
+  let relative: string;
+  try {
+    relative = decodeURIComponent(urlPath === "/" ? "/index.html" : urlPath);
+  } catch {
+    sendJson(res, 400, { error: "bad path" });
+    return;
+  }
   const file = path.resolve(distDir, `.${relative}`);
   if (!file.startsWith(path.resolve(distDir) + path.sep) || !existsSync(file) || !statSync(file).isFile()) {
-    if (existsSync(path.join(distDir, "index.html")) && !relative.startsWith("/api/")) {
+    if (existsSync(path.join(distDir, "index.html"))) {
       send(res, 200, readFileSync(path.join(distDir, "index.html")), TYPES[".html"]);
       return;
     }
-    send(res, 404, JSON.stringify({ error: "not found (is dashboard/dist built?)" }));
+    sendJson(res, 404, { error: "not found (is dashboard/dist built? cd dashboard && npm run build)" });
     return;
   }
   send(res, 200, readFileSync(file), TYPES[path.extname(file)] ?? "application/octet-stream");
 }
 
+function viewOptions(options: ServerOptions): ViewOptions {
+  return {
+    now: options.now?.() ?? new Date(),
+    ...(options.team === undefined ? {} : { team: options.team }),
+    ...(options.focusAt === undefined ? {} : { focusAt: options.focusAt }),
+    ...(options.freezeAt === undefined ? {} : { freezeAt: options.freezeAt }),
+    ...(options.isAlive === undefined ? {} : { isAlive: options.isAlive }),
+  };
+}
+
+/** Runs the server knows outside the index: its own run, or every run in its target. */
+function extraRuns(options: ServerOptions): { target: string; runId: string }[] {
+  const target = options.target;
+  if (target === undefined) return [];
+  return options.runId !== undefined
+    ? [{ target, runId: options.runId }]
+    : runsIn(target).map((runId) => ({ target, runId }));
+}
+
+/** The run a request is about: `?run=<id>` (index, then the server's target), else the default. */
+function resolveRun(options: ServerOptions, requested: string | null): RunStore | undefined {
+  const id = requested ?? options.runId ?? listRuns(options.indexFile, extraRuns(options), viewOptions(options)).find((r) => !r.missing)?.runId;
+  if (!id) return undefined;
+  if (options.runId === id && options.target !== undefined) return tryOpen(options.target, id);
+  let entry: { target: string } | undefined;
+  try {
+    entry = new RunIndex(options.indexFile).find(id);
+  } catch {
+    entry = undefined;
+  }
+  if (entry) return tryOpen(entry.target, id);
+  return options.target === undefined ? undefined : tryOpen(options.target, id);
+}
+
+const MAX_BODY = 512 * 1024;
+
+function readBody(req: IncomingMessage): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on("data", (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > MAX_BODY) {
+        reject(new ActionError(413, "request body too large"));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      const text = Buffer.concat(chunks).toString("utf8");
+      if (text.trim() === "") {
+        resolve({});
+        return;
+      }
+      try {
+        resolve(JSON.parse(text) as unknown);
+      } catch {
+        reject(new ActionError(400, "body is not valid JSON"));
+      }
+    });
+    req.on("error", reject);
+  });
+}
+
+const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
+/**
+ * Writes are for the local page only: Host must be a loopback name (DNS rebinding); Origin, when
+ * sent, must be that same loopback origin (cross-site forms and fetches); the body must be JSON (a
+ * cross-origin JSON POST needs a CORS preflight, which this server never grants).
+ */
+export function checkWriteRequest(req: IncomingMessage): string | undefined {
+  const host = req.headers.host ?? "";
+  const hostName = host.replace(/:\d+$/, "");
+  if (!LOCAL_HOSTS.has(hostName)) return `refused: Host ${host || "(none)"} is not local`;
+  const origin = req.headers.origin;
+  if (origin !== undefined) {
+    let ok = false;
+    try {
+      const url = new URL(origin);
+      ok = (url.protocol === "http:" || url.protocol === "https:") && url.host === host;
+    } catch {
+      ok = false;
+    }
+    if (!ok) return `refused: cross-origin request from ${origin}`;
+  }
+  const site = req.headers["sec-fetch-site"];
+  if (site !== undefined && site !== "same-origin" && site !== "none") return "refused: cross-site request";
+  if (!(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+    return "refused: content-type must be application/json";
+  }
+  return undefined;
+}
+
+async function handlePost(req: IncomingMessage, res: ServerResponse, url: URL, options: ServerOptions): Promise<void> {
+  const isRunsRoute = url.pathname === "/api/runs";
+  const match = /^\/api\/runs\/([A-Za-z0-9._-]+)\/(answer|resume)$/.exec(url.pathname);
+  if (!isRunsRoute && !match) {
+    res.setHeader("allow", "GET, HEAD");
+    sendJson(res, 405, { error: "no write action here" });
+    return;
+  }
+  const refused = checkWriteRequest(req);
+  if (refused) {
+    sendJson(res, 403, { error: refused });
+    return;
+  }
+  const deps: ActionDeps = {
+    launcher: options.launcher ?? nodeLauncher(),
+    ...(options.indexFile === undefined ? {} : { indexFile: options.indexFile }),
+    ...(options.windowMinutes === undefined ? {} : { windowMinutes: options.windowMinutes }),
+    ...(options.isAlive === undefined ? {} : { isAlive: options.isAlive }),
+    ...(options.now === undefined ? {} : { now: options.now }),
+  };
+  const body = await readBody(req);
+  // Build hooks are process-global, so each run gets its own process, and only one runs at a time.
+  const busy = listRuns(options.indexFile, extraRuns(options), viewOptions(options)).find((r) => r.active);
+  if (isRunsRoute && busy) {
+    sendJson(res, 409, { error: `A run is already in progress (${busy.runId}). Wait for it to finish, or open it to follow along.` });
+    return;
+  }
+  if (isRunsRoute) {
+    sendJson(res, 201, startRun(body, deps));
+    return;
+  }
+  const [, runId, action] = match as RegExpExecArray;
+  const store = resolveRun(options, runId ?? null);
+  if (!store) {
+    sendJson(res, 404, { error: `unknown run ${runId ?? ""}` });
+    return;
+  }
+  if (action === "answer") {
+    sendJson(res, 200, answer(store, body));
+    return;
+  }
+  const detail = runDetail(store, viewOptions(options));
+  if (busy && busy.runId !== store.runId) {
+    sendJson(res, 409, { error: `Another run is in progress (${busy.runId}); resume this one when it finishes.` });
+    return;
+  }
+  if (detail.lifecycle === "running" || detail.lifecycle === "done") {
+    sendJson(res, 409, { error: `run ${store.runId} is ${detail.lifecycle}; nothing to resume` });
+    return;
+  }
+  sendJson(res, 202, resume(store, body, deps));
+}
+
+function handleGet(res: ServerResponse, url: URL, options: ServerOptions, distDir: string): void {
+  const p = url.pathname;
+  if (!p.startsWith("/api/")) {
+    serveStatic(res, distDir, p);
+    return;
+  }
+  if (p === "/api/health") {
+    sendJson(res, 200, { ok: true, factoryBuilt: existsSync(DEFAULT_CLI), defaultRun: options.runId ?? null });
+    return;
+  }
+  if (p === "/api/runs") {
+    sendJson(res, 200, listRuns(options.indexFile, extraRuns(options), viewOptions(options)));
+    return;
+  }
+  if (p === "/api/stages") {
+    sendJson(res, 200, STAGES);
+    return;
+  }
+  const requested = url.searchParams.get("run");
+  const store = resolveRun(options, requested);
+  if (!store) {
+    if (requested) sendJson(res, 404, { error: `unknown run ${requested}` });
+    else if (p === "/api/events" || p === "/api/models" || p === "/api/questions") sendJson(res, 200, []);
+    else sendJson(res, 404, { error: "no runs yet", noRuns: true });
+    return;
+  }
+  const scoped: RunOptions = { ...options, target: store.target, runId: store.runId };
+  const view = viewOptions(scoped);
+  switch (p) {
+    case "/api/snapshot":
+      sendJson(res, 200, dashboardSnapshot(scoped));
+      return;
+    case "/api/events":
+      sendJson(res, 200, eventsSince(store, url.searchParams.get("since")));
+      return;
+    case "/api/models":
+      sendJson(res, 200, modelRows(scoped));
+      return;
+    case "/api/run":
+      sendJson(res, 200, runDetail(store, { ...view, budgetLeft: budgetLeft(options.modelsFile, options.budgetsFile) }));
+      return;
+    case "/api/spec":
+      sendJson(res, 200, specView(store));
+      return;
+    case "/api/report":
+      sendJson(res, 200, reportView(store, view));
+      return;
+    case "/api/questions":
+      sendJson(res, 200, questionViews(store.loadState()));
+      return;
+    case "/api/envelopes":
+      sendJson(res, 200, readEnvelopes(store.dir));
+      return;
+    default:
+      break;
+  }
+  const card = /^\/api\/cards\/([^/]+)$/.exec(p);
+  if (card?.[1]) {
+    const detail = cardDetail(store, decodeURIComponent(card[1]));
+    if (detail) sendJson(res, 200, detail);
+    else sendJson(res, 404, { error: "no such card" });
+    return;
+  }
+  const log = /^\/api\/logs\/([^/]+)$/.exec(p);
+  if (log?.[1]) {
+    const tail = logTail(store, decodeURIComponent(log[1]));
+    if (tail) sendJson(res, 200, tail);
+    else sendJson(res, 404, { error: "no such log" });
+    return;
+  }
+  sendJson(res, 404, { error: "no such route" });
+}
+
 export function handler(options: ServerOptions): (req: IncomingMessage, res: ServerResponse) => void {
-  const store = RunStore.open(options.target, options.runId);
   const distDir = options.distDir ?? DEFAULT_DIST_DIR;
   return (req, res) => {
-    if (req.method !== "GET" && req.method !== "HEAD") {
-      res.setHeader("allow", "GET, HEAD");
-      send(res, 405, JSON.stringify({ error: "read-only: GET only" }));
+    const url = new URL(req.url ?? "/", "http://localhost");
+    const fail = (error: unknown): void => {
+      if (res.headersSent) return;
+      if (error instanceof ActionError) sendJson(res, error.status, { error: error.message });
+      else sendJson(res, 500, { error: error instanceof Error ? error.message : String(error) });
+    };
+    if (req.method === "POST") {
+      handlePost(req, res, url, options).catch(fail);
       return;
     }
-    const url = new URL(req.url ?? "/", "http://localhost");
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      res.setHeader("allow", "GET, HEAD, POST");
+      sendJson(res, 405, { error: "only GET, and POST to an action route" });
+      return;
+    }
     try {
-      switch (url.pathname) {
-        case "/api/snapshot":
-          send(res, 200, JSON.stringify(dashboardSnapshot(options)));
-          return;
-        case "/api/events":
-          send(res, 200, JSON.stringify(eventsSince(store, url.searchParams.get("since"))));
-          return;
-        case "/api/models":
-          send(res, 200, JSON.stringify(modelRows(options)));
-          return;
-        default:
-          if (url.pathname.startsWith("/api/")) send(res, 404, JSON.stringify({ error: "no such route" }));
-          else serveStatic(res, distDir, url.pathname);
-      }
+      handleGet(res, url, options, distDir);
     } catch (error) {
-      send(res, 500, JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));
+      fail(error);
     }
   };
 }
@@ -211,12 +476,12 @@ export interface DashboardServer {
   close(): Promise<void>;
 }
 
-/** Listen on `localhost:<port>` (default 4317). */
+/** Listen on `127.0.0.1:<port>` (default 4317). Loopback only. */
 export async function startDashboard(options: ServerOptions): Promise<DashboardServer> {
   const server = createServer(handler(options));
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
-    server.listen(options.port ?? 4317, "127.0.0.1", () => {
+    server.listen(options.port ?? DEFAULT_PORT, "127.0.0.1", () => {
       resolve();
     });
   });
@@ -233,18 +498,30 @@ export async function startDashboard(options: ServerOptions): Promise<DashboardS
   };
 }
 
-/** cut-3 switch: start the dashboard only when `dashboard.enabled`. `run`/`resume` call this (M14 wires it). */
+/**
+ * cut-3 switch: start the dashboard only when `dashboard.enabled`. `run`/`resume` call this. When
+ * the home server (`npm run dashboard`) already holds the port, it already shows every run in the
+ * index, this one included, so nothing more is started.
+ */
 export async function maybeStartDashboard(
   ctx: { store: RunStore; config: Config },
   options: Partial<ServerOptions> = {},
 ): Promise<DashboardServer | undefined> {
   const settings = ctx.config.factory.dashboard;
   if (!settings.enabled) return undefined;
-  return startDashboard({
-    target: ctx.store.target,
-    runId: ctx.store.runId,
-    port: settings.port,
-    team: ctx.config.factory.team,
-    ...options,
-  });
+  try {
+    return await startDashboard({
+      target: ctx.store.target,
+      runId: ctx.store.runId,
+      port: settings.port,
+      team: ctx.config.factory.team,
+      focusAt: ctx.config.factory.run.focusAt,
+      freezeAt: ctx.config.factory.run.freezeAt,
+      ...(ctx.config.factory.run.windowMinutes === undefined ? {} : { windowMinutes: ctx.config.factory.run.windowMinutes }),
+      ...options,
+    });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EADDRINUSE") return undefined;
+    throw error;
+  }
 }

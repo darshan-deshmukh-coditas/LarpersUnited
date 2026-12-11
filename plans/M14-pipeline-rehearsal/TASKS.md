@@ -24,7 +24,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 
 ### M14.03 Preflight station
 - [x] Status
-  Note: the Anthropic assert runs before the probes, so a forbidden endpoint is refused before any model call (T02). `buildRepoMap`/`writeAgentsMd` are STUB(M10).
+  Note: the Anthropic assert runs before the probes, so a forbidden endpoint is refused before any model call (T02). `buildRepoMap`/`writeAgentsMd` were STUB(M10); now M10's real `src/context/repo-map.ts` and `agents-md.ts`.
 - **Files:** `src/orchestrator/preflight.ts`, `src/orchestrator/preflight.test.ts`
 - **Tests:** M14.T01, M14.T02, M14.T03, M14.T04
 - **Steps:**
@@ -45,7 +45,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 
 ### M14.05 Card queue
 - [x] Status
-  Note: a small per-pool limiter replaces `p-queue` (no new dependency). M11 `hooks.review` is STUB(M11); M10 `hooks.pack` is still M03's stub.
+  Note: a small per-pool limiter replaces `p-queue` (no new dependency). M11 `hooks.review` was STUB(M11) and M10 `hooks.pack` M03's stub; the line now installs M10 `installPacker` and M11 `installReviewer`. `hooks.replan` is still M03's parking stub in the line (M07 `registerReplanHook` not called).
 - **Files:** `src/orchestrator/queue.ts`, `src/orchestrator/queue.test.ts`
 - **Tests:** M14.T06, M14.T07, M14.T08, M14.T09
 - **Steps:**
@@ -77,7 +77,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 
 ### M14.08 Station list and failure loops
 - [x] Status
-  Note: steps sharing an [S4] word are grouped into one station per word (M01's state machine tracks stations by name). Merge gate, deploy, watch are STUB(M12); `writeRunReport` is STUB(M13).
+  Note: steps sharing an [S4] word are grouped into one station per word (M01's state machine tracks stations by name). Merge gate, deploy, watch were STUB(M12) and `writeRunReport` STUB(M13); all four are now the real `src/release/` and `src/status/run-report.ts` code.
 - **Files:** `src/orchestrator/stations.ts`, `src/orchestrator/loops.test.ts`, `src/orchestrator/stations.test.ts`
 - **Tests:** M14.T05, M14.T10, M14.T16
 - **Steps:**
@@ -88,7 +88,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 
 ### M14.09 `run`, `resume` and the reporter
 - [x] Status
-  Note: the `factory` binary uses `defaultLine` (`src/orchestrator/line.ts`); `buildProgram` without deps keeps the no-op stations for M01's tests. The reporter and dashboard are STUB(M13).
+  Note: the `factory` binary uses `defaultLine` (`src/orchestrator/line.ts`); `buildProgram` without deps keeps the no-op stations for M01's tests. The reporter and dashboard were STUB(M13); `BINARY_DEPS` now uses M13 `spawnReporter`, `maybeStartDashboard` and `writeRunReport`.
 - **Files:** `src/cli.ts`, `src/orchestrator/resume.test.ts`
 - **Tests:** M14.T17, M14.T18, M14.T19
 - **Steps:**

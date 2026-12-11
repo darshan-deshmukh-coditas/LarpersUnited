@@ -33,9 +33,10 @@ import { DEFAULT_MODELS_FILE, ForbiddenProvider, loadModels, type ModelRegistry 
 import { probeModels, type ProbeRow } from "../router/probe.js";
 import type { Router } from "../router/router.js";
 import { ask } from "./questions.js";
-// STUB(M10): swap for `../context/index.js` when M10 merges.
-import { buildRepoMap, writeAgentsMd } from "./stubs/m10-context.js";
-import { REPORT_FILE, SERVICES_FILE } from "./stubs/m13-status.js";
+import { buildRepoMap } from "../context/repo-map.js";
+import { writeAgentsMd } from "../context/agents-md.js";
+import { RUN_REPORT_FILE as REPORT_FILE } from "../status/run-report.js";
+import { SERVICES_FILE } from "../status/trail.js";
 
 export const PREFLIGHT_STEPS = [
   "services",
@@ -270,9 +271,9 @@ export function createPreflightStation(deps: PreflightDeps): PreflightStation {
       step("baseline", { testCount: baseline.testCount, lintCount: baseline.lintCount });
 
       // 8. repo map, 9. AGENTS.md
-      await (deps.repoMap ?? buildRepoMap)(target);
+      await (deps.repoMap ?? ((t: string) => buildRepoMap(t)))(target);
       step("repo-map");
-      const agentsFile = (deps.agentsMd ?? writeAgentsMd)(
+      const agentsFile = (deps.agentsMd ?? ((w: string, b: Baseline) => writeAgentsMd(w, b)))(
         (deps.baseWorktree ?? ((t: string) => t))(target),
         baseline,
       );

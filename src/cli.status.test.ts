@@ -23,7 +23,12 @@ afterAll(async () => {
   await fs.rm(scratch, { recursive: true, force: true });
 });
 
-function capture(indexFile: string): { out: (t: string) => void; err: (t: string) => void; text: () => string; indexFile: string } {
+function capture(indexFile: string): {
+  out: (t: string) => void;
+  err: (t: string) => void;
+  text: () => string;
+  indexFile: string;
+} {
   let text = "";
   return { indexFile, out: (t) => (text += t), err: (t) => (text += t), text: () => text };
 }
@@ -31,13 +36,24 @@ function capture(indexFile: string): { out: (t: string) => void; err: (t: string
 describe("M13.T11 factory status", () => {
   it("prints renderStatus(buildSnapshot(...)) for a run id, and for the latest run", async () => {
     const indexFile = path.join(scratch, "runs.json");
-    new RunIndex(indexFile).record({ runId: run.runId, target: run.target, startedAt: "2026-12-11T10:00:00.000Z" });
+    new RunIndex(indexFile).record({
+      runId: run.runId,
+      target: run.target,
+      startedAt: "2026-12-11T10:00:00.000Z",
+    });
 
     const byId = capture(indexFile);
     expect(await main(["status", run.runId], byId)).toBe(0);
-    const expected = renderStatus(buildSnapshot(run.target, run.runId, new Date(), { team: config().factory.team }));
+    const expected = renderStatus(
+      buildSnapshot(run.target, run.runId, new Date(), { team: config().factory.team }),
+    );
     // The clock may tick over a minute between the two calls; compare everything else exactly.
-    const noTime = (t: string) => t.replace(/ · \d\d:\d\d\n/, " · HH:MM\n").replace(/no progress for \d+ min/, "no progress");
+    const noTime = (t: string) =>
+      t
+        .replace(/ · \d\d:\d\d\n/, " · HH:MM\n")
+        .replace(/no progress for \d+ min/, "no progress")
+        // The open station's wall minutes run on the real clock (0.1 min = 6 s between the calls).
+        .replace(/ build \d+\.\d/, " build N");
     expect(noTime(byId.text())).toBe(noTime(expected));
 
     const latest = capture(indexFile);

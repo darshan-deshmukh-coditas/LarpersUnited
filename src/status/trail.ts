@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { CardSchema, STATION_NAMES, type Card, type FactoryEvent, type StationName } from "../core/schemas.js";
+import { NOTES_FILE } from "../agents/reviewers/fix-cards.js";
 import { openReadOnly } from "./events.js";
 
 /** One line of `cost.jsonl` (M02's `UsageRecord`, read loosely). */
@@ -173,12 +174,8 @@ export function countCommits(target: string, runId: string, base?: string): numb
   }
 }
 
-/**
- * Reviewer minor notes, one JSON object per line.
- * STUB(M11): the path mirrors `NOTES_FILE` in m11-reviewers `src/agents/reviewers/fix-cards.ts`;
- * import it from there when m11-reviewers merges.
- */
-export const REVIEW_NOTES_FILE = "review/notes.jsonl";
+/** Reviewer minor notes, one JSON object per line (M11 `NOTES_FILE`). */
+export const REVIEW_NOTES_FILE = NOTES_FILE;
 
 export interface ReviewNote {
   cardId?: string;
@@ -205,10 +202,9 @@ export function readReviewNotes(runDir: string): ReviewNote[] {
   return notes;
 }
 
-/**
- * `<run>/logs/services.json`, written by preflight.
- * STUB(M14): the shape is M01's `Services` (`resolveServices`); preflight writes it in M14.
- */
+/** `<run>/logs/services.json`, written by M14 preflight: M01's `Services` (`resolveServices`). */
+export const SERVICES_FILE = "logs/services.json";
+
 export interface ServicesFile {
   potato?: string;
   sunset?: string;
@@ -216,7 +212,7 @@ export interface ServicesFile {
 }
 
 export function readServices(runDir: string): ServicesFile | undefined {
-  const file = path.join(runDir, "logs", "services.json");
+  const file = path.join(runDir, ...SERVICES_FILE.split("/"));
   if (!existsSync(file)) return undefined;
   try {
     return JSON.parse(readFileSync(file, "utf8")) as ServicesFile;
@@ -225,12 +221,8 @@ export function readServices(runDir: string): ServicesFile | undefined {
   }
 }
 
-/**
- * Rollback events.
- * STUB(M12): m12 has no rollback event type yet; these are the names its PLAN implies
- * (`rollback(ctx, reason) -> { restoredTag }`). Replace with M12's constants when it merges.
- */
-export const ROLLBACK_EVENT_TYPES = ["release.rollback", "rollback", "deploy.rollback"] as const;
+/** Rollback events: M12's `rollback` appends `deploy.rolled_back`. */
+export const ROLLBACK_EVENT_TYPES = ["deploy.rolled_back"] as const;
 
 export function isRollback(event: FactoryEvent): boolean {
   return (ROLLBACK_EVENT_TYPES as readonly string[]).includes(event.type);

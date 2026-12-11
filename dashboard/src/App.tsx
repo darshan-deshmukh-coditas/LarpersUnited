@@ -1,266 +1,425 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
-  STATIONS,
   defaultFetcher,
-  formatUsd,
-  getEvents,
-  getModels,
-  getSnapshot,
-  type CostRow,
-  type DashboardSnapshot,
+  defaultPoster,
+  urls,
   type FactoryEvent,
   type Fetcher,
-  type ModelRow,
-  type TrendPoint,
+  type Poster,
+  type QuestionView,
+  type RunDetail,
+  type RunSummary,
 } from "./api";
+import { LIFECYCLE_TEXT, Pill } from "./ui";
+import { DetailedView, PipelineExplainer, SimpleView } from "./Views";
 
-export const TAIL_CAP = 200;
-const DASH = "\u2014";
+export const TAIL_CAP = 500;
+export type Mode = "simple" | "detailed";
 
-export type AppProps = { fetcher?: Fetcher; pollMs?: number };
+export type AppProps = { fetcher?: Fetcher; poster?: Poster; pollMs?: number; initialMode?: Mode };
 
-export function App({ fetcher = defaultFetcher, pollMs = 5000 }: AppProps) {
-  const [snap, setSnap] = useState<DashboardSnapshot | null>(null);
-  const [models, setModels] = useState<ModelRow[]>([]);
+function storedMode(): Mode {
+  try {
+    return localStorage.getItem("factory.mode") === "detailed" ? "detailed" : "simple";
+  } catch {
+    return "simple";
+  }
+}
+
+export function App({ fetcher = defaultFetcher, poster = defaultPoster, pollMs = 4000, initialMode }: AppProps) {
+  const [runs, setRuns] = useState<RunSummary[] | null>(null);
+  const [selected, setSelected] = useState<string | undefined>(undefined);
+  const [detail, setDetail] = useState<RunDetail | null>(null);
   const [events, setEvents] = useState<FactoryEvent[]>([]);
+  const [mode, setModeState] = useState<Mode>(initialMode ?? storedMode());
   const [error, setError] = useState<string | null>(null);
-  const lastTs = useRef<string | undefined>(undefined);
+  const [showNew, setShowNew] = useState(false);
+  const [showQuestions, setShowQuestions] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const lastTs = useRef<{ run?: string; ts?: string }>({});
+  const [tick, setTick] = useState(0);
+
+  const setMode = (m: Mode) => {
+    setModeState(m);
+    try {
+      localStorage.setItem("factory.mode", m);
+    } catch {
+      // storage unavailable
+    }
+  };
+
+  const refresh = useCallback(() => setTick((t) => t + 1), []);
 
   useEffect(() => {
     let alive = true;
-    const tick = async () => {
+    const load = async () => {
       try {
-        const [s, m, ev] = await Promise.all([
-          getSnapshot(fetcher),
-          getModels(fetcher),
-          getEvents(fetcher, lastTs.current),
+        const list = (await fetcher(urls.runs())) as RunSummary[];
+        if (!alive) return;
+        setRuns(list);
+        const runId = selected ?? list[0]?.runId;
+        if (!runId) {
+          setDetail(null);
+          setError(null);
+          return;
+        }
+        const [d, ev] = await Promise.all([
+          fetcher(urls.run(runId)) as Promise<RunDetail>,
+          fetcher(urls.events(runId, lastTs.current.run === runId ? lastTs.current.ts : undefined)) as Promise<FactoryEvent[]>,
         ]);
         if (!alive) return;
-        setSnap(s);
-        setModels(m);
-        if (ev.length > 0) {
-          const last = ev[ev.length - 1];
-          if (last) lastTs.current = last.ts;
+        setDetail(d);
+        if (lastTs.current.run !== runId) {
+          lastTs.current = { run: runId };
+          setEvents(ev.slice(-TAIL_CAP));
+        } else if (ev.length > 0) {
           setEvents((prev) => [...prev, ...ev].slice(-TAIL_CAP));
         }
+        const last = ev.at(-1);
+        if (last) lastTs.current = { run: runId, ts: last.ts };
         setError(null);
       } catch (e) {
         if (alive) setError(e instanceof Error ? e.message : String(e));
       }
     };
-    void tick();
-    const id = setInterval(() => void tick(), pollMs);
+    void load();
+    const id = setInterval(() => void load(), pollMs);
     return () => {
       alive = false;
       clearInterval(id);
     };
-  }, [fetcher, pollMs]);
+  }, [fetcher, pollMs, selected, tick]);
+
+  const openQs = detail?.questions.filter((q) => q.open) ?? [];
+  const runId = detail?.runId;
+
+  const resume = async () => {
+    if (!runId) return;
+    try {
+      await poster(urls.resume(runId), {});
+      setNotice("Resumed. The factory continues from where it stopped.");
+      refresh();
+    } catch (e) {
+      setNotice(`Could not resume: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
 
   return (
-    <main className="dash">
-      <header>
-        <h1>Factory status</h1>
-        {error && <p className="error">Cannot reach the orchestrator: {error}</p>}
-        <pre className="status-text">{snap ? snap.text : "Waiting for the first snapshot..."}</pre>
-      </header>
-      <div className="grid">
-        <PipelineLane snap={snap} />
-        <LogTail events={events} />
-        <Models models={models} />
-        <TestTrend points={snap?.testTrend ?? []} />
-        <OpenQuestions snap={snap} />
-        <Cost snap={snap} />
-      </div>
-    </main>
-  );
-}
-
-function PipelineLane({ snap }: { snap: DashboardSnapshot | null }) {
-  const cards = snap?.cards ?? [];
-  return (
-    <section aria-label="Pipeline lane" className="panel wide">
-      <h2>Pipeline lane</h2>
-      <div className="lane">
-        {STATIONS.map((st) => (
-          <div
-            key={st}
-            className={`column${snap?.status.station === st ? " current" : ""}`}
-            data-station={st}
-          >
-            <h3>{st}</h3>
-            <ul aria-label={`${st} cards`}>
-              {cards
-                .filter((c) => c.station === st)
-                .map((c) => (
-                  <li key={c.id} className={`card status-${c.status}`}>
-                    <strong>{c.id}</strong> {c.title}
-                    <div className="meta">
-                      {c.status}
-                      {c.model ? ` · ${c.model}` : ""}
-                      {c.attempts > 0 ? ` · attempt ${c.attempts}` : ""}
-                    </div>
-                  </li>
-                ))}
-            </ul>
+    <div className="app">
+      <header className="topbar">
+        <div className="brand">
+          <span className="logo" aria-hidden="true">
+            ◆
+          </span>
+          <div>
+            <div className="brand-name">Software Factory</div>
+            <div className="brand-sub">from a problem statement to a deployed app</div>
           </div>
-        ))}
-      </div>
-    </section>
-  );
-}
+        </div>
+        <div className="topbar-mid">
+          {runs && runs.length > 0 && (
+            <label className="run-picker">
+              <span>Run</span>
+              <select
+                aria-label="Choose a run"
+                value={runId ?? ""}
+                onChange={(e) => {
+                  setSelected(e.target.value);
+                  setDetail(null);
+                  setEvents([]);
+                }}
+              >
+                {runs.map((r) => (
+                  <option key={r.runId} value={r.runId}>
+                    {r.title} · {LIFECYCLE_TEXT[r.lifecycle].label} · {r.runId}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {detail && (
+            <Pill tone={LIFECYCLE_TEXT[detail.lifecycle].tone} title={LIFECYCLE_TEXT[detail.lifecycle].help}>
+              {LIFECYCLE_TEXT[detail.lifecycle].label}
+            </Pill>
+          )}
+        </div>
+        <div className="topbar-right">
+          <button
+            type="button"
+            className={`bell ${openQs.length > 0 ? "has" : ""}`}
+            aria-label={`Questions for you: ${openQs.length}`}
+            onClick={() => setShowQuestions(true)}
+          >
+            ✉ Questions <span className="badge">{openQs.length}</span>
+          </button>
+          <div className="toggle" role="group" aria-label="View mode">
+            <button type="button" aria-pressed={mode === "simple"} onClick={() => setMode("simple")}>
+              Simple
+            </button>
+            <button type="button" aria-pressed={mode === "detailed"} onClick={() => setMode("detailed")}>
+              Detailed
+            </button>
+          </div>
+          <button type="button" className="primary" onClick={() => setShowNew(true)}>
+            + New run
+          </button>
+        </div>
+      </header>
 
-function LogTail({ events }: { events: FactoryEvent[] }) {
-  return (
-    <section aria-label="Log tail" className="panel">
-      <h2>Log tail</h2>
-      {events.length === 0 ? (
-        <p className="empty">No events yet.</p>
-      ) : (
-        <ol className="log">
-          {events.map((e, i) => (
-            <li key={`${e.ts}-${i}`}>
-              <time>{e.ts}</time> [{e.station}] {e.type}
-              {e.cardId ? ` ${e.cardId}` : ""}
-            </li>
-          ))}
-        </ol>
+      {error && (
+        <div className="banner bad" role="alert">
+          Cannot reach the factory: {error}
+        </div>
       )}
-    </section>
-  );
-}
-
-function Models({ models }: { models: ModelRow[] }) {
-  return (
-    <section aria-label="Models" className="panel">
-      <h2>Models</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>Model</th>
-            <th>Calls</th>
-            <th>Tokens</th>
-            <th>429s</th>
-            <th>Budget left</th>
-          </tr>
-        </thead>
-        <tbody>
-          {models.map((m) => (
-            <tr key={m.model} data-model={m.model}>
-              <td>
-                {m.model}
-                {m.provider ? ` (${m.provider})` : ""}
-              </td>
-              <td>{m.calls}</td>
-              <td>{m.tokens}</td>
-              <td data-col="r429">{m.r429}</td>
-              <td>{m.budgetLeft === undefined ? DASH : m.budgetLeft}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </section>
-  );
-}
-
-function Sparkline({ points }: { points: TrendPoint[] }) {
-  const w = 200;
-  const h = 40;
-  if (points.length < 2) return null;
-  const step = w / (points.length - 1);
-  const d = points
-    .map((p, i) => {
-      const ratio = p.total > 0 ? p.passing / p.total : 0;
-      return `${i === 0 ? "M" : "L"}${(i * step).toFixed(1)},${(h - ratio * h).toFixed(1)}`;
-    })
-    .join(" ");
-  return (
-    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label="passing ratio trend">
-      <path d={d} fill="none" stroke="currentColor" strokeWidth={2} />
-    </svg>
-  );
-}
-
-function TestTrend({ points }: { points: TrendPoint[] }) {
-  return (
-    <section aria-label="Test trend" className="panel">
-      <h2>Test trend</h2>
-      <Sparkline points={points} />
-      {points.length === 0 ? (
-        <p className="empty">No test runs yet.</p>
-      ) : (
-        <ol className="trend">
-          {points.map((p, i) => (
-            <li key={`${p.ts}-${i}`}>
-              <time>{p.ts}</time> {p.passing}/{p.total} ({p.source})
-            </li>
-          ))}
-        </ol>
+      {notice && (
+        <div className="banner info" role="status">
+          {notice}
+          <button type="button" className="link" onClick={() => setNotice(null)}>
+            dismiss
+          </button>
+        </div>
       )}
-    </section>
-  );
-}
-
-function OpenQuestions({ snap }: { snap: DashboardSnapshot | null }) {
-  const qs = snap?.questions ?? [];
-  return (
-    <section aria-label="Open questions" className="panel">
-      <h2>Open questions</h2>
-      {qs.length === 0 ? (
-        <p className="empty">No open questions.</p>
-      ) : (
-        <ul>
-          {qs.map((q) => (
-            <li key={q.id}>
-              <p>
-                <strong>{q.id}</strong> [{q.station}] {q.text}
-              </p>
-              <p className="hint">Answer in the CLI:</p>
-              <code>{`factory answer ${q.id} "<text>"`}</code>
-            </li>
-          ))}
-        </ul>
+      {openQs.length > 0 && !showQuestions && (
+        <div className="banner warn" role="status">
+          The factory has {openQs.length === 1 ? "a question" : `${openQs.length} questions`} for you.{" "}
+          <button type="button" className="link" onClick={() => setShowQuestions(true)}>
+            Answer now
+          </button>
+        </div>
       )}
-    </section>
+
+      <main className="content">
+        {runs === null && !error && <p className="empty">Loading…</p>}
+        {runs !== null && runs.length === 0 && (
+          <Welcome fetcher={fetcher} onStart={() => setShowNew(true)} />
+        )}
+        {detail &&
+          (mode === "simple" ? (
+            <SimpleView detail={detail} fetcher={fetcher} onAnswer={() => setShowQuestions(true)} onResume={resume} />
+          ) : (
+            <DetailedView detail={detail} events={events} fetcher={fetcher} onResume={resume} />
+          ))}
+      </main>
+
+      {showNew && (
+        <NewRunDialog
+          poster={poster}
+          onClose={() => setShowNew(false)}
+          onStarted={(id) => {
+            setShowNew(false);
+            setSelected(id);
+            setDetail(null);
+            setEvents([]);
+            setNotice(`Run ${id} started. Follow it here; it takes a while.`);
+            refresh();
+          }}
+        />
+      )}
+      {showQuestions && detail && (
+        <QuestionsDialog
+          questions={detail.questions}
+          runId={detail.runId}
+          poster={poster}
+          onClose={() => setShowQuestions(false)}
+          onAnswered={() => refresh()}
+        />
+      )}
+    </div>
   );
 }
 
-function CostTable({ caption, rows }: { caption: string; rows: CostRow[] }) {
+function Welcome({ fetcher, onStart }: { fetcher: Fetcher; onStart: () => void }) {
   return (
-    <table>
-      <caption>{caption}</caption>
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Calls</th>
-          <th>Tokens in</th>
-          <th>Tokens out</th>
-          <th>Minutes</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((r) => (
-          <tr key={r.name}>
-            <td>{r.name}</td>
-            <td>{r.calls}</td>
-            <td>{r.tokensIn}</td>
-            <td>{r.tokensOut}</td>
-            <td>{r.minutes.toFixed(1)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-function Cost({ snap }: { snap: DashboardSnapshot | null }) {
-  return (
-    <section aria-label="Cost" className="panel">
-      <h2>Cost</h2>
-      <p className="total">
-        Total: <strong data-testid="cost-total">{snap ? formatUsd(snap.cost.totalUsd) : DASH}</strong>
+    <div className="welcome">
+      <h1>Welcome to the factory</h1>
+      <p className="lead">
+        Describe what you want built, point the factory at your project, and it will write a spec, plan the work, build it
+        feature by feature, test and review every change, and deploy a preview. You can follow every step here.
       </p>
-      <CostTable caption="By model" rows={snap?.cost.byModel ?? []} />
-      <CostTable caption="By station" rows={snap?.cost.byStation ?? []} />
-    </section>
+      <button type="button" className="primary big" onClick={onStart}>
+        Start your first run
+      </button>
+      <PipelineExplainer fetcher={fetcher} />
+    </div>
+  );
+}
+
+function NewRunDialog({ poster, onClose, onStarted }: { poster: Poster; onClose: () => void; onStarted: (runId: string) => void }) {
+  const [target, setTarget] = useState(() => {
+    try {
+      return localStorage.getItem("factory.lastTarget") ?? "";
+    } catch {
+      return "";
+    }
+  });
+  const [problem, setProblem] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (target.trim() === "") return setErr("Enter the folder of your project (a git repository).");
+    if (problem.trim() === "") return setErr("Describe what the factory should build.");
+    setBusy(true);
+    setErr(null);
+    try {
+      const res = (await poster(urls.startRun(), { target: target.trim(), problem })) as { runId: string };
+      try {
+        localStorage.setItem("factory.lastTarget", target.trim());
+      } catch {
+        // ignore
+      }
+      onStarted(res.runId);
+    } catch (e2) {
+      setErr(e2 instanceof Error ? e2.message : String(e2));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const loadFile = async (file: File | undefined) => {
+    if (!file) return;
+    setProblem(await file.text());
+  };
+
+  return (
+    <div className="modal-backdrop" role="presentation" onClick={onClose}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label="Start a new run" onClick={(e) => e.stopPropagation()}>
+        <h2>Start a new run</h2>
+        <form onSubmit={(e) => void submit(e)}>
+          <label className="field">
+            <span>Project folder</span>
+            <small>The full path of the project on this computer. It must be a git repository.</small>
+            <input
+              aria-label="Project folder"
+              placeholder="C:\\projects\\my-app"
+              value={target}
+              onChange={(e) => setTarget(e.target.value)}
+            />
+          </label>
+          <label className="field">
+            <span>What should the factory build?</span>
+            <small>
+              Write it like you would for a developer: the goal, who uses it, and how you will know it works. Markdown is
+              fine.
+            </small>
+            <textarea
+              aria-label="Problem statement"
+              rows={12}
+              placeholder={"# Risk filters on the items page\n\nUsers should be able to filter items by risk level...\n\nDone when:\n- ..."}
+              value={problem}
+              onChange={(e) => setProblem(e.target.value)}
+            />
+          </label>
+          <label className="field file">
+            <span>…or load a Markdown file</span>
+            <input aria-label="Load problem file" type="file" accept=".md,.markdown,.txt" onChange={(e) => void loadFile(e.target.files?.[0])} />
+          </label>
+          {err && (
+            <p className="form-error" role="alert">
+              {err}
+            </p>
+          )}
+          <div className="modal-actions">
+            <button type="button" onClick={onClose}>
+              Cancel
+            </button>
+            <button type="submit" className="primary" disabled={busy}>
+              {busy ? "Starting…" : "Start the run"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+const REASON_TITLE: Record<QuestionView["reason"], string> = {
+  "spec-conflict": "The spec needs a decision",
+  "ladder-exhausted": "A task is stuck",
+  "missing-secret": "Something is missing",
+};
+
+function QuestionsDialog({
+  questions,
+  runId,
+  poster,
+  onClose,
+  onAnswered,
+}: {
+  questions: QuestionView[];
+  runId: string;
+  poster: Poster;
+  onClose: () => void;
+  onAnswered: () => void;
+}) {
+  const open = questions.filter((q) => q.open);
+  const answered = questions.filter((q) => !q.open);
+  return (
+    <div className="modal-backdrop" role="presentation" onClick={onClose}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label="Questions from the factory" onClick={(e) => e.stopPropagation()}>
+        <h2>Questions from the factory</h2>
+        {open.length === 0 && <p className="empty">No open questions. The factory is working on its own.</p>}
+        {open.map((q) => (
+          <AnswerForm key={q.id} q={q} runId={runId} poster={poster} onAnswered={onAnswered} />
+        ))}
+        {answered.length > 0 && (
+          <details className="answered">
+            <summary>Answered ({answered.length})</summary>
+            {answered.map((q) => (
+              <div key={q.id} className="qa">
+                <p>
+                  <strong>{q.text}</strong>
+                </p>
+                <p>→ {q.answer}</p>
+              </div>
+            ))}
+          </details>
+        )}
+        <div className="modal-actions">
+          <button type="button" onClick={onClose}>
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AnswerForm({ q, runId, poster, onAnswered }: { q: QuestionView; runId: string; poster: Poster; onAnswered: () => void }) {
+  const [text, setText] = useState("");
+  const [state, setState] = useState<"idle" | "busy" | "done">("idle");
+  const [err, setErr] = useState<string | null>(null);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (text.trim() === "") return setErr("Write an answer first.");
+    setState("busy");
+    setErr(null);
+    try {
+      await poster(urls.answer(runId), { questionId: q.id, text });
+      setState("done");
+      onAnswered();
+    } catch (e2) {
+      setState("idle");
+      setErr(e2 instanceof Error ? e2.message : String(e2));
+    }
+  };
+  if (state === "done") return <div className="question done">Thanks — your answer was sent. Paused work resumes.</div>;
+  return (
+    <form className="question" onSubmit={(e) => void submit(e)} aria-label={`Question ${q.id}`}>
+      <div className="question-kind">{REASON_TITLE[q.reason]}</div>
+      <p className="question-text">{q.text}</p>
+      <p className="question-help">{q.help}</p>
+      {q.blocks.length > 0 && <p className="question-meta">Waiting on this: {q.blocks.join(", ")}</p>}
+      <textarea aria-label={`Answer to ${q.id}`} rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="Your answer" />
+      {err && (
+        <p className="form-error" role="alert">
+          {err}
+        </p>
+      )}
+      <button type="submit" className="primary" disabled={state === "busy"}>
+        {state === "busy" ? "Sending…" : "Send answer"}
+      </button>
+    </form>
   );
 }

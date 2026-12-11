@@ -20,10 +20,11 @@ import { answerQuestion } from "./orchestrator/questions.js";
 import { resetInterruptedCards } from "./orchestrator/resume.js";
 import { runPipeline, type PipelineResult } from "./orchestrator/state-machine.js";
 import { noopStations } from "./orchestrator/stations.js";
-// STUB(M13): swap for `./status/index.js` when M13 merges.
-import { spawnReporter, startDashboard, writeRunReport } from "./orchestrator/stubs/m13-status.js";
 import { EventLog } from "./status/events.js";
 import { renderStatus } from "./status/render.js";
+import { spawnReporter } from "./status/reporter.js";
+import { writeRunReport } from "./status/run-report.js";
+import { maybeStartDashboard } from "./status/server.js";
 import { buildSnapshot } from "./status/snapshot.js";
 
 export const COMMANDS = ["run", "status", "answer", "resume"] as const;
@@ -266,9 +267,24 @@ function isEntryScript(): boolean {
 /** What the `factory` binary runs with: the real line, the reporter, the dashboard and the report. */
 export const BINARY_DEPS: CliDeps = {
   line: (store, events) => defaultLine(store, events, config()),
-  reporter: (store) => spawnReporter(store),
-  dashboard: (store) => startDashboard(store),
-  report: writeRunReport,
+  reporter: (store) => {
+    const pid = spawnReporter({ store, config: config() });
+    return {
+      stop: () => {
+        if (pid === undefined) return;
+        try {
+          process.kill(pid);
+        } catch {
+          // Already gone.
+        }
+      },
+    };
+  },
+  dashboard: async (store) => {
+    const server = await maybeStartDashboard({ store, config: config() });
+    return { close: () => server?.close() ?? Promise.resolve() };
+  },
+  report: (store) => writeRunReport(store, new Date(), { team: config().factory.team }),
 };
 
 if (isEntryScript()) process.exitCode = await main(process.argv.slice(2), BINARY_DEPS);

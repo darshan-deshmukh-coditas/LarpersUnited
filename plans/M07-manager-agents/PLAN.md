@@ -25,8 +25,8 @@ No human answers the skills' intake questions [S19]. The spec station decides th
 - **M01:** `Card`, `Envelope`, `Question` and `RunState` schemas, the run store, `Station`.
 - **M02:** `router.call` with the `think-L` and `think-M` pools and the `fast` repair; `test/support/fake-llm.ts`.
 - **Stubbed until later:**
-  - the M10 repo map: until it exists, the planner reads a plain file listing (`git ls-files` + the first 20 lines of each module's index file);
-  - M09 rule IDs: until they exist, `ruleIds` is an empty list.
+  - the M10 repo map: the planner reads a plain file listing (`git ls-files` + the first 20 lines of each module's index file). M10 has landed, but the planner is not yet switched to its map (it is built in preflight and used by the packer);
+  - M09 rule IDs: until they exist, `ruleIds` is an empty list. (M09 has landed.)
 
 ## Scope
 

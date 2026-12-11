@@ -21,7 +21,17 @@ export async function tinyRepo(): Promise<TmpRepo> {
   writeFileSync(path.join(dir, "README.md"), "# target\n");
   await git(dir, ["init", "-q", "-b", "main"]);
   await git(dir, ["add", "-A"]);
-  await git(dir, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "baseline"]);
+  await git(dir, [
+    "-c",
+    "user.name=t",
+    "-c",
+    "user.email=t@t",
+    "commit",
+    "-q",
+    "--no-verify",
+    "-m",
+    "baseline",
+  ]);
   const sha = (await git(dir, ["rev-parse", "HEAD"])).trim();
   return {
     dir,
@@ -107,10 +117,23 @@ export function mkCard(id: string, over: Partial<Card> = {}): Card {
 export async function commitCard(store: RunStore, card: Card): Promise<string> {
   const ref = `refs/heads/factory/${store.runId}`;
   const parent = (
-    await git(store.target, ["rev-parse", "--verify", "--quiet", ref]).catch(() => git(store.target, ["rev-parse", "HEAD"]))
+    await git(store.target, ["rev-parse", "--verify", "--quiet", ref]).catch(() =>
+      git(store.target, ["rev-parse", "HEAD"]),
+    )
   ).trim();
   const sha = (
-    await git(store.target, ["-c", "user.name=t", "-c", "user.email=t@t", "commit-tree", `${parent}^{tree}`, "-p", parent, "-m", card.id])
+    await git(store.target, [
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@t",
+      "commit-tree",
+      `${parent}^{tree}`,
+      "-p",
+      parent,
+      "-m",
+      card.id,
+    ])
   ).trim();
   await git(store.target, ["update-ref", ref, sha]);
   return sha;

@@ -43,7 +43,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 
 ### M07.05 Repo view stub and planner
 - [x] Status
-- **Files:** `src/agents/repo-view.ts` (file listing stub until M10), `src/agents/prompts/planner.md`, `src/agents/plan.ts` (`planCards`), `src/agents/plan.test.ts`
+- **Files:** `src/agents/repo-view.ts` (file listing; M10's repo map is not yet used by the planner), `src/agents/prompts/planner.md`, `src/agents/plan.ts` (`planCards`), `src/agents/plan.test.ts`
 - **Tests:** M07.T10, M07.T11, M07.T12, M07.T21
 - **Steps:**
   1. The planner prompt asks for cards in the M01 `Card` schema, thin slice first per criterion (idea 8), with `nearestPattern` from the repo view.

@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      live:
+        description: "Also run the live tests (npm run test:live) with repository secrets"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            dashboard/package-lock.json
+
+      # Tests create temp git repos and commit in them.
+      - name: Git identity
+        run: |
+          git config --global user.name "factory-ci"
+          git config --global user.email "factory-ci@localhost"
+          git config --global init.defaultBranch main
+
+      - run: npm ci
+
+      # src/harness/* and test/m05, test/m06 launch Playwright Chromium.
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
+
+      - name: Build dashboard
+        working-directory: dashboard
+        run: |
+          npm ci
+          npm run build
+
+  live:
+    if: github.event_name == 'workflow_dispatch' && inputs.live
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+      ZAI_API_KEY: ${{ secrets.ZAI_API_KEY }}
+      POTATO_CLIENT_ID: ${{ secrets.POTATO_CLIENT_ID }}
+      POTATO_CLIENT_SECRET: ${{ secrets.POTATO_CLIENT_SECRET }}
+      POTATO_REDIRECT_URI: ${{ secrets.POTATO_REDIRECT_URI }}
+      POTATO_BASE_URL: ${{ secrets.POTATO_BASE_URL }}
+      NPM_THERIXAI_USERNAME: ${{ secrets.NPM_THERIXAI_USERNAME }}
+      NPM_THERIXAI_PASSWORD: ${{ secrets.NPM_THERIXAI_PASSWORD }}
+      ENV: dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Git identity
+        run: |
+          git config --global user.name "factory-ci"
+          git config --global user.email "factory-ci@localhost"
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:live
