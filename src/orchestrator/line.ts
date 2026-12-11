@@ -16,6 +16,10 @@ import type { RunStore } from "../core/run-store.js";
 import { resolveServices, type PotatoMode } from "../core/services.js";
 import type { Station, StationResult } from "../core/station.js";
 import { startLoginStub, type LoginStub } from "../harness/login-target.js";
+import { gates } from "../gates/index.js";
+import { UiVerdictCache } from "../agents/reviewers/ui.js";
+import { defaultLogin } from "./login.js";
+import { criteriaOf, uiReview } from "./ui-review.js";
 import {
   createDeployStation,
   createMergeGate,
@@ -130,6 +134,7 @@ export function defaultLine(store: RunStore, events: EventLog, config: Config): 
   };
   const fixer = () => createFixer({ router: getRouter(), store, budgetTokens: cfg.card.maxTokens });
   const services = resolveServices(config);
+  const uiCache = new UiVerdictCache();
   const fixerDep: Pick<Fixer, "fromFailures"> = { fromFailures: (f, s) => fixer().fromFailures(f, s) };
   const coderModels = () => (getRouter().registry.pools.get(CODER_POOL) ?? []).map((m) => m.ref);
   // M10: the packer builds each coder prompt (map, rules, Sunset docs, failure note).
@@ -163,13 +168,18 @@ export function defaultLine(store: RunStore, events: EventLog, config: Config): 
         },
         card,
       ),
-    integration: { run: (ctx) => createIntegrationStation({ fixer: fixer() }).run(ctx) },
+    integration: {
+      run: (ctx) => createIntegrationStation({ fixer: fixer(), login: defaultLogin }).run(ctx),
+    },
     acceptance: {
       name: "review",
       run: (ctx) =>
         createAcceptanceStation({ router: getRouter(), fixer: fixerDep, coderModel: coderModels() }).run(ctx),
     },
-    mergeGate: createMergeGate({ required: ["integration", "acceptance"] }),
+    // Every check the build loop ran on each card (recorded when a card lands), plus the two stations.
+    mergeGate: createMergeGate({
+      required: [...gates.names({ sunset: services.sunset }), "integration", "acceptance"],
+    }),
     deploy: {
       name: "deploy",
       run: async (ctx) => createDeployStation({ fixer: fixerDep, ...(await potato.deps()) }).run(ctx),
@@ -184,12 +194,25 @@ export function defaultLine(store: RunStore, events: EventLog, config: Config): 
     report: (s) => writeRunReport(s, new Date(), { team: cfg.team }),
     // M11: card review on a family other than the coder's; `ui` adds the UI reviewer (cut-2).
     installReviewers: ({ ui }) => {
+      const criteria = criteriaOf(store);
       installReviewer({
         router: getRouter(),
         store,
         events,
+        criteria,
         services: { potato: services.potato, sunset: services.sunset },
         config: { ui: { enabled: ui } },
+        // The UI reviewer's screenshots come from the card's worktree (cut-2: skipped when ui is off).
+        ...(ui
+          ? uiReview({
+              store,
+              events,
+              router: getRouter(),
+              sunset: services.sunset,
+              criteria,
+              cache: uiCache,
+            })
+          : {}),
       });
     },
   });

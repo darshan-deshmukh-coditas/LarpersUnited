@@ -16,6 +16,7 @@ import type { Card, CardState } from "../core/schemas.js";
 import type { SunsetMode } from "../core/services.js";
 import { gates, runGates, type Gate, type GateRun, type NamedGateResult } from "../gates/index.js";
 import type { Baseline } from "../gates/baseline-schema.js";
+import { recordGateRun } from "../release/checks.js";
 import type { ModelEntry } from "../router/models.js";
 import type { Router } from "../router/router.js";
 import type { RouterLog } from "../router/usage.js";
@@ -323,6 +324,7 @@ export async function runCard(ctx: CardLoopContext, original: Card): Promise<Car
 
       let failure: Failure | undefined;
       let landed: string | undefined;
+      let landedGates: GateRun | undefined;
 
       if (!step.ok) {
         failure = coderFailure(step);
@@ -372,8 +374,10 @@ export async function runCard(ctx: CardLoopContext, original: Card): Promise<Car
                 gateList,
               });
               for (const regated of result.regate?.results ?? []) emitGate(regated, true);
-              if (result.ok) landed = result.commit;
-              else {
+              if (result.ok) {
+                landed = result.commit;
+                landedGates = result.regate ?? gated;
+              } else {
                 failure = {
                   gate: result.gate,
                   log: result.log,
@@ -394,6 +398,8 @@ export async function runCard(ctx: CardLoopContext, original: Card): Promise<Car
       }
 
       if (landed !== undefined) {
+        // The gates that let this card land (the re-gate after a rebase, when there was one) count run-wide.
+        if (landedGates) recordGateRun(store, landedGates);
         setCard({ status: "committed", attempts: state.attempts, model: model.ref });
         emit("committed", { commit: landed, attempts: state.attempts, rung: decision.rung });
         await removeWorktree(tree);

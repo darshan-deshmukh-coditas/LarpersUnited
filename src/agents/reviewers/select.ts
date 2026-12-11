@@ -27,6 +27,10 @@ export const REVIEWER_POOLS: Readonly<Record<ReviewerName, string>> = {
 
 const SECURITY_LAYERS = new Set(["route", "service", "repo", "auth"]);
 const UI_LAYERS = new Set(["page", "form", "table", "overlay"]);
+
+/** Does the card touch a page, form, table or overlay? Only those cards get a screen check. */
+export const touchesUiLayers = (card: Pick<Card, "layers">): boolean =>
+  card.layers.some((layer) => UI_LAYERS.has(layer));
 const ENV_FILE = /(?:^|\/)(?:\.env(?:\.[^/]*)?|[^/]*\.env|env\.[cm]?[jt]s|config\/env[^/]*)$/i;
 
 /** What the code gate and the harness reported, as far as reviewer selection cares. */
@@ -55,7 +59,7 @@ export function selectReviewers(
     card.allowedFiles.some((file) => ENV_FILE.test(file.replace(/\\/g, "/")));
   if (touchesSecurity || scannerHit) out.push("security");
   const uiEnabled = config.ui?.enabled ?? true;
-  const touchesUi = card.layers.some((layer) => UI_LAYERS.has(layer));
+  const touchesUi = touchesUiLayers(card);
   if (uiEnabled && touchesUi && (gate.screenshots?.length ?? 0) > 0) out.push("ui");
   return out;
 }

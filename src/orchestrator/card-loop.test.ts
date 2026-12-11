@@ -104,6 +104,11 @@ describe("runCard", () => {
 
       const pass = fx.events.tail(500).find((e) => e.type === "card.gate.pass" && gateOf(e) === "run-checks");
       expect(pass?.data).toMatchObject({ passing: 2, total: 2 });
+
+      // Run-wide: every gate that let the card land is recorded, with the test count, for the merge gate.
+      const recorded = fx.store.loadState().gates;
+      for (const gate of gateList) expect(recorded[gate.name], gate.name).toMatchObject({ ok: true });
+      expect(recorded["run-checks"]).toMatchObject({ ok: true, tests: 2 });
     },
     T,
   );

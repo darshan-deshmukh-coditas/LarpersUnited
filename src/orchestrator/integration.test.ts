@@ -1,13 +1,17 @@
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { managerFixture, type ManagerFixture } from "../../test/support/manager-fixture.js";
 import { applyFixturePatch, fixtureSpecText } from "../../test/support/problem-fixture.js";
 import { createFixer } from "../agents/fixer.js";
 import { emptyBaseline } from "../gates/baseline-schema.js";
 import { removeVault, vaultDir, vaultSources, writeVault, type VaultInput } from "../gates/sealed-tests.js";
+import type { RunningApp } from "../harness/app-runner.js";
+import type { LoginOutcome } from "../harness/login.spec.js";
+import type { LoginStub } from "../harness/login-target.js";
 import { cleanMessage, createIntegrationStation, type IntegrationDeps } from "./integration.js";
+import type { LoginDeps } from "./login.js";
 import { git } from "./git.js";
 
 const LONG = 240_000;
@@ -215,6 +219,145 @@ describe("integration station (M08.07, M08.08)", () => {
     },
     LONG,
   );
+
+  describe("sign-in tests", () => {
+    const LOGIN: VaultInput = {
+      path: "login/login.spec.ts",
+      criteria: ["AC-2"],
+      content: "// the 7 login tests",
+      source: "login",
+    };
+    const ENV = {
+      POTATO_CLIENT_ID: "stub-1",
+      POTATO_CLIENT_SECRET: "secret",
+      POTATO_REDIRECT_URI: "http://localhost/auth/callback",
+      POTATO_BASE_URL: "http://localhost:1",
+    };
+
+    function fakes(outcomes: LoginOutcome[], options: { appFails?: boolean } = {}) {
+      const stubStop = vi.fn(() => Promise.resolve());
+      const appStop = vi.fn(() => Promise.resolve());
+      const stub = { stub: { stop: stubStop }, env: ENV } as unknown as LoginStub;
+      const startStub = vi.fn<LoginDeps["startStub"]>(() => Promise.resolve(stub));
+      const run = vi.fn<LoginDeps["run"]>(() => Promise.resolve(outcomes));
+      const startApp = vi.fn<NonNullable<IntegrationDeps["startApp"]>>((_dir, _ctx, opts) =>
+        options.appFails === true
+          ? Promise.reject(new Error("app did not start"))
+          : Promise.resolve({
+              baseUrl: `http://localhost:${String(opts?.port)}`,
+              apiUrl: `http://localhost:${String(opts?.port)}`,
+              port: opts?.port ?? 0,
+              logTail: () => "",
+              stop: appStop,
+            } satisfies RunningApp),
+      );
+      const login: LoginDeps = { startStub, run };
+      return { login, startStub, run, startApp, stubStop, appStop };
+    }
+
+    const outcome = (n: number, ok: boolean): LoginOutcome => ({
+      n,
+      name: `test ${String(n)}`,
+      rules: ["AUTH-02"],
+      ok,
+      ...(ok ? {} : { failure: { rule: "AUTH-02", expected: "a state check", observed: "no state check" } }),
+    });
+
+    it(
+      "starts the stub on the app's port, gives the app its POTATO env, and turns a failed test into a login failure with the sign-in criteria",
+      async () => {
+        const s = await setup({ vault: [SEALED, LOGIN], change: applyFixturePatch });
+        const f = fakes([outcome(1, true), outcome(2, false)]);
+        const seen: unknown[] = [];
+        const result = await createIntegrationStation({
+          fixer: {
+            fromFailures: (failures) => {
+              seen.push(failures);
+              return Promise.resolve([]);
+            },
+          },
+          vault: { root: s.vaultRoot },
+          root: s.root,
+          startApp: f.startApp,
+          login: f.login,
+        }).run(s.fx.ctx);
+
+        const options = f.startApp.mock.calls[0]?.[2] as { port: number; env: unknown };
+        expect(options.env).toEqual(ENV);
+        expect(f.startStub).toHaveBeenCalledWith(`http://localhost:${String(options.port)}`, {
+          loginStartPath: "/auth/login",
+          callbackPath: "/auth/callback",
+        });
+        expect(f.run.mock.calls[0]?.[0]).toMatchObject({
+          baseUrl: `http://localhost:${String(options.port)}`,
+        });
+
+        expect(result.failures).toEqual([
+          {
+            source: "login",
+            test: "sign-in test 2 (AUTH-02)",
+            message: "Expected a state check; observed no state check.",
+            criteria: ["AC-2"],
+          },
+        ]);
+        expect(seen).toEqual([
+          [
+            {
+              testName: "sign-in test 2 (AUTH-02)",
+              message: expect.any(String) as string,
+              criteria: ["AC-2"],
+            },
+          ],
+        ]);
+        expect(s.fx.events.tail(30).find((e) => e.type === "integration.login")?.data).toEqual({
+          passed: 1,
+          total: 2,
+        });
+        expect(f.appStop).toHaveBeenCalled();
+        expect(f.stubStop).toHaveBeenCalled();
+      },
+      LONG,
+    );
+
+    it(
+      "does not fail the run when the app cannot start, and still stops the stub",
+      async () => {
+        const s = await setup({ vault: [SEALED, LOGIN], change: applyFixturePatch });
+        const f = fakes([], { appFails: true });
+        const result = await createIntegrationStation({
+          fixer: { fromFailures: () => Promise.resolve([]) },
+          vault: { root: s.vaultRoot },
+          root: s.root,
+          startApp: f.startApp,
+          login: f.login,
+        }).run(s.fx.ctx);
+        expect(f.run).not.toHaveBeenCalled();
+        expect(result.failures.filter((x) => x.source === "login")).toEqual([]);
+        const types = s.fx.events.tail(30).map((e) => e.type);
+        expect(types).toContain("integration.app-failed");
+        expect(types).toContain("integration.note");
+        expect(f.stubStop).toHaveBeenCalled();
+      },
+      LONG,
+    );
+
+    it(
+      "leaves the login file alone when no login deps are given",
+      async () => {
+        const s = await setup({ vault: [SEALED, LOGIN], change: applyFixturePatch });
+        const startApp = vi.fn<NonNullable<IntegrationDeps["startApp"]>>();
+        const result = await createIntegrationStation({
+          fixer: { fromFailures: () => Promise.resolve([]) },
+          vault: { root: s.vaultRoot },
+          root: s.root,
+          startApp,
+        }).run(s.fx.ctx);
+        expect(startApp).not.toHaveBeenCalled();
+        expect(result.ok, result.note).toBe(true);
+      },
+      LONG,
+    );
+  });
 
   it(
     "stops without running anything when a vault file no longer matches its hash",

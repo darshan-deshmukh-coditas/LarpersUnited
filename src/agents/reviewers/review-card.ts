@@ -14,7 +14,7 @@ import type { PotatoMode, SunsetMode } from "../../core/services.js";
 import { EnvelopeSchema, type Card, type Envelope } from "../../core/schemas.js";
 import type { RunStore } from "../../core/run-store.js";
 import type { Diff } from "../../orchestrator/git.js";
-import { setHook, type ReviewResult } from "../../orchestrator/hooks.js";
+import { setHook, type ReviewContext, type ReviewResult } from "../../orchestrator/hooks.js";
 import type { Router } from "../../router/router.js";
 import type { Pack, RuleCard } from "../../rules/types.js";
 import { filterFindings, type Dropped, type EventSink } from "./evidence.js";
@@ -28,11 +28,14 @@ import {
 import { securityPrompt, type ScannerLogs } from "./security.js";
 import { standardsPrompt } from "./standards.js";
 import { testsPrompt } from "./tests.js";
+import type { UiScreenshot } from "./ui.js";
 import { isBlocking, verdictOf, type CardReviewerName, type Finding, type Verdict } from "./types.js";
 
 /** What the gates and the harness left for this card. */
 export interface ReviewGateInput extends GateOutput {
   scanners?: ScannerLogs;
+  /** What the UI reviewer looks at: the screenshots (also named in `screenshots`), the axe and screen-check JSON. */
+  uiEvidence?: { screenshots: readonly UiScreenshot[]; axe?: unknown; screens?: unknown };
 }
 
 /**
@@ -44,6 +47,7 @@ export type UiRunner = (
   diff: Diff,
   gate: ReviewGateInput,
   coderModel: string,
+  context?: ReviewContext,
 ) => Promise<ReviewerRun>;
 
 export interface ReviewDeps {
@@ -58,8 +62,12 @@ export interface ReviewDeps {
   rules?: readonly RuleCard[];
   services?: { potato: PotatoMode; sunset: SunsetMode };
   config?: ReviewersConfig;
-  /** Gate and harness output for a card. Default: nothing reported. */
-  gates?: (card: Card) => ReviewGateInput;
+  /**
+   * Gate and harness output for a card. Default: nothing reported. It may be slow (the harness takes
+   * screenshots of the card's worktree, which `context` names) and must not throw: no output means
+   * the reviewers that need it are skipped.
+   */
+  gates?: (card: Card, context?: ReviewContext) => ReviewGateInput | Promise<ReviewGateInput>;
   ui?: UiRunner;
   /** Backoff settings for the family wait (tests shorten them). */
   wait?: Omit<PickReviewerOptions, "events" | "runId" | "cardId">;
@@ -137,15 +145,16 @@ export async function reviewCard(
   diff: Diff,
   coderModel: string,
   deps: ReviewDeps,
+  context?: ReviewContext,
 ): Promise<CardReview> {
-  const gate = deps.gates?.(card) ?? {};
+  const gate = (await deps.gates?.(card, context)) ?? {};
   const runId = runIdOf(deps.store);
   const chosen = selectReviewers(card, gate, deps.config ?? {});
   const jobs = chosen.flatMap(
     (reviewer): { reviewer: CardReviewerName; run: () => Promise<ReviewerRun> }[] => {
       if (reviewer === "ui") {
         const ui = deps.ui;
-        return ui === undefined ? [] : [{ reviewer, run: () => ui(card, diff, gate, coderModel) }];
+        return ui === undefined ? [] : [{ reviewer, run: () => ui(card, diff, gate, coderModel, context) }];
       }
       const prompt = promptFor(reviewer, card, diff, gate, deps);
       if (prompt === undefined) return [];
@@ -207,6 +216,6 @@ export function toReviewResult(review: Verdict): ReviewResult {
 /** Register `reviewCard` as M03's `hooks.review`. */
 export function installReviewer(deps: ReviewDeps): void {
   setHook("review", async (card, diff, context) =>
-    toReviewResult(await reviewCard(card, diff, context.model.ref, deps)),
+    toReviewResult(await reviewCard(card, diff, context.model.ref, deps, context)),
   );
 }

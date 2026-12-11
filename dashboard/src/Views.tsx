@@ -22,9 +22,11 @@ import {
   CARD_STATUS_TEXT,
   EVENT_HELP,
   Empty,
+  Icon,
   Kpi,
   Legend,
   LIFECYCLE_TEXT,
+  Loading,
   PHASE_TEXT,
   Panel,
   Pill,
@@ -33,6 +35,7 @@ import {
   STAGE_STATUS_TEXT,
   StatusDot,
   Tip,
+  useEscape,
 } from "./ui";
 
 function useJson<T>(
@@ -121,7 +124,7 @@ export function SimpleView({
         <div className="hero-actions">
           {detail.preview?.url && (
             <a className="button primary" href={detail.preview.url} target="_blank" rel="noreferrer">
-              Open the {detail.preview.promoted ? "live" : "preview"} app ↗
+              Open the {detail.preview.promoted ? "live" : "preview"} app <Icon name="external" />
             </a>
           )}
           {detail.canResume && (
@@ -662,6 +665,7 @@ function CardDrawer({
   onClose: () => void;
 }) {
   const { data, error } = useJson<CardDetail>(fetcher, urls.card(runId, cardId));
+  useEscape(onClose);
   return (
     <aside className="drawer" role="dialog" aria-label={`Card ${cardId}`}>
       <header className="drawer-head">
@@ -669,11 +673,11 @@ function CardDrawer({
           {cardId} {data?.row.title}
         </h2>
         <button type="button" onClick={onClose} aria-label="Close card">
-          ✕
+          <Icon name="close" />
         </button>
       </header>
       {error && <p className="form-error">{error}</p>}
-      {!data && !error && <p className="empty">Loading…</p>}
+      {!data && !error && <Loading />}
       {data && (
         <div className="drawer-body">
           <p>
@@ -937,6 +941,7 @@ function Models({ detail }: { detail: RunDetail }) {
     <div className="grid">
       <Panel
         title="Models"
+        className="wide"
         help="Free cloud models only. Calls, tokens and 429 rate-limits come from cost.jsonl; budget left from the router's budget file."
       >
         {detail.usage.byModel.length === 0 ? (
@@ -1029,7 +1034,7 @@ function SpecReport({ detail, fetcher }: { detail: RunDetail; fetcher: Fetcher }
         title={report?.written ? "RUN_REPORT.md" : "Run report (live preview, not yet written)"}
         className="wide"
       >
-        {report ? <Markdown text={report.markdown} /> : <Empty>Loading…</Empty>}
+        {report ? <Markdown text={report.markdown} /> : <Loading />}
       </Panel>
     </div>
   );
@@ -1046,7 +1051,11 @@ function Logs({ detail, fetcher }: { detail: RunDetail; fetcher: Fetcher }) {
       ) : (
         <>
           <div className="filters">
-            <select aria-label="Log file" value={log?.name ?? ""} onChange={(e) => setSelected(e.target.value)}>
+            <select
+              aria-label="Log file"
+              value={log?.name ?? ""}
+              onChange={(e) => setSelected(e.target.value)}
+            >
               {detail.logs.map((l) => (
                 <option key={l.name} value={l.name}>
                   {l.name} ({formatNumber(l.bytes)} B)

@@ -10,7 +10,7 @@ import {
   type RunDetail,
   type RunSummary,
 } from "./api";
-import { LIFECYCLE_TEXT, Pill } from "./ui";
+import { Icon, LIFECYCLE_TEXT, Loading, Pill, useEscape } from "./ui";
 import { DetailedView, PipelineExplainer, SimpleView } from "./Views";
 
 export const TAIL_CAP = 500;
@@ -124,10 +124,13 @@ export function App({
 
   return (
     <div className="app">
+      <a className="skip-link" href="#main">
+        Skip to content
+      </a>
       <header className="topbar">
         <div className="brand">
           <span className="logo" aria-hidden="true">
-            ◆
+            <Icon name="factory" />
           </span>
           <div>
             <div className="brand-name">Software Factory</div>
@@ -168,7 +171,7 @@ export function App({
             aria-label={`Questions for you: ${openQs.length}`}
             onClick={() => setShowQuestions(true)}
           >
-            ✉ Questions <span className="badge">{openQs.length}</span>
+            <Icon name="mail" /> Questions <span className="badge">{openQs.length}</span>
           </button>
           <div className="toggle" role="group" aria-label="View mode">
             <button type="button" aria-pressed={mode === "simple"} onClick={() => setMode("simple")}>
@@ -206,8 +209,8 @@ export function App({
         </div>
       )}
 
-      <main className="content">
-        {runs === null && !error && <p className="empty">Loading…</p>}
+      <main className="content" id="main">
+        {runs === null && !error && <Loading />}
         {runs !== null && runs.length === 0 && <Welcome fetcher={fetcher} onStart={() => setShowNew(true)} />}
         {detail &&
           (mode === "simple" ? (
@@ -286,6 +289,7 @@ function NewRunDialog({
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  useEscape(onClose);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -399,6 +403,7 @@ function QuestionsDialog({
 }) {
   const open = questions.filter((q) => q.open);
   const answered = questions.filter((q) => !q.open);
+  useEscape(onClose);
   return (
     <div className="modal-backdrop" role="presentation" onClick={onClose}>
       <div

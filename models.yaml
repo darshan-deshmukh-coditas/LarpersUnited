@@ -169,8 +169,8 @@ pools:
       "openai/gpt-oss-120b@groq",
       "google/gemma-4-31b-it:free@openrouter",
     ]
-  vision: [gemini-3.8-flash@google, "nemotron-3.5-super-vl:free@openrouter"]
-  fast: ["openai/gpt-oss-20b@groq", "gemma-4-31b-it@google", glm-4.5-flash@zai]
+  vision: [gemini-3.8-flash@google, gemini-4-hydrogen@google, "nemotron-3.5-super-vl:free@openrouter"]
+  fast: ["openai/gpt-oss-20b@groq", "z-ai/glm-5.3-flash@nvidia", "gemma-4-31b-it@google", glm-4.5-flash@zai]
 
 rules:
   reviewer_family_must_differ_from: coder

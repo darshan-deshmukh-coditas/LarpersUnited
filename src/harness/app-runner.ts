@@ -22,6 +22,8 @@ export interface StartAppOptions {
   runDir?: string;
   /** Use this port instead of picking a free one. */
   port?: number;
+  /** Extra environment for the app, such as the `POTATO_*` values of the login stub. */
+  env?: Readonly<Record<string, string>>;
   /** Path to poll for readiness. Default `/`. */
   readyPath?: string;
   /** Script names, when the target does not use `dev`, `build` and `start`. */
@@ -77,7 +79,14 @@ export async function startApp(target: string, options: StartAppOptions): Promis
   };
   const tail = (lines = 40): string => mask(log.split("\n").slice(-lines).join("\n").trim());
 
-  const env = { ...process.env, PORT: String(port), CI: "1", FORCE_COLOR: "0", NO_COLOR: "1" };
+  const env = {
+    ...process.env,
+    ...options.env,
+    PORT: String(port),
+    CI: "1",
+    FORCE_COLOR: "0",
+    NO_COLOR: "1",
+  };
   const launch = (script: string): ChildProcess => {
     const child = spawn(`npm run ${script}`, {
       cwd: target,
