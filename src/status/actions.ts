@@ -1,0 +1,151 @@
+/**
+ * The dashboard's write actions: start a run, answer a question, resume a run.
+ *
+ * These do what the CLI does (`factory run`, `factory answer`, `factory resume`, src/cli.ts) and
+ * reuse its building blocks: `RunStore.create` + `PROBLEM.md` + the run index for a new run, M14's
+ * `answerQuestion` for answers. Runs are long, so the pipeline itself is driven by a detached
+ * `factory resume <runId> --target <target>` process (the built CLI, `dist/cli.js`): for a fresh
+ * run that is exactly `factory run` minus the setup done here, and it returns the run id at once.
+ * The process's pid goes to `logs/process.json`, its output to `logs/factory.log`.
+ */
+import { spawn } from "node:child_process";
+import { closeSync, existsSync, mkdirSync, openSync, realpathSync, statSync } from "node:fs";
+import path from "node:path";
+import { z } from "zod";
+import { FACTORY_ROOT } from "../core/config.js";
+import { RunIndex } from "../core/run-index.js";
+import { RunStore } from "../core/run-store.js";
+import { answerQuestion } from "../orchestrator/questions.js";
+import { EventLog } from "./events.js";
+import { PROCESS_FILE, PROCESS_LOG, readProcess } from "./run-view.js";
+
+/** The built CLI the detached run process uses (`package.json` "bin": `factory`). */
+export const DEFAULT_CLI = path.join(FACTORY_ROOT, "dist", "cli.js");
+
+export class ActionError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export interface LaunchRequest {
+  runId: string;
+  target: string;
+  mode: "start" | "resume";
+  /** Absolute path of the log file for stdout and stderr. */
+  logFile: string;
+}
+
+/** Starts the pipeline process for a run; returns its pid. Injected in tests. */
+export type Launcher = (request: LaunchRequest) => { pid: number | undefined; command: string };
+
+/** Spawn `node dist/cli.js resume <runId> --target <target>`, detached, output to the log file. */
+export function nodeLauncher(cli = DEFAULT_CLI): Launcher {
+  return (request) => {
+    if (!existsSync(cli)) {
+      throw new ActionError(503, `The factory is not built (${cli} is missing). Run "npm run build" in the factory folder first.`);
+    }
+    const args = [cli, "resume", request.runId, "--target", request.target];
+    mkdirSync(path.dirname(request.logFile), { recursive: true });
+    const fd = openSync(request.logFile, "a");
+    try {
+      const child = spawn(process.execPath, args, {
+        cwd: FACTORY_ROOT,
+        detached: true,
+        stdio: ["ignore", fd, fd],
+        windowsHide: true,
+        env: process.env,
+      });
+      child.unref();
+      return { pid: child.pid, command: `factory resume ${request.runId} --target ${request.target}` };
+    } finally {
+      closeSync(fd);
+    }
+  };
+}
+
+export const StartRunSchema = z.strictObject({
+  target: z.string().trim().min(1, "Choose the project folder").max(1024),
+  problem: z.string().trim().min(1, "Describe what the factory should build").max(200_000),
+});
+export const AnswerSchema = z.strictObject({
+  questionId: z.string().trim().min(1).max(100),
+  text: z.string().trim().min(1, "Write an answer").max(20_000),
+});
+export const ResumeSchema = z.strictObject({}).default({});
+
+export interface ActionDeps {
+  indexFile?: string;
+  launcher: Launcher;
+  windowMinutes?: number;
+  isAlive?: (pid: number) => boolean;
+  now?: () => Date;
+}
+
+function isGitRepo(dir: string): boolean {
+  return existsSync(path.join(dir, ".git"));
+}
+
+function launch(store: RunStore, mode: "start" | "resume", deps: ActionDeps): { pid: number | undefined } {
+  const logFile = path.join(store.dir, ...PROCESS_LOG.split("/"));
+  const { pid, command } = deps.launcher({ runId: store.runId, target: store.target, mode, logFile });
+  if (pid !== undefined) {
+    store.writeText(
+      PROCESS_FILE,
+      `${JSON.stringify({ pid, mode, startedAt: (deps.now?.() ?? new Date()).toISOString(), command }, null, 2)}\n`,
+    );
+  }
+  return { pid };
+}
+
+/** `factory run <target> --problem <file>` from the dashboard. */
+export function startRun(input: unknown, deps: ActionDeps): { runId: string; target: string; pid: number | undefined } {
+  const parsed = StartRunSchema.safeParse(input);
+  if (!parsed.success) throw new ActionError(400, parsed.error.issues.map((i) => i.message).join("; "));
+  const targetDir = path.resolve(parsed.data.target);
+  if (!existsSync(targetDir) || !statSync(targetDir).isDirectory()) {
+    throw new ActionError(400, `That folder does not exist: ${targetDir}`);
+  }
+  if (!isGitRepo(targetDir)) throw new ActionError(400, `That folder is not a git repository: ${targetDir}`);
+  const store = RunStore.create(
+    realpathSync.native(targetDir),
+    {
+      ...(deps.windowMinutes === undefined ? {} : { windowMinutes: deps.windowMinutes }),
+      ...(deps.now ? { now: deps.now() } : {}),
+    },
+  );
+  store.writeText("PROBLEM.md", `${parsed.data.problem}\n`);
+  new RunIndex(deps.indexFile).record({ runId: store.runId, target: store.target, startedAt: store.loadState().startedAt });
+  const { pid } = launch(store, "start", deps);
+  return { runId: store.runId, target: store.target, pid };
+}
+
+/** `factory answer <questionId> <text>` for one run. */
+export function answer(store: RunStore, input: unknown): { questionId: string; requeued: string[] } {
+  const parsed = AnswerSchema.safeParse(input);
+  if (!parsed.success) throw new ActionError(400, parsed.error.issues.map((i) => i.message).join("; "));
+  const question = store.loadState().questions.find((q) => q.id === parsed.data.questionId);
+  if (!question) throw new ActionError(404, `No question ${parsed.data.questionId} in run ${store.runId}`);
+  if (question.answer !== undefined) throw new ActionError(409, `Question ${question.id} is already answered`);
+  const events = EventLog.open(store.eventsFile);
+  try {
+    const { requeued } = answerQuestion({ store, events }, question.id, parsed.data.text);
+    return { questionId: question.id, requeued };
+  } finally {
+    events.close();
+  }
+}
+
+/** `factory resume <runId>`: refused while the run's process is alive or the run is done. */
+export function resume(store: RunStore, input: unknown, deps: ActionDeps): { runId: string; pid: number | undefined } {
+  const parsed = ResumeSchema.safeParse(input ?? {});
+  if (!parsed.success) throw new ActionError(400, "resume takes no fields");
+  if (store.loadState().station === "done") throw new ActionError(409, `Run ${store.runId} is already finished`);
+  const proc = readProcess(store.dir, deps.isAlive);
+  if (proc?.alive) throw new ActionError(409, `Run ${store.runId} is already running (pid ${String(proc.pid)})`);
+  const { pid } = launch(store, "resume", deps);
+  return { runId: store.runId, pid };
+}

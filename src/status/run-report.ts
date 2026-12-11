@@ -9,6 +9,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { RunStore } from "../core/run-store.js";
+import type { Card, RunState } from "../core/schemas.js";
 import { formatUsd } from "./render.js";
 import { minutesPerStation, readSnapshot, testRun, type SnapshotOptions } from "./snapshot.js";
 import { isRollback, readReviewNotes, readServices, type UsageRow } from "./trail.js";
@@ -33,6 +34,29 @@ export function readCriteria(runDir: string): Criterion[] {
     criteria.push({ id: match[1], text: match[2].trim() });
   }
   return criteria;
+}
+
+export interface CriterionStatus extends Criterion {
+  done: boolean;
+  /** Why not done ("" when done). */
+  reason: string;
+  /** Cards that cover it. */
+  cards: string[];
+}
+
+/** A criterion is done only when every card that covers it is committed. */
+export function criteriaStatus(criteria: Criterion[], state: RunState, cards: Map<string, Card>): CriterionStatus[] {
+  return criteria.map((criterion) => {
+    const covering = Object.entries(state.cards).filter(([id]) => cards.get(id)?.criteria.includes(criterion.id));
+    let reason = "";
+    const parked = covering.filter(([, card]) => card.status === "parked");
+    const open = covering.filter(([, card]) => card.status !== "committed" && card.status !== "parked");
+    if (covering.length === 0) reason = "no card covers it";
+    else if (parked.length > 0) {
+      reason = parked.map(([id, card]) => `${id} parked: ${card.parkedReason ?? "no reason recorded"}`).join("; ");
+    } else if (open.length > 0) reason = open.map(([id, card]) => `${id} is ${card.status}`).join("; ");
+    return { ...criterion, done: reason === "", reason, cards: covering.map(([id]) => id) };
+  });
 }
 
 const cell = (text: string): string => text.replace(/\s+/g, " ").replace(/\|/g, "\\|").trim();
@@ -71,24 +95,9 @@ export function renderRunReport(run: RunStore, now = new Date(), options: Snapsh
 
   // Criteria: done only when every card that covers it is committed.
   lines.push("## Criteria", "", "| criterion | status | reason |", "|---|---|---|");
-  const criteria = readCriteria(run.dir);
+  const criteria = criteriaStatus(readCriteria(run.dir), state, cards);
   for (const criterion of criteria) {
-    const covering = Object.entries(state.cards).filter(([id]) => cards.get(id)?.criteria.includes(criterion.id));
-    let status = "done";
-    let reason = "";
-    const parked = covering.filter(([, card]) => card.status === "parked");
-    const open = covering.filter(([, card]) => card.status !== "committed" && card.status !== "parked");
-    if (covering.length === 0) {
-      status = "not done";
-      reason = "no card covers it";
-    } else if (parked.length > 0) {
-      status = "not done";
-      reason = parked.map(([id, card]) => `${id} parked: ${card.parkedReason ?? "no reason recorded"}`).join("; ");
-    } else if (open.length > 0) {
-      status = "not done";
-      reason = open.map(([id, card]) => `${id} is ${card.status}`).join("; ");
-    }
-    lines.push(`| ${criterion.id}: ${cell(criterion.text)} | ${status} | ${cell(reason)} |`);
+    lines.push(`| ${criterion.id}: ${cell(criterion.text)} | ${criterion.done ? "done" : "not done"} | ${cell(criterion.reason)} |`);
   }
   if (criteria.length === 0) lines.push("| _no SPEC.md criteria_ | | |");
   lines.push("");

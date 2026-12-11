@@ -1,6 +1,6 @@
 // M13.T14, M13.T16: the dashboard API is read-only, and cut-3 starts no server.
 import { createServer } from "node:net";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { at, sampleRun, type SampleRun } from "../../test/support/run-fixture.js";
@@ -27,10 +27,26 @@ function fingerprint(dir: string): string {
 
 beforeAll(async () => {
   run = await sampleRun();
+  mkdirSync(path.join(run.store.dir, "logs"), { recursive: true });
+  writeFileSync(path.join(run.store.dir, "logs", "services.json"), JSON.stringify({ potato: "stub", sunset: "off", notes: ["sunset registry offline"] }));
+  writeFileSync(
+    path.join(run.store.dir, "review", "C02.standards.json"),
+    JSON.stringify({
+      agent: "reviewer-standards",
+      model: "m1@p1",
+      station: "review",
+      cardId: "C02",
+      status: "failed",
+      why: "standards review found 1 blocker/major finding(s).",
+      evidence: { files: ["src/C02.ts"] },
+      payload: { findings: [{ reviewer: "standards", severity: "major", message: "Use the shared baseApi.", file: "src/C02.ts", line: 4 }], dropped: [] },
+    }),
+  );
   server = await startDashboard({
     target: run.target,
     runId: run.runId,
     port: 0,
+    indexFile: path.join(run.target, "no-index.json"),
     now: () => at(12),
     modelsFile: path.join(run.target, "no-models.yaml"),
   });
@@ -68,17 +84,23 @@ describe("M13.T14 read-only dashboard API", () => {
     expect(fingerprint(run.store.dir)).toBe(before);
   });
 
-  it("has no route that writes: every non-GET method is 405 on every path", async () => {
+  it("GETs never write; PUT/PATCH/DELETE are 405 everywhere, POST only on action routes", async () => {
     const before = fingerprint(run.store.dir);
-    for (const route of ["/api/snapshot", "/api/events", "/api/models", "/api/answer", "/"]) {
-      for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+    for (const route of ["/api/snapshot", "/api/events", "/api/models", "/api/run", "/api/answer", "/"]) {
+      for (const method of ["PUT", "PATCH", "DELETE"]) {
         const res = await fetch(`${base}${route}`, { method, body: method === "DELETE" ? null : "{}" });
         expect(res.status, `${method} ${route}`).toBe(405);
       }
+      const post = await fetch(`${base}${route}`, { method: "POST", body: "{}", headers: { "content-type": "application/json" } });
+      expect(post.status, `POST ${route}`).toBe(405);
     }
     expect((await fetch(`${base}/api/answer`)).status).toBe(404);
+    for (const route of ["/api/run", "/api/runs", "/api/spec", "/api/report", "/api/questions", "/api/cards/C02", "/api/envelopes", "/api/logs/services.json", "/api/stages", "/api/health"]) {
+      expect((await fetch(`${base}${route}`)).status, route).toBe(200);
+    }
     expect(fingerprint(run.store.dir)).toBe(before);
     const source = readFileSync(path.join(import.meta.dirname, "server.ts"), "utf8");
+    // The server itself never writes; the three actions live in actions.ts.
     expect(source).not.toMatch(/EventLog\.open|saveState|updateState|writeText|writeFile/);
   });
 });

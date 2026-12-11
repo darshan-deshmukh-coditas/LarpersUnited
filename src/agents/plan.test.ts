@@ -5,7 +5,7 @@ import { managerFixture, type ManagerFixture } from "../../test/support/manager-
 import { CardSchema, type Card } from "../core/schemas.js";
 import { createPlanStation } from "./plan.js";
 import { renderSpecMd, type SpecDoc } from "./spec-doc.js";
-import { ITEMS_SPEC } from "./spec.test.js";
+import { ITEMS_SPEC } from "../../test/support/items-spec.js";
 import type { SunsetPlanInfo } from "./sunset-info.js";
 
 const json = (value: unknown): { content: string } => ({ content: JSON.stringify(value) });

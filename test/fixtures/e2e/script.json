@@ -1,5 +1,5 @@
 {
-  "about": "Recorded fake-LLM answers for the M14 end-to-end run (M14.T18, M14.T19). Each station is matched by the first words of its system prompt. The spec writer and judge answer with test/fixtures/problems/items-filter.spec.md as JSON; the coder applies test/fixtures/problems/items-filter.patch plus the test below.",
+  "about": "Recorded fake-LLM answers for the M14 end-to-end run (M14.T18, M14.T19). Each station (and the M11 card and acceptance reviewers and the M12 watch triage) is matched by the first words of its system prompt. The spec writer and judge answer with test/fixtures/problems/items-filter.spec.md as JSON; the coder applies test/fixtures/problems/items-filter.patch plus the test below.",
   "stations": {
     "spec": { "systemStartsWith": ["You are a spec writer", "You are the spec judge"], "answer": "items-filter.spec.md" },
     "planner": {
@@ -24,6 +24,9 @@
         ]
       }
     },
+    "card-reviewers": { "systemStartsWith": ["You are the standards reviewer", "You are the security reviewer", "You are the test reviewer"], "answer": { "findings": [] } },
+    "acceptance": { "systemStartsWith": ["You are the acceptance reviewer"], "answer": { "pass": true, "why": "Every criterion is met by the final diff and the integration tests are green.", "gaps": [] } },
+    "watch-triage": { "systemStartsWith": ["You triage a production error"], "answer": "The watch window saw no failure." },
     "plan-checker": { "systemStartsWith": ["You check a task-card plan"], "answer": { "problems": [] } },
     "test-author": {
       "systemStartsWith": ["You are the sealed test author"],

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Card } from "../core/schemas.js";
 import { checkPlan, estimateCardTokens } from "./plan-checker.js";
 import { plannerSystemPrompt } from "./plan.js";
-import { ITEMS_SPEC } from "./spec.test.js";
+import { ITEMS_SPEC } from "../../test/support/items-spec.js";
 
 export const mk = (id: string, over: Partial<Card> = {}): Card => ({
   id,

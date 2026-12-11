@@ -3,8 +3,8 @@
  * the list of required checks.
  *
  * Writers: the build loop records each gate and M08's integration station records `integration`.
- * Until M14 wires those calls in, `recordCheck` is the one place that writes them, and tests call
- * it directly (the stub interface this module was built against).
+ * In the integrated line, M14's `stations.ts` writes `integration` and `acceptance` itself and the
+ * merge gate is given `required: ["integration", "acceptance"]`; `recordCheck` is used by tests.
  */
 import type { RunStore } from "../core/run-store.js";
 

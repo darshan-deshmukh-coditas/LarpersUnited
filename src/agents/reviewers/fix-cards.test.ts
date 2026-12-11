@@ -10,7 +10,7 @@ import { managerFixture, type ManagerFixture } from "../../../test/support/manag
 import type { Card } from "../../core/schemas.js";
 import { createFixer, FIX_PRIORITY, type Failure, type Fixer } from "../fixer.js";
 import type { SpecDoc } from "../spec-doc.js";
-import { ITEMS_SPEC } from "../spec.test.js";
+import { ITEMS_SPEC } from "../../../test/support/items-spec.js";
 import { findingsToFixCards, findingToFailure, NOTES_FILE } from "./fix-cards.js";
 import type { Finding } from "./types.js";
 

@@ -203,6 +203,16 @@ export class CardQueue {
             result.committed.push(card.id);
           } else {
             park(card.id, outcome.reason);
+            // A replan split replaces the card: cards that waited on it wait on the last part.
+            const last = outcome.split?.at(-1);
+            if (last) {
+              for (const other of this.all()) {
+                if (!other.dependsOn.includes(card.id)) continue;
+                const repointed = { ...other, dependsOn: other.dependsOn.map((d) => (d === card.id ? last.id : d)) };
+                this.cards.set(other.id, repointed);
+                o.store.writeCard(repointed);
+              }
+            }
             for (const extra of outcome.split ?? []) this.add(extra);
             if (!outcome.split) o.onParked?.(card, outcome.reason);
           }

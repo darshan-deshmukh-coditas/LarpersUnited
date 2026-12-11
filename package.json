@@ -18,8 +18,11 @@
     "format:check": "prettier . --check",
     "test": "vitest run --project default",
     "test:live": "vitest run --project live",
+    "dashboard": "tsc -p tsconfig.build.json && npm --prefix dashboard run build && node dist/status/home.js",
+    "dashboard:serve": "node dist/status/home.js",
     "rules:gen": "tsc -p tsconfig.build.json && node dist/rules/gen/cli.js",
     "rules:check": "tsc -p tsconfig.build.json && node dist/rules/gen/cli.js --check",
+    "doctor": "node --experimental-strip-types --no-warnings scripts/doctor.ts",
     "check": "npm run typecheck && npm run lint && npm run format:check && vitest run --project default"
   },
   "devDependencies": {

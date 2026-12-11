@@ -7,7 +7,12 @@
   "cards": {
     "C01": { "status": "committed", "attempts": 1, "model": "m2@p2" },
     "C02": { "status": "building", "attempts": 2, "model": "m2@p2" },
-    "C03": { "status": "parked", "attempts": 5, "model": "m2@p2", "parkedReason": "ladder exhausted on lint" },
+    "C03": {
+      "status": "parked",
+      "attempts": 5,
+      "model": "m2@p2",
+      "parkedReason": "ladder exhausted on lint"
+    },
     "C04": { "status": "queued", "attempts": 0 }
   },
   "gates": {},

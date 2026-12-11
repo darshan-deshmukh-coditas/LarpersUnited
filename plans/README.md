@@ -95,7 +95,7 @@ flowchart LR
 - M03 `gates.register` and `baseline.register` (M06);
 - M04 `harness.register` (M05, M06).
 
-Until the later module lands, each hook has a stub, so every module can be tested alone.
+Each hook keeps a default stub in `src/orchestrator/hooks.ts` so M03 can be tested alone. In the integrated line (`src/orchestrator/line.ts`) M10 `installPacker` and M11 `installReviewer` replace `pack` and `review`; M07's `registerReplanHook` exists but is not yet called there, so `replan` still parks. The station-by-module wiring is in [docs/FACTORY_GUIDE.md](../docs/FACTORY_GUIDE.md) §4 "Module wiring".
 
 **Checker names.** Each module that owns checks exports a `CHECKERS` list (gates, harness checks, login tests). M09's registry test uses these lists to prove that every rule's checker exists [S12].
 

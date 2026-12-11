@@ -53,7 +53,7 @@ describe("failure loop (M14.T10)", () => {
   it("acceptance gaps and a deploy rollback loop back to build too", async () => {
     fx = await lineFixture();
     const line = fakeLine({
-      gaps: (round) => (round === 1 ? [{ criterion: "AC-4", reason: "no empty state" }] : []),
+      gaps: (round) => (round === 1 ? [{ criterion: "AC-4", message: "no empty state" }] : []),
       smokeFails: (round) => round === 1,
     });
     const result = await runPipeline(fx.ctx, buildStationList(fx.config.factory, line.deps));
@@ -71,7 +71,7 @@ describe("failure loop (M14.T10)", () => {
     expect(result).toEqual({ status: "done" });
     expect(line.calls.filter((c) => c === "integration")).toHaveLength(2);
     const report = readFileSync(path.join(fx.store.dir, "RUN_REPORT.md"), "utf8");
-    expect(report).toMatch(/AC-5: not done/);
+    expect(report).toMatch(/\| AC-5:[^|]*\| not done \|/);
   });
 });
 
@@ -90,8 +90,8 @@ describe("parked card (M14.T16)", () => {
     expect(state.gates["integration"]?.ok).toBe(true);
     expect(await branchLog(fx)).not.toContain("C-2");
     const report = readFileSync(path.join(fx.store.dir, "RUN_REPORT.md"), "utf8");
-    expect(report).toMatch(/AC-1: done/);
-    expect(report).toMatch(/AC-2: not done/);
+    expect(report).toMatch(/\| AC-1:[^|]*\| done \|/);
+    expect(report).toMatch(/\| AC-2:[^|]*\| not done \|/);
     expect(report).toMatch(/C-2 parked/);
   });
 });

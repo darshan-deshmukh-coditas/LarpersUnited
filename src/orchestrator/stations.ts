@@ -17,7 +17,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { Fixer } from "../agents/fixer.js";
-import { parseSpecMd } from "../agents/spec-doc.js";
 import type { FactoryConfig } from "../core/config.js";
 import type { RunStore } from "../core/run-store.js";
 import { STATION_NAMES, type Card, type StationName } from "../core/schemas.js";
@@ -26,9 +25,21 @@ import { runOver, runSpend } from "./ceilings.js";
 import { phase as clockPhase, runClock, type Phase } from "./clock.js";
 import { CardQueue, type CardRunner } from "./queue.js";
 import { ask } from "./questions.js";
-import type { AcceptanceStation } from "./stubs/m11-reviewers.js";
-import type { ReleaseStation } from "./stubs/m12-release.js";
-import { readCards } from "./stubs/m13-status.js";
+import type { AcceptanceStation } from "../agents/reviewers/acceptance.js";
+import { INTEGRATION_CHECK } from "../release/checks.js";
+import type { RollbackResult } from "../release/rollback.js";
+import { readCards as readCardMap } from "../status/trail.js";
+
+/** M12 deploy and watch: a failure rolls back and hands back the fix cards it already queued. */
+export interface ReleaseResult extends StationResult {
+  rolledBack?: RollbackResult;
+}
+
+export interface ReleaseStation extends Station {
+  run(ctx: RunContext): Promise<ReleaseResult>;
+}
+
+const readCards = (store: RunStore): Card[] => [...readCardMap(store.dir).values()];
 
 /** One station per name, in pipeline order, each doing nothing and succeeding (M01 skeleton). */
 export function noopStations(): Station[] {
@@ -66,6 +77,8 @@ interface FixingResult extends StationResult {
   cards: Card[];
   failures?: { source?: string }[];
   pass?: boolean;
+  /** Tests the integration suite ran (M08); the merge gate requires it. */
+  counts?: { baseline: number; now: number };
 }
 
 export interface LineDeps {
@@ -77,7 +90,7 @@ export interface LineDeps {
   runCard: CardRunner;
   integration: { run(ctx: RunContext): Promise<FixingResult> };
   acceptance: AcceptanceStation;
-  mergeGate: ReleaseStation;
+  mergeGate: Station;
   deploy: ReleaseStation;
   watch: ReleaseStation;
   fixer: Pick<Fixer, "fromFailures">;
@@ -124,10 +137,18 @@ export function buildStationList(cfg: FactoryConfig, deps: LineDeps): LineStatio
   const uiReviewer = cfg.reviewers.ui.enabled;
   const watchOn = cfg.release.watch.enabled;
 
-  const setGate = (ctx: RunContext, name: string, ok: boolean, log?: string) =>
+  const setGate = (ctx: RunContext, name: string, ok: boolean, log?: string, tests?: number) =>
     ctx.store.updateState((s) => ({
       ...s,
-      gates: { ...s.gates, [name]: { ok, at: ctx.clock.now().toISOString(), ...(log ? { log } : {}) } },
+      gates: {
+        ...s.gates,
+        [name]: {
+          ok,
+          at: ctx.clock.now().toISOString(),
+          ...(log ? { log } : {}),
+          ...(tests === undefined ? {} : { tests }),
+        },
+      },
     }));
 
   /** May the line loop back to build once more? Counts the round when it may. */
@@ -151,21 +172,35 @@ export function buildStationList(cfg: FactoryConfig, deps: LineDeps): LineStatio
     }
   };
 
+  /** No fix round left: cards M08/M11/M12 already queued will not be built. */
+  const dropCards = (ctx: RunContext, cards: readonly Card[], why: string) =>
+    ctx.store.updateState((s) => ({
+      ...s,
+      cards: {
+        ...s.cards,
+        ...Object.fromEntries(
+          cards
+            .filter((c) => s.cards[c.id]?.status === "queued")
+            .map((c) => [c.id, { ...s.cards[c.id]!, status: "parked" as const, parkedReason: why }]),
+        ),
+      },
+    }));
+
   const station = (name: StationName, steps: StepName[], run: (ctx: RunContext) => Promise<StationResult>): LineStation => ({
     name,
     steps,
     run,
   });
 
-  const fromRollback = async (ctx: RunContext, result: Awaited<ReturnType<ReleaseStation["run"]>>): Promise<StationResult | undefined> => {
+  /** M12 already rolled back and queued its fix cards; the line only decides whether to loop. */
+  const fromRollback = (ctx: RunContext, result: ReleaseResult): StationResult | undefined => {
     if (!result.rolledBack) return undefined;
-    const spec = parseSpecMd(readFileSync(path.join(ctx.store.dir, "SPEC.md"), "utf8"));
-    if (!mayLoop(ctx, `rollback: ${result.rolledBack.reason}`)) {
-      return { ok: true, note: `rolled back to ${result.rolledBack.restoredTag}; no more fix rounds` };
+    const { restoredTag, cards } = result.rolledBack;
+    if (!mayLoop(ctx, `rollback: ${result.note ?? restoredTag}`)) {
+      dropCards(ctx, cards, "no fix rounds left");
+      return { ok: true, note: `rolled back to ${restoredTag}; no more fix rounds` };
     }
-    const cards = await deps.fixer.fromFailures(result.rolledBack.failures, spec);
-    queueCards(ctx, cards);
-    return { ok: true, next: "build", note: `rolled back to ${result.rolledBack.restoredTag}; ${String(cards.length)} fix card(s)` };
+    return { ok: true, next: "build", note: `rolled back to ${restoredTag}; ${String(cards.length)} fix card(s)` };
   };
 
   const list: LineStation[] = [
@@ -212,12 +247,13 @@ export function buildStationList(cfg: FactoryConfig, deps: LineDeps): LineStatio
         ),
       ];
       ctx.store.writeText(FAILING_FILE, `${JSON.stringify(sealedCriteria)}\n`);
+      const tests = result.counts?.now;
       if (failures.length === 0 && result.ok) {
-        setGate(ctx, "integration", true);
+        setGate(ctx, INTEGRATION_CHECK, true, undefined, tests);
         return { ok: true, note: result.note ?? "integration green" };
       }
       if (result.cards.length === 0 && !result.ok && result.next === undefined) {
-        setGate(ctx, "integration", false, result.note);
+        setGate(ctx, INTEGRATION_CHECK, false, result.note, tests);
         return { ok: false, note: result.note ?? "integration blocked" };
       }
       if (mayLoop(ctx, `integration: ${String(failures.length)} failure(s)`)) {
@@ -225,18 +261,21 @@ export function buildStationList(cfg: FactoryConfig, deps: LineDeps): LineStatio
         return { ok: true, next: "build", note: result.note ?? "fix cards queued" };
       }
       // No more rounds: ship what is green. Sealed failures are criteria "not done".
-      setGate(ctx, "integration", !regressionRed, result.note);
+      dropCards(ctx, result.cards, "no fix rounds left");
+      setGate(ctx, INTEGRATION_CHECK, !regressionRed, result.note, tests);
       return regressionRed
         ? { ok: false, note: `regression still red after the last fix round: ${result.note ?? ""}` }
         : { ok: true, note: `shipping without ${sealedCriteria.join(", ") || "nothing"}` };
     }),
     station("review", ["acceptance"], async (ctx) => {
       const result = await deps.acceptance.run(ctx);
-      if (!result.ok) return { ok: false, note: result.note ?? "acceptance blocked" };
+      // M11 returns `ok: false` with fix cards for gaps; `ok: false` with none means it was blocked.
+      if (!result.ok && result.cards.length === 0) return { ok: false, note: result.note ?? "acceptance blocked" };
       if (result.cards.length > 0 && mayLoop(ctx, `acceptance: ${String(result.gaps.length)} gap(s)`)) {
         queueCards(ctx, result.cards);
         return { ok: true, next: "build", note: `${String(result.cards.length)} fix card(s) for acceptance gaps` };
       }
+      if (result.cards.length > 0) dropCards(ctx, result.cards, "no fix rounds left");
       setGate(ctx, "acceptance", true);
       return { ok: true, note: result.note ?? "acceptance done" };
     }),
@@ -244,14 +283,14 @@ export function buildStationList(cfg: FactoryConfig, deps: LineDeps): LineStatio
       const gate = await deps.mergeGate.run(ctx);
       if (!gate.ok) return { ok: false, note: gate.note ?? "merge gate failed" };
       const deployed = await deps.deploy.run(ctx);
-      if (!deployed.ok) return deployed;
-      return (await fromRollback(ctx, deployed)) ?? deployed;
+      return fromRollback(ctx, deployed) ?? deployed;
     }),
     station("watch", [...(watchOn ? (["watch"] as const) : []), "report"], async (ctx) => {
       if (watchOn && phaseOf(ctx) !== "freeze") {
         const watched = await deps.watch.run(ctx);
-        const looped = await fromRollback(ctx, watched);
+        const looped = fromRollback(ctx, watched);
         if (looped?.next !== undefined) return looped;
+        if (!looped && !watched.ok) return watched;
       }
       await deps.report(ctx.store);
       return { ok: true, note: "RUN_REPORT.md written" };

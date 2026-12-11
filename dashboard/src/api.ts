@@ -1,67 +1,172 @@
-// Types mirror the orchestrator's read-only HTTP API (src/status/server.ts).
+// Types and client for the factory's dashboard server (src/status/server.ts, run-view.ts, actions.ts).
 
-export type StationName =
-  | "understand"
-  | "specify"
+export type StationName = "understand" | "specify" | "plan" | "build" | "test" | "review" | "deploy" | "watch";
+
+export type StageId =
+  | "preflight"
+  | "spec"
+  | "sealed"
   | "plan"
   | "build"
-  | "test"
   | "review"
+  | "integration"
+  | "acceptance"
+  | "merge"
   | "deploy"
   | "watch";
 
-export const STATIONS: readonly StationName[] = [
-  "understand",
-  "specify",
-  "plan",
-  "build",
-  "test",
-  "review",
-  "deploy",
-  "watch",
-];
+export type Lifecycle = "not-started" | "running" | "waiting" | "done" | "failed" | "stopped" | "stalled";
+export type StageStatus = "pending" | "active" | "done" | "failed" | "warn";
+export type CardStatus = "queued" | "building" | "review" | "committed" | "parked" | "paused";
 
-export type PassTotal = { passing: number; total: number };
-
-export type StatusSnapshot = {
-  team: string;
-  time: string;
-  task: { index: number; total: number; title: string };
-  station: StationName;
-  tests: { passing: number; total: number; source: "gate" | "integration" | "none" };
-  commits: number;
-  costUsd: number;
-  stuckOn: string;
-  detail: {
-    sealed?: PassTotal;
-    regression?: PassTotal;
-    perModel: { model: string; calls: number; tokens: number; r429: number; budgetLeft?: number }[];
-    minutesPerStation: Partial<Record<StationName, number>>;
-  };
+export type Stage = {
+  id: StageId;
+  n: number;
+  label: string;
+  word: StationName;
+  plain: string;
+  description: string;
+  who: string;
+  weight: number;
+  status: StageStatus;
+  events: number;
+  firstTs?: string;
+  lastTs?: string;
+  last?: string;
 };
 
-export type Card = {
+export type RunSummary = {
+  runId: string;
+  target: string;
+  startedAt: string;
+  title: string;
+  lifecycle: Lifecycle;
+  station: StationName | "done";
+  progress: number;
+  headline: string;
+  openQuestions: number;
+  cards: { total: number; committed: number };
+  missing?: boolean;
+};
+
+export type GateResult = {
+  ts: string;
+  gate: string;
+  ok: boolean;
+  headline?: string;
+  ms?: number;
+  passing?: number;
+  total?: number;
+};
+
+export type FixOrigin = { stage: StageId | "unknown"; ts: string; criteria: string[] };
+
+export type CardRow = {
   id: string;
   title: string;
-  status: string;
-  station: StationName;
-  model?: string;
+  kind: "build" | "fix" | "setup" | "unknown";
+  status: CardStatus;
   attempts: number;
+  model?: string;
+  rung?: number;
+  criteria: string[];
+  dependsOn: string[];
+  priority?: number;
+  contextTier?: string;
+  parkedReason?: string;
+  origin?: FixOrigin;
+  lastGate?: GateResult;
+  commit?: string;
+  calls: number;
+  tokens: number;
+  findings: { blocker: number; major: number; minor: number };
 };
 
-export type Question = { id: string; text: string; station: StationName; askedAt: string };
-
-export type TrendPoint = { ts: string; passing: number; total: number; source: "gate" | "integration" };
-
-export type CostRow = { name: string; calls: number; tokensIn: number; tokensOut: number; minutes: number };
-
-export type DashboardSnapshot = {
-  status: StatusSnapshot;
+export type QuestionView = {
+  id: string;
+  station: StationName;
+  cardId?: string;
+  reason: "spec-conflict" | "ladder-exhausted" | "missing-secret";
+  help: string;
   text: string;
-  cards: Card[];
-  questions: Question[];
-  testTrend: TrendPoint[];
-  cost: { totalUsd: number; byModel: CostRow[]; byStation: CostRow[] };
+  askedAt: string;
+  answer?: string;
+  answeredAt?: string;
+  blocks: string[];
+  open: boolean;
+};
+
+export type Criterion = { id: string; text: string; done: boolean; reason: string; cards: string[] };
+
+export type UsageRow = {
+  name: string;
+  provider?: string;
+  calls: number;
+  tokensIn: number;
+  tokensOut: number;
+  minutes: number;
+  r429: number;
+  failures: number;
+  costUsd: number;
+  budgetLeft?: number;
+};
+
+export type ReviewNote = { cardId?: string; reviewer?: string; severity?: string; message: string; file?: string; line?: number };
+
+export type RunDetail = {
+  runId: string;
+  target: string;
+  dir: string;
+  startedAt: string;
+  title: string;
+  problem: string;
+  station: StationName | "done";
+  completed: StationName[];
+  lifecycle: Lifecycle;
+  canResume: boolean;
+  process?: { pid: number; mode: string; startedAt: string; alive: boolean };
+  headline: string;
+  progress: number;
+  stage?: StageId;
+  stages: Stage[];
+  clock: {
+    startedAt: string;
+    elapsedMinutes: number;
+    windowMinutes?: number;
+    share?: number;
+    phase: "normal" | "focus" | "freeze";
+    focusAt: number;
+    freezeAt: number;
+  };
+  kpis: {
+    cards: Record<CardStatus, number> & { total: number };
+    criteria: { done: number; total: number };
+    tests: { passing: number; total: number; source: string };
+    sealed?: { passing: number; total: number };
+    regression?: { passing: number; total: number };
+    commits: number;
+    calls: number;
+    tokens: number;
+    r429: number;
+    costUsd: number;
+    fixLoops: number;
+    rollbacks: number;
+    stuckOn: string;
+  };
+  criteria: Criterion[];
+  cards: CardRow[];
+  questions: QuestionView[];
+  rollbacks: { ts: string; station: string; data: unknown }[];
+  fixes: { cardId: string; title: string; status: string; origin: FixOrigin }[];
+  loops: { ts: string; round?: number; why?: string }[];
+  services?: { potato?: string; sunset?: string; notes?: string[] };
+  preview?: { url?: string; commit?: string; tag?: string; promoted: boolean; rolledBack: boolean };
+  usage: { byModel: UsageRow[]; byStation: UsageRow[]; byProvider: UsageRow[] };
+  minutesPerStation: Partial<Record<StationName, number>>;
+  testTrend: { ts: string; passing: number; total: number; source: string }[];
+  notes: ReviewNote[];
+  reportExists: boolean;
+  logs: { name: string; bytes: number }[];
 };
 
 export type FactoryEvent = {
@@ -73,34 +178,122 @@ export type FactoryEvent = {
   data: unknown;
 };
 
-export type ModelRow = {
-  model: string;
-  provider?: string;
-  calls: number;
-  tokens: number;
-  r429: number;
-  budgetLeft?: number;
+export type Finding = { reviewer?: string; severity?: string; ruleId?: string; file?: string; line?: number; message: string };
+
+export type CardDetail = {
+  card?: {
+    id: string;
+    title: string;
+    kind: string;
+    criteria: string[];
+    layers: string[];
+    allowedFiles: string[];
+    targetSymbols: string[];
+    nearestPattern?: string;
+    ruleIds: string[];
+    testCommand: string;
+    dependsOn: string[];
+    priority: number;
+    contextTier: string;
+  };
+  row: CardRow;
+  state?: { status: CardStatus; attempts: number; startCommit?: string; model?: string; parkedReason?: string };
+  attempts: {
+    attempt: number;
+    rung?: number;
+    model?: string;
+    withNotes?: boolean;
+    gates: GateResult[];
+    note?: string;
+    outcome: "running" | "failed" | "committed" | "parked";
+    startedAt?: string;
+  }[];
+  gates: GateResult[];
+  events: FactoryEvent[];
+  reviews: { file: string; reviewer: string; agent?: string; model?: string; status?: string; why?: string; findings: Finding[]; dropped: Finding[] }[];
+  envelopes: { file: string; agent?: string; model?: string; station?: string; status?: string; why?: string; files: string[] }[];
+  calls: { ts?: string; station: string; model: string; provider?: string; tokensIn: number; tokensOut: number; ms: number; status: string }[];
+  notes: ReviewNote[];
+  questions: QuestionView[];
 };
 
-/** Read-only fetcher: the dashboard only ever issues GET requests. */
+export type SpecView = { exists: boolean; markdown: string; criteria: Criterion[] };
+export type ReportView = { written: boolean; markdown: string };
+export type LogView = { name: string; text: string; truncated: boolean };
+
+/** GET a URL and return its JSON. */
 export type Fetcher = (url: string) => Promise<unknown>;
+/** POST JSON to an action route and return its JSON (throws with the server's message). */
+export type Poster = (url: string, body: unknown) => Promise<unknown>;
+
+async function errorOf(res: Response): Promise<string> {
+  try {
+    const body = (await res.json()) as { error?: string };
+    if (body.error) return body.error;
+  } catch {
+    // not JSON
+  }
+  return `${res.status} ${res.statusText}`;
+}
 
 export const defaultFetcher: Fetcher = async (url) => {
   const res = await fetch(url, { method: "GET", headers: { Accept: "application/json" } });
-  if (!res.ok) throw new Error(`GET ${url} -> ${res.status}`);
+  if (!res.ok) throw new HttpError(res.status, await errorOf(res));
   return res.json();
 };
 
-export const snapshotUrl = (): string => "/api/snapshot";
-export const modelsUrl = (): string => "/api/models";
-export const eventsUrl = (since?: string): string =>
-  since ? `/api/events?since=${encodeURIComponent(since)}` : "/api/events";
+export const defaultPoster: Poster = async (url, body) => {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new HttpError(res.status, await errorOf(res));
+  return res.json();
+};
 
-export const getSnapshot = async (f: Fetcher): Promise<DashboardSnapshot> =>
-  (await f(snapshotUrl())) as DashboardSnapshot;
-export const getModels = async (f: Fetcher): Promise<ModelRow[]> =>
-  (await f(modelsUrl())) as ModelRow[];
-export const getEvents = async (f: Fetcher, since?: string): Promise<FactoryEvent[]> =>
-  (await f(eventsUrl(since))) as FactoryEvent[];
+export class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const q = (runId: string | undefined, extra: Record<string, string> = {}): string => {
+  const params = new URLSearchParams({ ...(runId ? { run: runId } : {}), ...extra });
+  const s = params.toString();
+  return s ? `?${s}` : "";
+};
+
+export const urls = {
+  runs: () => "/api/runs",
+  run: (runId?: string) => `/api/run${q(runId)}`,
+  events: (runId?: string, since?: string) => `/api/events${q(runId, since ? { since } : {})}`,
+  card: (runId: string | undefined, cardId: string) => `/api/cards/${encodeURIComponent(cardId)}${q(runId)}`,
+  spec: (runId?: string) => `/api/spec${q(runId)}`,
+  report: (runId?: string) => `/api/report${q(runId)}`,
+  log: (runId: string | undefined, name: string) => `/api/logs/${encodeURIComponent(name)}${q(runId)}`,
+  startRun: () => "/api/runs",
+  answer: (runId: string) => `/api/runs/${encodeURIComponent(runId)}/answer`,
+  resume: (runId: string) => `/api/runs/${encodeURIComponent(runId)}/resume`,
+};
 
 export const formatUsd = (n: number): string => `$${n.toFixed(2)}`;
+
+export function formatMinutes(min: number): string {
+  if (min < 1) return `${Math.round(min * 60)}s`;
+  if (min < 60) return `${Math.floor(min)}m`;
+  return `${Math.floor(min / 60)}h ${String(Math.floor(min % 60)).padStart(2, "0")}m`;
+}
+
+export function formatTime(ts: string | undefined): string {
+  if (!ts) return "";
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return ts;
+  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
+export const formatNumber = (n: number): string =>
+  n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 10_000 ? `${(n / 1000).toFixed(1)}k` : n.toLocaleString();

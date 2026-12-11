@@ -25,7 +25,7 @@ import { rollback, type RollbackDeps, type RollbackResult } from "./rollback.js"
 import { keyJourneys, smoke, type SmokeOptions } from "./smoke.js";
 import type { SmokeResult } from "./types.js";
 
-/** STUB (M09): the rules registry writes this file; `keyJourneys` reads it if it is there. */
+/** M09's journeys rule file; `keyJourneys` reads its "Key journeys" section if it has one. */
 export const JOURNEYS_MD = path.join(FACTORY_ROOT, "rules", "coditas", "JOURNEYS.md");
 
 export interface DeployDeps extends RollbackDeps {

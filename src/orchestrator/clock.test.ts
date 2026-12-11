@@ -93,7 +93,7 @@ describe("freeze (M14.T15)", () => {
     const tags = await git(f.store.target, ["tag", "--list", "factory/good/*"]);
     expect(tags).toContain(`factory/good/${f.store.runId}/`);
     const report = readFileSync(path.join(f.store.dir, "RUN_REPORT.md"), "utf8");
-    expect(report).toMatch(/B parked \(freeze/);
+    expect(report).toMatch(/B parked: freeze/);
     expect(existsSync(path.join(f.store.dir, "release", "deploy.json"))).toBe(true);
   });
 });

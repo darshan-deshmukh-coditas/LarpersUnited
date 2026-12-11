@@ -5,10 +5,15 @@ import type { Card } from "../../src/core/schemas.js";
 import type { RunContext, Station, StationResult } from "../../src/core/station.js";
 import type { CardOutcome } from "../../src/orchestrator/card-loop.js";
 import type { CardRunner } from "../../src/orchestrator/queue.js";
-import type { LineDeps } from "../../src/orchestrator/stations.js";
-import { createAcceptanceStation, type Gap } from "../../src/orchestrator/stubs/m11-reviewers.js";
-import { createDeployStation, createMergeGate, createWatchStation } from "../../src/orchestrator/stubs/m12-release.js";
-import { writeRunReport } from "../../src/orchestrator/stubs/m13-status.js";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { ACCEPTANCE_FILE, gapToFailure, type AcceptanceStation, type Gap } from "../../src/agents/reviewers/acceptance.js";
+import { parseSpecMd } from "../../src/agents/spec-doc.js";
+import type { LineDeps, ReleaseStation } from "../../src/orchestrator/stations.js";
+import { runTip, tagNextGood } from "../../src/release/preview.js";
+import { queueFixCards } from "../../src/release/rollback.js";
+import { goodTag } from "../../src/release/types.js";
+import { writeRunReport } from "../../src/status/run-report.js";
 import { commitCard, mkCard } from "./line-fixture.js";
 import { fixtureSpecText } from "./problem-fixture.js";
 
@@ -108,7 +113,8 @@ export function fakeLine(options: FakeLineOptions = {}): FakeLine {
         intRound += 1;
         calls.push("integration");
         const round = options.integration?.(intRound) ?? { failures: [] };
-        if (round.failures.length === 0) return { ok: true, cards: [], failures: [] };
+        const counts = { baseline: 1, now: 1 + intRound };
+        if (round.failures.length === 0) return { ok: true, cards: [], failures: [], counts };
         const spec = (await import("../../src/agents/spec-doc.js")).parseSpecMd(fixtureSpecText());
         const cards = await fixer.fromFailures(
           round.failures.map((f) => ({ testName: f.test, message: f.message, ...(f.criteria ? { criteria: f.criteria } : {}) })),
@@ -118,21 +124,13 @@ export function fakeLine(options: FakeLineOptions = {}): FakeLine {
           ctx.store.writeCard(card);
           ctx.store.updateState((s) => ({ ...s, cards: { ...s.cards, [card.id]: { status: "queued", attempts: 0 } } }));
         }
-        return { ok: false, next: "build", cards, failures: round.failures };
+        return { ok: false, next: "build", cards, failures: round.failures, counts };
       },
     },
-    acceptance: wrap("acceptance", createAcceptanceStation({ fixer, ...(options.gaps ? { gaps: (_c, r) => options.gaps!(r) } : {}) }), calls),
-    mergeGate: wrap("merge-gate", createMergeGate({ required: ["integration", "acceptance"] }), calls),
-    deploy: wrap(
-      "deploy",
-      createDeployStation(
-        options.smokeFails
-          ? { smoke: (r) => (options.smokeFails!(r) ? { ok: false, checks: [{ name: "GET /api/items", ok: false, detail: "500" }] } : { ok: true, checks: [] }) }
-          : {},
-      ),
-      calls,
-    ),
-    watch: wrap("watch", createWatchStation(), calls),
+    acceptance: wrap("acceptance", fakeAcceptance(fixer, options.gaps), calls),
+    mergeGate: wrap("merge-gate", fakeMergeGate(["integration", "acceptance"]), calls),
+    deploy: wrap("deploy", fakeDeploy(fixer, options.smokeFails), calls),
+    watch: wrap("watch", fakeWatch(), calls),
     fixer,
     report: async (store) => {
       calls.push("report");
@@ -151,4 +149,107 @@ function wrap<T extends Station>(name: string, station: T, calls: string[]): T {
       return station.run(ctx);
     },
   } as T;
+}
+
+type FakeFixer = Pick<LineDeps["fixer"], "fromFailures">;
+
+const readSpec = (ctx: RunContext) => parseSpecMd(readFileSync(path.join(ctx.store.dir, "SPEC.md"), "utf8"));
+
+/**
+ * Like M11 `createAcceptanceStation` without the model: gaps become fix cards it writes and queues
+ * itself, and it returns `ok: false, next: "build"`; no SPEC.md means blocked (`ok: false`, no cards).
+ */
+function fakeAcceptance(fixer: FakeFixer, gapsOf?: (round: number) => Gap[]): AcceptanceStation {
+  let round = 0;
+  return {
+    name: "review",
+    async run(ctx) {
+      round += 1;
+      const emit = (type: string, data: unknown) => ctx.events.append({ runId: ctx.store.runId, station: "review", type, data });
+      let spec;
+      try {
+        spec = readSpec(ctx);
+      } catch (error) {
+        const note = `Acceptance needs SPEC.md: ${error instanceof Error ? error.message : String(error)}`;
+        emit("acceptance.blocked", { why: note });
+        return { ok: false, note, pass: false, gaps: [], cards: [] };
+      }
+      const gaps = gapsOf?.(round) ?? [];
+      if (gaps.length === 0) {
+        ctx.store.writeText(ACCEPTANCE_FILE, `${JSON.stringify({ fake: true, pass: true, gaps: [] }, null, 2)}
+`);
+        emit("acceptance.pass", { criteria: spec.criteria.length });
+        return { ok: true, note: "acceptance passed (fake)", pass: true, gaps: [], cards: [] };
+      }
+      const proposed = await fixer.fromFailures(gaps.map((g) => gapToFailure(g, spec)), spec);
+      const known = ctx.store.loadState().cards;
+      const cards = proposed.filter((c) => !known[c.id]);
+      for (const card of cards) {
+        ctx.store.writeCard(card);
+        ctx.store.updateState((s) => ({ ...s, cards: { ...s.cards, [card.id]: { status: "queued", attempts: 0 } } }));
+        emit("fix.created", { cardId: card.id, criteria: card.criteria, title: card.title });
+      }
+      ctx.store.writeText(ACCEPTANCE_FILE, `${JSON.stringify({ fake: true, pass: false, gaps }, null, 2)}
+`);
+      emit("acceptance.gaps", { criteria: gaps.map((g) => g.criterion), cards: cards.length });
+      return { ok: false, next: "build", note: `${String(gaps.length)} gap(s) (fake)`, pass: false, gaps, cards };
+    },
+  };
+}
+
+/** Like M12's merge gate, reduced to the gate results: every required one present and green. */
+function fakeMergeGate(required: readonly string[]): Station {
+  return {
+    name: "deploy",
+    run(ctx) {
+      const gates = ctx.store.loadState().gates;
+      const missing = required.filter((name) => !gates[name]);
+      const red = required.filter((name) => gates[name] && !gates[name].ok);
+      const ok = missing.length === 0 && red.length === 0;
+      ctx.events.append({ runId: ctx.store.runId, station: "deploy", type: ok ? "merge_gate.pass" : "merge_gate.fail", data: { missing, red } });
+      return Promise.resolve({ ok, note: ok ? "merge gate passed (fake)" : `merge gate: missing ${missing.join(", ")} red ${red.join(", ")}` });
+    },
+  };
+}
+
+/**
+ * Like M12 deploy without a preview: smoke passes → tag `factory/good/<runId>/<n>` and write
+ * `release/deploy.json`; smoke fails → queue a fix card through the real `queueFixCards` and return
+ * `ok: false, next: "build", rolledBack`.
+ */
+function fakeDeploy(fixer: FakeFixer, smokeFails?: (round: number) => boolean): ReleaseStation {
+  let round = 0;
+  return {
+    name: "deploy",
+    async run(ctx) {
+      round += 1;
+      const emit = (type: string, data: unknown) => ctx.events.append({ runId: ctx.store.runId, station: "deploy", type, data });
+      const tip = await runTip(ctx.store);
+      if (smokeFails?.(round)) {
+        const reason = "GET /api/items: 500";
+        emit("deploy.failed", { commit: tip, reason });
+        const proposed = await fixer.fromFailures([{ testName: "deploy: the released build failed", message: reason }], readSpec(ctx));
+        const cards = queueFixCards(ctx, proposed);
+        const restoredTag = goodTag(ctx.store.runId, 0);
+        emit("deploy.rolled_back", { restoredTag, reason, cards: cards.map((c) => c.id) });
+        return { ok: false, next: "build", rolledBack: { restoredTag, cards }, note: `smoke failed; rolled back to ${restoredTag} (fake)` };
+      }
+      const tag = await tagNextGood(ctx.store, tip);
+      ctx.store.writeText("release/deploy.json", `${JSON.stringify({ fake: true, promoted: true, tag, commit: tip }, null, 2)}
+`);
+      emit("deploy.promoted", { tag, commit: tip });
+      return { ok: true, note: `promoted ${tag} (fake)` };
+    },
+  };
+}
+
+/** Like M12 watch with a quiet window. */
+function fakeWatch(): ReleaseStation {
+  return {
+    name: "watch",
+    run(ctx) {
+      ctx.events.append({ runId: ctx.store.runId, station: "watch", type: "watch.quiet", data: { polls: 0 } });
+      return Promise.resolve({ ok: true, note: "watch window quiet (fake)" });
+    },
+  };
 }

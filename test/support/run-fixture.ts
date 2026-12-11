@@ -35,7 +35,14 @@ export interface SampleRun {
   cleanup: () => Promise<void>;
 }
 
-const GIT = ["-c", "user.name=factory-test", "-c", "user.email=factory-test@localhost", "-c", "commit.gpgsign=false"];
+const GIT = [
+  "-c",
+  "user.name=factory-test",
+  "-c",
+  "user.email=factory-test@localhost",
+  "-c",
+  "commit.gpgsign=false",
+];
 
 export async function sampleRun(): Promise<SampleRun> {
   const target = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "factory-m13-")));
@@ -55,7 +62,10 @@ export async function sampleRun(): Promise<SampleRun> {
   cpSync(source, dir, { recursive: true });
   rmSync(path.join(dir, "events.json"));
   const stateFile = path.join(dir, "state.json");
-  writeFileSync(stateFile, readFileSync(stateFile, "utf8").replace("__TARGET__", target.replace(/\\/g, "\\\\")));
+  writeFileSync(
+    stateFile,
+    readFileSync(stateFile, "utf8").replace("__TARGET__", target.replace(/\\/g, "\\\\")),
+  );
 
   const seed = JSON.parse(readFileSync(path.join(source, "events.json"), "utf8")) as SeedEvent[];
   const log = EventLog.open(path.join(dir, "events.db"));

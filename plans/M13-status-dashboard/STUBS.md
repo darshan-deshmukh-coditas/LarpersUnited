@@ -1,16 +1,15 @@
-# M13 Status and dashboard: STUBS
+# M13 Status and dashboard: integration log
 
-M13 was built before M11, M12 and M14 merged. Each stub below is marked in the code with
-`STUB(<module>)` and matches the interface in that module's PLAN.md (and, where the branch exists,
-its code). Replace each one when its module merges.
+M13 was built before M11, M12 and M14 merged, against stubs marked `STUB(<module>)`. All are now
+replaced; no `STUB(` marker remains in `src/status/`.
 
-| Stub | Where | Stands in for | Replace with |
-|---|---|---|---|
-| `REVIEW_NOTES_FILE = "review/notes.jsonl"` and `readReviewNotes` | `src/status/trail.ts` | M11's `NOTES_FILE` and the note shape `{ cardId?, ...Finding }` (branch `m11-reviewers`, `src/agents/reviewers/fix-cards.ts`) | Import `NOTES_FILE` and the `Finding` type from `src/agents/reviewers/` once `m11-reviewers` merges |
-| `ROLLBACK_EVENT_TYPES` and `isRollback` | `src/status/trail.ts` | M12's rollback event (`rollback(ctx, reason) -> { restoredTag }`, PLAN only; branch `claude/m12-stub-development-116b59` has no event type yet) | M12's actual event type constant |
-| `ServicesFile` and `readServices` (`<run>/logs/services.json`) | `src/status/trail.ts` | M14 preflight writing M01's `Services` to `logs/services.json` | Nothing to change if M14 writes `Services` as planned; otherwise match its shape |
-| `spawnReporter(ctx)` and `maybeStartDashboard(ctx)` are not called yet | `src/status/reporter.ts`, `src/status/server.ts` | M14 wiring them into `run` and `resume` | M14 calls both after creating or opening the run |
-| `writeRunReport(run)` is not called yet | `src/status/run-report.ts` | M14 calling it at freeze and at the end; M12's merge gate checking the file exists | M14 / M12 call it |
+| Former stub | Where | Now |
+|---|---|---|
+| `REVIEW_NOTES_FILE = "review/notes.jsonl"` | `src/status/trail.ts` | `= NOTES_FILE` imported from M11 `src/agents/reviewers/fix-cards.ts` |
+| `ROLLBACK_EVENT_TYPES` (guessed names) | `src/status/trail.ts` | `["deploy.rolled_back"]`, the event M12's `rollback.ts` appends |
+| `ServicesFile` / `readServices` (`logs/services.json`) | `src/status/trail.ts` | `SERVICES_FILE` exported here; M14 preflight writes M01's `Services` to it |
+| `spawnReporter` / `maybeStartDashboard` not called | `src/status/reporter.ts`, `server.ts` | Called by `BINARY_DEPS` in `src/cli.ts` |
+| `writeRunReport` not called | `src/status/run-report.ts` | Called by the `watch` station (`line.ts`) and the CLI; preflight seeds `RUN_REPORT.md` for M12's merge gate |
 
 ## Notes
 
