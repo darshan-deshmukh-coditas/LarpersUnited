@@ -73,6 +73,12 @@ The user approved it so that the rehearsal proves the happy path, i.e. that the 
 - **Watcher:** `C:\Users\Coditas-Admin\Desktop\factory-rehearsal\watch.sh` wakes on a new question, on the process ending, or after 10 minutes idle. Run it in the background.
 - **Before the demo:** set `FACTORY_TEST_CLAUDE=` (empty) and delete `var/claude-test-spend.json`.
 
+## Where the rehearsal stopped (22:45) — read first
+
+Run `20261211-165816-0dae36`: spec, plan and build are done (6/6 cards committed on the Haiku coders), and the regression tests pass. It is stuck at **integration** on one broken **sealed** test, which asks the API server for `/` (a 404 by design). Question `Q-103133` is open. See the 22:44 entry in `docs/REHEARSAL_LOG.md`.
+
+Decision needed: re-sealing the vault by hand was refused by Claude Code's permission check, which is correct: a person must approve it. Either approve replacing the test with the proposed one (`var/vault-proposed/0dae36-items-count.test.tsx`; update the sha256 in `var/vault/20261211-165816-0dae36/manifest.json`, which is read-only), then answer `Q-103133` and resume; or fix the test author and start a fresh run. The dashboard server is still on old code: restart it (`node dist/status/home.js`) first.
+
 ## Next (in order)
 
 1. **Finish the rehearsal** to the end, using Haiku wherever a free model fails. Log every stop in `docs/REHEARSAL_LOG.md`.
