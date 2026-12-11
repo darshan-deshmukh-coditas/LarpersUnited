@@ -8,8 +8,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { installPacker } from "../../src/context/index.js";
 import { pack, sessionBudget } from "../../src/context/packer.js";
 import { buildRepoMap, type RepoMap } from "../../src/context/repo-map.js";
-import { rulesFromList, setRulesSource } from "../../src/context/rules-port.js";
 import type { Card } from "../../src/core/schemas.js";
+import { loadRules } from "../../src/rules/load.js";
 import { hooks, resetHooks } from "../../src/orchestrator/hooks.js";
 import type { ModelEntry } from "../../src/router/models.js";
 import { fixturePath } from "../support/paths.js";
@@ -53,7 +53,6 @@ let cacheDir: string;
 let runDir: string;
 
 beforeAll(async () => {
-  setRulesSource(rulesFromList(FIXTURE_RULES));
   cacheDir = mkdtempSync(path.join(os.tmpdir(), "factory-m10-map-"));
   runDir = mkdtempSync(path.join(os.tmpdir(), "factory-m10-run-"));
   map = await buildRepoMap(ROOT, { cacheDir });
@@ -62,14 +61,13 @@ afterEach(() => {
   resetHooks();
 });
 afterAll(() => {
-  setRulesSource(undefined);
   rmSync(cacheDir, { recursive: true, force: true });
   rmSync(runDir, { recursive: true, force: true });
 });
 
 describe("M10.T12 backend card budget", () => {
   it("packs to under 10,000 tokens with only route, service, repo or any rules", () => {
-    const out = pack(routeCard, MODEL_32K, { root: ROOT, map, secrets: [] });
+    const out = pack(routeCard, MODEL_32K, { root: ROOT, map, secrets: [], rules: FIXTURE_RULES });
     if (!out.fits) throw new Error(out.reason);
     expect(out.tokens).toBeLessThan(10_000);
     const ids = [...out.prompt.matchAll(/^- \[([A-Z0-9-]+)\]/gm)].map((m) => m[1]);
@@ -86,11 +84,30 @@ describe("M10.T12 backend card budget", () => {
   });
 });
 
+describe("M10.T12 with M09's real rule cards", () => {
+  it("packs to under 10,000 tokens and every rule is a route, service, repo or any rule", () => {
+    const cards = loadRules({ target: ROOT });
+    const out = pack(routeCard, MODEL_32K, { root: ROOT, map, secrets: [], rules: cards });
+    if (!out.fits) throw new Error(out.reason);
+    expect(out.tokens).toBeLessThan(10_000);
+    const ids = [...out.prompt.matchAll(/^- \[([A-Z0-9-]+)\]/gm)].map((m) => m[1]);
+    expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) {
+      const rule = cards.find((r) => r.id === id);
+      expect(
+        rule?.layers.some((layer) => ALLOWED_LAYERS.has(layer)),
+        id,
+      ).toBe(true);
+    }
+    expect(ids.some((id) => id?.startsWith("FE-"))).toBe(false);
+  });
+});
+
 describe("installed as hooks.pack", () => {
   const worktree = { target: ROOT, dir: ROOT, startCommit: "x" };
 
   it("M10.T20 writes the snapshot of every packed prompt", async () => {
-    installPacker({ runDir, map });
+    installPacker({ runDir, map, rules: FIXTURE_RULES });
     const result = await hooks.pack(routeCard, MODEL_32K, {
       notes: ["first try failed"],
       attempt: 3,
@@ -104,7 +121,7 @@ describe("installed as hooks.pack", () => {
   });
 
   it("M10.T18 a prompt past the session budget is fits:false, so M03 spends no coder call", async () => {
-    installPacker({ map });
+    installPacker({ map, rules: FIXTURE_RULES });
     const fitsResult = await hooks.pack(routeCard, MODEL_32K, { notes: [], attempt: 1, worktree });
     expect(fitsResult.fits).toBe(true);
     if (fitsResult.fits)

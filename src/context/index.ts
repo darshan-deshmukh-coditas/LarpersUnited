@@ -9,7 +9,7 @@ import type { PotatoMode, SunsetMode } from "../core/services.js";
 import { setHook, type PackResult } from "../orchestrator/hooks.js";
 import { pack, writePromptSnapshot, type PackOptions } from "./packer.js";
 import { buildRepoMap, type RepoMap, type RepoMapOptions } from "./repo-map.js";
-import type { RulePack } from "./rules-port.js";
+import type { Pack as RulePack, RuleCard } from "../rules/types.js";
 
 export const MODULE_NAME = "context" as const;
 
@@ -18,7 +18,7 @@ export * from "./edit-hygiene.js";
 export * from "./module-summaries.js";
 export * from "./packer.js";
 export * from "./repo-map.js";
-export * from "./rules-port.js";
+export * from "./rules.js";
 export * from "./sunset-docs.js";
 export * from "./tokens.js";
 export * from "./truncate.js";
@@ -33,6 +33,8 @@ export interface InstallPackerOptions {
   map?: RepoMap;
   mapOptions?: RepoMapOptions;
   sunsetPackageDir?: string;
+  /** The rule cards to choose from (default: M09's `loadRules`). */
+  rules?: readonly RuleCard[];
 }
 
 /** Register the M10 packer as the build loop's `hooks.pack`. */
@@ -59,6 +61,7 @@ export function installPacker(options: InstallPackerOptions = {}): void {
       ...(options.packs === undefined ? {} : { packs: options.packs }),
       ...(options.criteria === undefined ? {} : { criteria: options.criteria }),
       ...(options.sunsetPackageDir === undefined ? {} : { sunsetPackageDir: options.sunsetPackageDir }),
+      ...(options.rules === undefined ? {} : { rules: options.rules }),
     };
     const outcome = pack(card, model, packOptions);
     if (options.runDir !== undefined)

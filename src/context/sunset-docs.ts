@@ -17,7 +17,8 @@ import type { Card } from "../core/schemas.js";
 import type { PotatoMode, SunsetMode } from "../core/services.js";
 import { FACTORY_ROOT } from "../core/config.js";
 import { SUNSET_PACKAGE } from "../gates/sunset-setup.js";
-import { rulesFor, type RuleCard } from "./rules-port.js";
+import type { RuleCard } from "../rules/types.js";
+import { rulesForLayers } from "./rules.js";
 
 /** Files a coder must never get, whatever asks for them. */
 export const DENIED_FILES = new Set(["sunset-full.md", "llms-full.txt"]);
@@ -54,6 +55,8 @@ export interface SunsetDocsOptions {
   /** The package folder itself, when it isn't under `root` (tests). */
   packageDir?: string;
   services?: { sunset: SunsetMode; potato: PotatoMode };
+  /** The rule cards to choose from (default: M09's `loadRules`). */
+  rules?: readonly RuleCard[];
 }
 
 const EMPTY: SunsetDocs = { files: [], rules: [], unknown: [] };
@@ -94,6 +97,10 @@ export function sunsetDocsFor(card: Card, options: SunsetDocsOptions): SunsetDoc
   const potato = options.services?.potato ?? "stub";
   if (sunset === "off") return EMPTY;
   const pkg = options.packageDir ?? sunsetPackageDir(options.root);
+  const source = {
+    ...(options.rules === undefined ? {} : { rules: options.rules }),
+    ...(options.services === undefined ? {} : { services: options.services }),
+  };
 
   const files: DocFile[] = [];
   const unknown: string[] = [];
@@ -120,14 +127,14 @@ export function sunsetDocsFor(card: Card, options: SunsetDocsOptions): SunsetDoc
   // UI-SUNSET rules: the ones that name a component the card uses, or sit on one of its layers.
   const layers = new Set<string>(card.layers);
   if (components.some((c) => OVERLAY_COMPONENTS.has(c))) layers.add("overlay");
-  const ui = rulesFor([...layers], ["coditas"]).filter(
+  const ui = rulesForLayers([...layers], ["coditas"], source).filter(
     (rule) =>
       rule.id.startsWith("UI-") &&
       (components.some((c) => mentions(rule, c)) || rule.layers.some((layer) => layers.has(layer))),
   );
   const auth =
     isSignInCard(card) && potato !== "off"
-      ? rulesFor(["auth"], ["coditas"]).filter((rule) => rule.id.startsWith("AUTH-"))
+      ? rulesForLayers(["auth"], ["coditas"], source).filter((rule) => rule.id.startsWith("AUTH-"))
       : [];
   return { files, rules: dedupe([...ui, ...auth]), unknown };
 }

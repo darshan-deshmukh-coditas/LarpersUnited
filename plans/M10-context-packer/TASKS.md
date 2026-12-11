@@ -4,7 +4,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 
 ### M10.01 Fixtures
 - [x] Status
-  - Note: real Sunset file names (step 3) are still unknown: no installed `agents/` folder was available, so the fixture uses the plan's lowercase names; `sunsetDocsFor` resolves through `index.md` either way. `codisoc-mini` typechecks with its own tsconfigs and ambient stubs (no node_modules). M09 is being built in parallel, so M10 talks to it through `src/context/rules-port.ts` (M09's `RuleCard`/`rulesFor` shape, empty until M09 calls `setRulesSource`); tests use `test/support/rules-fixture.ts`.
+  - Note: real Sunset file names (step 3) are still unknown: no installed `agents/` folder was available, so the fixture uses the plan's lowercase names; `sunsetDocsFor` resolves through `index.md` either way. `codisoc-mini` typechecks with its own tsconfigs and ambient stubs (no node_modules). Rules come from M09: `src/context/rules.ts` calls M09's `rulesFor` over `loadRules()` (cached per services setting), and tests pass a fixed card set (`test/support/rules-fixture.ts`) through the `rules` option.
 - **Files:** `test/fixtures/codisoc-mini/**`, `test/fixtures/sunset-pkg/**`
 - **Steps:**
   1. Build `codisoc-mini`: `apps/backend` with 2 modules (route, service, repo, schema each), and `apps/frontend` with one feature page and one table.
@@ -107,7 +107,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
   1. Register `pack` as M03's `hooks.pack(card, model)`.
   2. Write each prompt snapshot to `<run>/logs/prompts/`.
   3. Run the backend card budget test on `codisoc-mini`.
-- **Done when:** M10.T12 and M10.T20 pass. This is the §9 done-when "a backend card prompt is under 10K tokens with the right rules".
+- **Done when:** M10.T12 and M10.T20 pass (T12 runs on the fixture cards and on M09's real `rules/`). This is the §9 done-when "a backend card prompt is under 10K tokens with the right rules".
 
 ### Fallback notes (services off)
 

@@ -1,8 +1,8 @@
 /**
- * A small rule-card set in M09's shape, so M10 can be tested before M09 lands.
- * Wire it with `setRulesSource(rulesFromList(FIXTURE_RULES))`.
+ * A small, fixed rule-card set in M09's shape, so M10's tests don't change when `rules/` is
+ * regenerated. Pass it as `rules: FIXTURE_RULES` to `pack` / `sunsetDocsFor`.
  */
-import type { Layer, RuleCard, RulePack } from "../../src/context/rules-port.js";
+import type { Layer, Pack as RulePack, RuleCard } from "../../src/rules/types.js";
 
 const rule = (
   id: string,
@@ -18,6 +18,7 @@ const rule = (
   checkerKind,
   layers,
   pack,
+  file: `fixture/${pack}.md`,
 });
 
 export const FIXTURE_RULES: RuleCard[] = [

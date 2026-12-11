@@ -1,12 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { fixturePath } from "../../test/support/paths.js";
 import { FIXTURE_RULES } from "../../test/support/rules-fixture.js";
 import type { Card } from "../core/schemas.js";
-import { rulesFromList, setRulesSource } from "./rules-port.js";
 import { componentFiles, registryExamplePage, sunsetDocsFor } from "./sunset-docs.js";
 
 const PKG = fixturePath("sunset-pkg");
-const opts = { root: fixturePath("codisoc-mini"), packageDir: PKG };
+const opts = { root: fixturePath("codisoc-mini"), packageDir: PKG, rules: FIXTURE_RULES };
 
 const card = (over: Partial<Card> = {}): Card => ({
   id: "C1",
@@ -22,13 +21,6 @@ const card = (over: Partial<Card> = {}): Card => ({
   priority: 1,
   contextTier: "S",
   ...over,
-});
-
-beforeEach(() => {
-  setRulesSource(rulesFromList(FIXTURE_RULES));
-});
-afterEach(() => {
-  setRulesSource(undefined);
 });
 
 describe("M10.T13 Dialog card", () => {

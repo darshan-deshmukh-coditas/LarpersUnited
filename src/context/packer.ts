@@ -18,7 +18,8 @@ import { ENVELOPE_INSTRUCTIONS } from "../orchestrator/hooks.js";
 import type { ModelEntry } from "../router/models.js";
 import { preferWholeFile } from "./edit-hygiene.js";
 import { fileKind, neighbours, symbolSource, type MapSymbol, type RepoMap } from "./repo-map.js";
-import { rulesFor, type RuleCard, type RulePack } from "./rules-port.js";
+import type { Pack as RulePack, RuleCard } from "../rules/types.js";
+import { rulesForLayers, type RuleSource } from "./rules.js";
 import { registryExamplePage, sunsetDocsFor, type DocFile } from "./sunset-docs.js";
 import { countTokens } from "./tokens.js";
 import { mask } from "./truncate.js";
@@ -73,6 +74,8 @@ export interface PackOptions {
   sunsetPackageDir?: string;
   /** Override the secrets to mask (tests). */
   secrets?: readonly string[];
+  /** The rule cards to choose from (default: M09's `loadRules`). */
+  rules?: readonly RuleCard[];
 }
 
 /** 60% of the model's window: the most a coder session should hold before a fresh one starts. */
@@ -118,8 +121,9 @@ export function pickRules(
   card: Card,
   packs: readonly RulePack[],
   exclude: ReadonlySet<string> = new Set(),
+  source: RuleSource = {},
 ): RuleCard[] {
-  const all = rulesFor(card.layers, packs).filter((rule) => !exclude.has(rule.id));
+  const all = rulesForLayers(card.layers, packs, source).filter((rule) => !exclude.has(rule.id));
   const rank = (rule: RuleCard): number =>
     card.ruleIds.includes(rule.id) ? 0 : rule.layers.some((layer) => card.layers.includes(layer)) ? 1 : 2;
   return all
@@ -293,6 +297,7 @@ function sunsetOptions(options: PackOptions): Parameters<typeof sunsetDocsFor>[1
     root: options.root,
     ...(options.sunsetPackageDir === undefined ? {} : { packageDir: options.sunsetPackageDir }),
     ...(options.services === undefined ? {} : { services: options.services }),
+    ...(options.rules === undefined ? {} : { rules: options.rules }),
   };
 }
 
@@ -333,7 +338,10 @@ export function pack(card: Card, model: ModelEntry, options: PackOptions): PackO
 
   // Rules: capped at 10 and at the part's budget.
   const rules: string[] = ["## Rules that apply to this card"];
-  for (const rule of pickRules(card, packs, sunsetIds).filter((r) => !offIds(r))) {
+  for (const rule of pickRules(card, packs, sunsetIds, {
+    ...(options.rules === undefined ? {} : { rules: options.rules }),
+    ...(options.services === undefined ? {} : { services: options.services }),
+  }).filter((r) => !offIds(r))) {
     if (countTokens([...rules, ruleLine(rule)].join("\n")) > PART_BUDGETS.rules * usable) break;
     rules.push(ruleLine(rule));
   }

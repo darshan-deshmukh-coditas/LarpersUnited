@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fixturePath } from "../../test/support/paths.js";
 import { FIXTURE_RULES } from "../../test/support/rules-fixture.js";
 import type { Card } from "../core/schemas.js";
@@ -16,7 +16,7 @@ import {
   type PackOptions,
 } from "./packer.js";
 import { buildRepoMap, type RepoMap } from "./repo-map.js";
-import { rulesFromList, setRulesSource, type RuleCard } from "./rules-port.js";
+import type { RuleCard } from "../rules/types.js";
 
 const ROOT = fixturePath("codisoc-mini");
 const PKG = fixturePath("sunset-pkg");
@@ -57,16 +57,10 @@ let base: PackOptions;
 beforeAll(async () => {
   cacheDir = mkdtempSync(path.join(os.tmpdir(), "factory-packer-"));
   map = await buildRepoMap(ROOT, { cacheDir });
-  base = { root: ROOT, map, sunsetPackageDir: PKG, secrets: [] };
+  base = { root: ROOT, map, sunsetPackageDir: PKG, secrets: [], rules: FIXTURE_RULES };
 });
 afterAll(() => {
   rmSync(cacheDir, { recursive: true, force: true });
-});
-beforeEach(() => {
-  setRulesSource(rulesFromList(FIXTURE_RULES));
-});
-afterEach(() => {
-  setRulesSource(undefined);
 });
 
 const fitted = (outcome: ReturnType<typeof pack>) => {
@@ -184,9 +178,11 @@ describe("M10.T08 rules", () => {
       checkerKind: "reviewer",
       layers: ["route"],
       pack: "backend",
+      file: "fixture/backend.md",
     }));
-    setRulesSource(rulesFromList(many));
-    expect(partText(fitted(pack(card(), SMALL, base)), "rules").match(/^- \[/gm)).toHaveLength(10);
+    expect(
+      partText(fitted(pack(card(), SMALL, { ...base, rules: many })), "rules").match(/^- \[/gm),
+    ).toHaveLength(10);
   });
 
   it("the planner's ruleIds come first", () => {
