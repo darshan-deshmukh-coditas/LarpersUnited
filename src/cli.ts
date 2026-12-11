@@ -2,8 +2,11 @@
 /**
  * Factory CLI (M01, spec §0 "Hands off", §8): `factory run | status | answer | resume`.
  *
- * There is no command that edits code. In M01, `run` and `resume` drive the state machine with
- * no-op stations; M14 plugs in the real ones. `status` prints `state.json` raw until M13.
+ * There is no command that edits code. `run` and `resume` drive the state machine; started as the
+ * `factory` binary they use the real line (M14 `defaultLine`), spawn the status reporter (M13) and,
+ * unless cut-3 is applied, the dashboard. `resume` first resets cards interrupted mid-build to their
+ * start commit. `answer` re-queues the cards the question paused. `status` prints `state.json` raw
+ * until M13.
  */
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
@@ -13,8 +16,13 @@ import { config, loadConfig, setConfig } from "./core/config.js";
 import { DEFAULT_INDEX_FILE, RunIndex } from "./core/run-index.js";
 import { RunStore, runsDir } from "./core/run-store.js";
 import { systemClock, type Station } from "./core/station.js";
+import { defaultLine } from "./orchestrator/line.js";
+import { answerQuestion } from "./orchestrator/questions.js";
+import { resetInterruptedCards } from "./orchestrator/resume.js";
 import { runPipeline, type PipelineResult } from "./orchestrator/state-machine.js";
 import { noopStations } from "./orchestrator/stations.js";
+// STUB(M13): swap for `./status/index.js` when M13 merges.
+import { spawnReporter, startDashboard, writeRunReport } from "./orchestrator/stubs/m13-status.js";
 import { EventLog } from "./status/events.js";
 
 export const COMMANDS = ["run", "status", "answer", "resume"] as const;
@@ -25,8 +33,18 @@ export interface CliDeps {
   indexFile?: string;
   out?: (text: string) => void;
   err?: (text: string) => void;
-  /** The station list; M14 passes the real one. Default: no-op stations. */
+  /** The station list. Default: no-op stations (the binary passes `line`). */
   stations?: () => Station[];
+  /** The station list for one run (M14 `defaultLine`); wins over `stations`. */
+  line?: (store: RunStore, events: EventLog) => Station[];
+  /** Start the status reporter at `run` and `resume` (M13). */
+  reporter?: (store: RunStore) => { stop(): void };
+  /** Start the dashboard when `dashboard.enabled` (M13, cut-3). */
+  dashboard?: (store: RunStore) => Promise<{ close(): Promise<void> }>;
+  /** Write `RUN_REPORT.md` when a run stops early (M13). */
+  report?: (store: RunStore) => Promise<void>;
+  /** Where card worktrees live, for `resume`'s reset. Default `<factory>/var/worktrees`. */
+  worktreesRoot?: string;
 }
 
 /** An error the user can fix; printed without a stack. */
@@ -36,7 +54,8 @@ export function buildProgram(deps: CliDeps = {}): Command {
   const out = deps.out ?? ((text: string) => process.stdout.write(text));
   const err = deps.err ?? ((text: string) => process.stderr.write(text));
   const index = new RunIndex(deps.indexFile ?? DEFAULT_INDEX_FILE);
-  const stations = deps.stations ?? noopStations;
+  const stations = (store: RunStore, events: EventLog): Station[] =>
+    deps.line ? deps.line(store, events) : (deps.stations ?? noopStations)();
 
   const program = new Command("factory")
     .description("Free-model dark software factory")
@@ -65,7 +84,7 @@ export function buildProgram(deps: CliDeps = {}): Command {
       store.writeText("PROBLEM.md", readFileSync(problemFile, "utf8"));
       index.record({ runId: store.runId, target: store.target, startedAt: store.loadState().startedAt });
       out(`run ${store.runId} in ${store.dir}\n`);
-      await drive(store, stations(), out);
+      await drive(store, stations, out, deps);
     });
 
   program
@@ -86,19 +105,16 @@ export function buildProgram(deps: CliDeps = {}): Command {
     .option("--target <path>", "look in this target repo instead of the run index")
     .action((questionId: string, text: string, options: { target?: string }) => {
       const store = findQuestion(index, questionId, options.target);
-      const answeredAt = new Date().toISOString();
-      store.updateState((state) => ({
-        ...state,
-        questions: state.questions.map((q) => (q.id === questionId ? { ...q, answer: text, answeredAt } : q)),
-      }));
-      const station = store.loadState().questions.find((q) => q.id === questionId)?.station ?? "understand";
       const events = EventLog.open(store.eventsFile);
+      let requeued: string[];
       try {
-        events.append({ runId: store.runId, station, type: "question.answered", data: { questionId, text } });
+        ({ requeued } = answerQuestion({ store, events }, questionId, text));
       } finally {
         events.close();
       }
-      out(`answered ${questionId} in run ${store.runId}\n`);
+      out(
+        `answered ${questionId} in run ${store.runId}${requeued.length > 0 ? `; re-queued ${requeued.join(", ")}` : ""}\n`,
+      );
     });
 
   program
@@ -109,18 +125,42 @@ export function buildProgram(deps: CliDeps = {}): Command {
     .action(async (runId: string, options: { target?: string }) => {
       const store = locate(index, runId, options.target);
       out(`resume ${store.runId} from ${store.loadState().station}\n`);
-      await drive(store, stations(), out);
+      const events = EventLog.open(store.eventsFile);
+      try {
+        const reset = await resetInterruptedCards(
+          store,
+          events,
+          deps.worktreesRoot === undefined ? {} : { worktreesRoot: deps.worktreesRoot },
+        );
+        if (reset.length > 0) out(`reset ${reset.join(", ")} to their start commit\n`);
+      } finally {
+        events.close();
+      }
+      await drive(store, stations, out, deps);
     });
 
   return program;
 }
 
-async function drive(store: RunStore, stations: Station[], out: (text: string) => void): Promise<void> {
+async function drive(
+  store: RunStore,
+  stations: (store: RunStore, events: EventLog) => Station[],
+  out: (text: string) => void,
+  deps: CliDeps,
+): Promise<void> {
   const events = EventLog.open(store.eventsFile);
+  const reporter = deps.reporter?.(store);
+  const dashboard =
+    deps.dashboard && config().factory.dashboard.enabled
+      ? await deps.dashboard(store).catch(() => undefined)
+      : undefined;
   let result: PipelineResult;
   try {
-    result = await runPipeline({ store, events, config: config(), clock: systemClock }, stations);
+    result = await runPipeline({ store, events, config: config(), clock: systemClock }, stations(store, events));
+    if (result.status === "failed") await deps.report?.(store).catch(() => undefined);
   } finally {
+    reporter?.stop();
+    await dashboard?.close();
     events.close();
   }
   if (result.status === "failed") {
@@ -222,4 +262,12 @@ function isEntryScript(): boolean {
   }
 }
 
-if (isEntryScript()) process.exitCode = await main(process.argv.slice(2));
+/** What the `factory` binary runs with: the real line, the reporter, the dashboard and the report. */
+export const BINARY_DEPS: CliDeps = {
+  line: (store, events) => defaultLine(store, events, config()),
+  reporter: (store) => spawnReporter(store),
+  dashboard: (store) => startDashboard(store),
+  report: writeRunReport,
+};
+
+if (isEntryScript()) process.exitCode = await main(process.argv.slice(2), BINARY_DEPS);

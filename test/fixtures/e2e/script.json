@@ -1,0 +1,48 @@
+{
+  "about": "Recorded fake-LLM answers for the M14 end-to-end run (M14.T18, M14.T19). Each station is matched by the first words of its system prompt. The spec writer and judge answer with test/fixtures/problems/items-filter.spec.md as JSON; the coder applies test/fixtures/problems/items-filter.patch plus the test below.",
+  "stations": {
+    "spec": { "systemStartsWith": ["You are a spec writer", "You are the spec judge"], "answer": "items-filter.spec.md" },
+    "planner": {
+      "systemStartsWith": ["You are the planner"],
+      "answer": {
+        "cards": [
+          {
+            "id": "C-1",
+            "title": "Filter items by q on the API and the page",
+            "kind": "build",
+            "criteria": ["AC-1", "AC-2", "AC-3", "AC-4", "AC-5", "AC-6"],
+            "layers": ["route", "page"],
+            "allowedFiles": ["server/app.ts", "server/app.test.ts", "src/ItemsPage.tsx"],
+            "targetSymbols": ["createApp", "ItemsPage"],
+            "nearestPattern": "server/app.ts",
+            "ruleIds": [],
+            "testCommand": "npm test",
+            "dependsOn": [],
+            "priority": 100,
+            "contextTier": "S"
+          }
+        ]
+      }
+    },
+    "plan-checker": { "systemStartsWith": ["You check a task-card plan"], "answer": { "problems": [] } },
+    "test-author": {
+      "systemStartsWith": ["You are the sealed test author"],
+      "answer": {
+        "files": [
+          {
+            "path": "api/filter.test.ts",
+            "criteria": ["AC-1", "AC-2", "AC-3", "AC-4", "AC-5", "AC-6"],
+            "content": "import request from \"supertest\";\nimport { describe, expect, it } from \"vitest\";\nimport { createApp } from \"../../server/app.js\";\ndescribe(\"AC-3 and AC-4\", () => {\n  it(\"narrows the list to items whose name contains q, ignoring case\", async () => {\n    const res = await request(createApp()).get(\"/api/items?q=ALP\");\n    expect(res.status).toBe(200);\n    expect(res.body.items.map((i: { name: string }) => i.name)).toEqual([\"Alpha\"]);\n  });\n  it(\"returns every item with no q\", async () => {\n    const res = await request(createApp()).get(\"/api/items\");\n    expect(res.body.items).toHaveLength(3);\n  });\n});\n"
+          }
+        ]
+      }
+    },
+    "coder": {
+      "patch": "items-filter.patch",
+      "edits": {
+        "server/app.test.ts": "import request from \"supertest\";\nimport { describe, expect, it } from \"vitest\";\nimport { createApp, ITEMS } from \"./app.js\";\n\ndescribe(\"GET /api/items\", () => {\n  it(\"returns the items as JSON\", async () => {\n    const res = await request(createApp()).get(\"/api/items\");\n    expect(res.status).toBe(200);\n    expect(res.body).toEqual({ items: ITEMS });\n  });\n\n  it(\"filters by q, ignoring case\", async () => {\n    const res = await request(createApp()).get(\"/api/items?q=bet\");\n    expect(res.status).toBe(200);\n    expect(res.body.items.map((i: { name: string }) => i.name)).toEqual([\"Beta\"]);\n  });\n});\n"
+      },
+      "reply": { "status": "done", "why": "Added the q filter to GET /api/items and the filter box on the items page, with a test.", "evidence": { "files": ["server/app.ts", "server/app.test.ts", "src/ItemsPage.tsx"] } }
+    }
+  }
+}

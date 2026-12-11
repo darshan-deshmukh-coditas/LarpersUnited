@@ -1,0 +1,45 @@
+# Factory run settings (plans README "Config"; M14.02). Models live in models.yaml.
+# Every key is validated by FactoryConfigSchema in src/core/config.ts: an unknown key stops the run.
+
+run:
+  # Length of the afternoon window in minutes, for the run clock (spec §5, open question 5).
+  windowMinutes: 240
+  # At 70% the queue only takes fix cards for failing sealed tests; at 90% the line freezes and ships.
+  focusAt: 0.7
+  freezeAt: 0.9
+  # Rounds of fix cards (integration, acceptance, rollback) before the line ships what it has.
+  maxFixLoops: 3
+
+# Run-wide ceilings. Going over either one freezes the line (§5).
+ceilings:
+  runTokens: 20000000
+  runMinutes: 240
+
+# Per-card ceilings. Going over moves the card to the next ladder rung or parks it (§5).
+card:
+  maxTokens: 200000
+  maxMinutes: 20
+  maxAttempts: 5
+
+# Optional Coditas services: auto follows the credentials in .env.
+services:
+  potato: auto
+  sunset: auto
+
+# Cut flags (plans README "Cut list").
+spec:
+  council: true # cut-1
+reviewers:
+  ui:
+    enabled: true # cut-2
+dashboard:
+  enabled: true # cut-3
+queue:
+  parallel: false # cut-4: one card at a time until the rehearsal proves parallel safe
+  concurrency: 2
+  answerWaitMinutes: 60
+harness:
+  lighthouse: true # cut-5
+release:
+  watch:
+    enabled: true # cut-6

@@ -88,7 +88,8 @@ describe("factory config", () => {
   it("uses defaults when the file is missing", () => {
     const config = loadConfig({ envFile, configFile: missingConfig(), env: {} });
     expect(config.factory.card.maxAttempts).toBe(5);
-    expect(config.factory.queue.parallel).toBeGreaterThanOrEqual(1);
+    expect(config.factory.queue.parallel).toBe(false);
+    expect(config.factory.queue.concurrency).toBeGreaterThanOrEqual(1);
   });
 
   it("reads overrides from YAML and keeps the other defaults", async () => {

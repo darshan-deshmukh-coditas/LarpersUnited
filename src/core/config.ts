@@ -49,6 +49,12 @@ export const FactoryConfigSchema = z.strictObject({
     .strictObject({
       /** Length of the afternoon window, for the run clock (§5). Unset means no clock. */
       windowMinutes: z.number().positive().optional(),
+      /** Share of the window after which the queue only takes fix cards for failing sealed tests (§5). */
+      focusAt: z.number().gt(0).lt(1).default(0.7),
+      /** Share of the window after which the line freezes: no new cards, then ship (§5). */
+      freezeAt: z.number().gt(0).max(1).default(0.9),
+      /** Times integration, acceptance or release may send fix cards back to build before the line ships as is. */
+      maxFixLoops: z.number().int().nonnegative().default(3),
     })
     .prefault({}),
   ceilings: z
@@ -80,8 +86,16 @@ export const FactoryConfigSchema = z.strictObject({
       sunset: z.enum(["auto", "on", "off"]).default("auto"),
     })
     .prefault({}),
-  /** Cards built at once. 1 is cut-4 (one card at a time). */
-  queue: z.strictObject({ parallel: z.number().int().positive().default(2) }).prefault({}),
+  queue: z
+    .strictObject({
+      /** Parallel cards (cut-4). Off means one card at a time. */
+      parallel: z.boolean().default(false),
+      /** Cards built at once per model pool when `parallel` is on. */
+      concurrency: z.number().int().positive().default(2),
+      /** How long the queue waits for an answer when only paused cards are left; then they park. */
+      answerWaitMinutes: z.number().positive().default(60),
+    })
+    .prefault({}),
   harness: z
     .strictObject({
       lighthouse: z.boolean().default(true),
