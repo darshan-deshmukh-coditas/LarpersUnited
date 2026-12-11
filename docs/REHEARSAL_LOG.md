@@ -45,8 +45,14 @@ Target: `C:\Users\Coditas-Admin\Desktop\factory-rehearsal\sample-app` (fresh git
 | 21:15 | understand | stopped: "registry 401" — `npm-login.sh` needs username/password; we only have a `~/.npmrc` token | preflight skips the login when `~/.npmrc` has the token |
 | 21:19 | understand → specify | preflight passed | — |
 | 21:22 | specify | stopped: "No model available in pool think-L": both spec drafts were written (Nemotron@openrouter, Kimi@nvidia), the judge call failed (Kimi HTTP 503 queue limit, Nemotron 60 s timeout) | think-L 3 → 6 models (gpt-oss-120b@groq, Mistral Large@nvidia, GLM@nvidia); resumed |
+| 21:26 | specify → plan | spec written (4 verbatim ACs, correct). Judge raised 7 `spec-conflict` questions: Kimi's draft (envelope 0005) invented a login feature; Nemotron's draft was on-topic. The spec followed Nemotron. | answered all 7 from the dashboard API in favour of the item-count draft; run kept going |
+| 21:29 | plan | stopped: "sealed tests: No model available in pool think-M". The test author must differ in family from every coder; adding Kimi/GLM/gpt-oss to code-S had banned those families, leaving Gemini/Nemotron@openrouter/Mistral, all down (503, 60 s timeouts) | added `nvidia/nemotron-3-ultra-550b-a55b@nvidia` (family nemotron) and `qwen/qwen3.8-27b@groq` (family qwen) plus Gemini 4 to think-M; resumed |
 
 Model responses seen in this run (`cost.jsonl`): Mistral Large ok in 20 s; gemma-4@google server error; GLM-5.3@nvidia 60 s timeout; Kimi@nvidia ok once (42 s, 1273 tokens out) and 503 twice; Nemotron Ultra@openrouter ok once (24 s) then a 60 s timeout.
+
+**Lesson:** a draft can drift off-topic (Kimi wrote a login spec for an item-count problem). The judge should drop a draft that does not cover the problem's sentences instead of turning every difference into a question. Follow-up.
+
+**Lesson:** widening the coder pool shrinks the test-author pool (family rule). Keep coder and tester families disjoint on purpose, with several families on each side.
 
 **Lesson:** free providers fail often and unpredictably. Every pool needs 5–6 models across 3+ providers.
 

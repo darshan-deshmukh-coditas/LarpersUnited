@@ -147,6 +147,20 @@ models:
       caps: { tools: true, vision: false, toolChoice: true, jsonMode: true },
     }
 
+  - {
+      id: "nvidia/nemotron-3-ultra-550b-a55b",
+      provider: nvidia,
+      family: nemotron,
+      context: 128000,
+      caps: { tools: true, vision: false, toolChoice: true, jsonMode: true },
+    }
+  - {
+      id: "qwen/qwen3.8-27b",
+      provider: groq,
+      family: qwen,
+      context: 128000,
+      caps: { tools: true, vision: false, toolChoice: true, jsonMode: true },
+    }
 pools:
   think-L:
     [
@@ -165,6 +179,9 @@ pools:
       "openai/gpt-oss-120b@groq",
       "nvidia/nemotron-3-ultra-550b-a55b:free@openrouter",
       "mistralai/mistral-large-4-1t-a52b@nvidia",
+      "nvidia/nemotron-3-ultra-550b-a55b@nvidia",
+      "qwen/qwen3.8-27b@groq",
+      gemini-4-hydrogen@google,
     ]
   code-S:
     [
