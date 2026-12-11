@@ -41,7 +41,7 @@ Every session: read this file first, and update it before you stop (what changed
 
 ## Rehearsal (live run) — in progress
 
-- **Run:** `20261211-154158-b9fcaa`.
+- **Run:** `20261211-164736-66892c` (fresh at 22:20; the first run, `20261211-154158-b9fcaa`, was abandoned with every card parked: see the log).
 - **Target:** `C:\Users\Coditas-Admin\Desktop\factory-rehearsal\sample-app` (a git copy of `test/fixtures/sample-app`).
 - **Problem:** `demo/01-item-count/PROBLEM.md`.
 - **Steps:**
