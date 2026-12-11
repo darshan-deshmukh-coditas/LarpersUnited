@@ -95,6 +95,7 @@ export function SimpleView({
   onStop?: () => void;
 }) {
   const openQs = detail.questions.filter((q) => q.open);
+  const [card, setCard] = useState<string | null>(null);
   const showReport = detail.lifecycle === "done" || detail.reportExists;
   const { data: report } = useJson<ReportView>(fetcher, showReport ? urls.report(detail.runId) : null, [
     detail.lifecycle,
@@ -193,6 +194,18 @@ export function SimpleView({
           )}
         </Panel>
       </div>
+
+      {detail.cards.length > 0 && (
+        <Panel
+          title="Work board"
+          help="Each card is one small task. Cards move left to right as an agent builds, reviews and commits them. Click a card for details."
+        >
+          <CardsBoard cards={detail.cards} onCard={setCard} simple />
+        </Panel>
+      )}
+      {card && (
+        <CardDrawer runId={detail.runId} cardId={card} fetcher={fetcher} onClose={() => setCard(null)} />
+      )}
 
       {report && (
         <Panel title={report.written ? "Final report" : "Report so far"}>
@@ -537,7 +550,54 @@ function Overview({
 
 const COLUMNS: CardStatus[] = ["queued", "building", "review", "paused", "committed", "parked"];
 
-function CardsBoard({ cards, onCard }: { cards: CardRow[]; onCard: (id: string) => void }) {
+/** Who holds a card right now, Multica-style: the agent role for its column, and the model. */
+export function assigneeOf(c: CardRow): { role: string; model?: string; tone: string } {
+  const model = c.model ? shortModel(c.model) : undefined;
+  const withModel = (role: string, tone: string) => (model ? { role, model, tone } : { role, tone });
+  switch (c.status) {
+    case "building":
+      return withModel(c.kind === "fix" ? "Fixer" : "Coder", "info");
+    case "review":
+      return { role: "Reviewer", tone: "info" };
+    case "committed":
+      return withModel("Done", "ok");
+    case "paused":
+      return { role: "You", tone: "warn" };
+    case "parked":
+      return { role: "Parked", tone: "bad" };
+    default:
+      return { role: "Unassigned", tone: "muted" };
+  }
+}
+
+/** `z-ai/glm-5.3-flash@nvidia` → `glm-5.3-flash`. */
+export function shortModel(ref: string): string {
+  const id = ref.split("@")[0] ?? ref;
+  return id.slice(id.lastIndexOf("/") + 1);
+}
+
+function AssigneeChip({ card }: { card: CardRow }) {
+  const a = assigneeOf(card);
+  return (
+    <span className={`assignee tone-${a.tone}`} title={a.model ? `${a.role} · ${card.model ?? ""}` : a.role}>
+      <span className="avatar" aria-hidden="true">
+        {a.role.charAt(0)}
+      </span>
+      <span>{a.role}</span>
+      {a.model && <span className="assignee-model">{a.model}</span>}
+    </span>
+  );
+}
+
+function CardsBoard({
+  cards,
+  onCard,
+  simple = false,
+}: {
+  cards: CardRow[];
+  onCard: (id: string) => void;
+  simple?: boolean;
+}) {
   if (cards.length === 0) return <Empty>No cards yet. The planner makes them at station 3.</Empty>;
   return (
     <section aria-label="Cards board" className="board">
@@ -563,19 +623,22 @@ function CardsBoard({ cards, onCard }: { cards: CardRow[]; onCard: (id: string) 
                       )}
                     </span>
                     <span className="card-title">{c.title}</span>
-                    <span className="card-meta">
-                      {c.model && <span>{c.model}</span>}
-                      {c.rung !== undefined && <span title={RUNGS[c.rung]}>rung {c.rung}</span>}
-                      {c.attempts > 0 && <span>{c.attempts} att.</span>}
-                      {c.lastGate && (
-                        <span className={c.lastGate.ok ? "ok" : "bad"}>
-                          {c.lastGate.gate} {c.lastGate.ok ? "✓" : "✗"}
-                        </span>
-                      )}
-                      {c.findings.blocker + c.findings.major > 0 && (
-                        <span className="bad">{c.findings.blocker + c.findings.major} findings</span>
-                      )}
-                    </span>
+                    <AssigneeChip card={c} />
+                    {!simple && (
+                      <span className="card-meta">
+                        {c.model && <span>{c.model}</span>}
+                        {c.rung !== undefined && <span title={RUNGS[c.rung]}>rung {c.rung}</span>}
+                        {c.attempts > 0 && <span>{c.attempts} att.</span>}
+                        {c.lastGate && (
+                          <span className={c.lastGate.ok ? "ok" : "bad"}>
+                            {c.lastGate.gate} {c.lastGate.ok ? "✓" : "✗"}
+                          </span>
+                        )}
+                        {c.findings.blocker + c.findings.major > 0 && (
+                          <span className="bad">{c.findings.blocker + c.findings.major} findings</span>
+                        )}
+                      </span>
+                    )}
                   </button>
                 </li>
               ))}

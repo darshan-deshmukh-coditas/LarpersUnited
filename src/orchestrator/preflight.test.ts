@@ -77,6 +77,7 @@ function fakes(order: string[], over: Partial<PreflightDeps> = {}): PreflightDep
 let fx: LineFixture | undefined;
 const temp: string[] = [];
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await fx?.cleanup();
   fx = undefined;
   for (const d of temp.splice(0)) rmSync(d, { recursive: true, force: true });
@@ -227,6 +228,8 @@ describe("services off (M14.T21)", () => {
   });
 
   it("sunset: on with no account stops the run naming the missing vars", async () => {
+    // No ~/.npmrc token either: point npm's user config at a file that does not exist.
+    vi.stubEnv("NPM_CONFIG_USERCONFIG", path.join(os.tmpdir(), "factory-no-npmrc"));
     fx = await lineFixture({ env: {}, factory: { services: { sunset: "on", potato: "off" } } });
     const order: string[] = [];
     const result = await createPreflightStation(fakes(order)).run(fx.ctx);

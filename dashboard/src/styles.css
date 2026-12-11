@@ -1037,3 +1037,49 @@ caption {
   border-radius: 8px;
   overflow-x: auto;
 }
+
+/* Multica-style assignee chip on card tiles */
+.assignee {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text);
+  max-width: 100%;
+}
+.assignee .avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--bg);
+  background: currentColor;
+  flex: none;
+}
+.assignee .avatar {
+  color: var(--bg);
+}
+.assignee.tone-ok .avatar {
+  background: var(--ok, #3fb950);
+}
+.assignee.tone-info .avatar {
+  background: var(--accent, #58a6ff);
+}
+.assignee.tone-warn .avatar {
+  background: var(--warn, #d29922);
+}
+.assignee.tone-bad .avatar {
+  background: var(--bad, #f85149);
+}
+.assignee.tone-muted .avatar {
+  background: var(--muted, #8b949e);
+}
+.assignee-model {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
