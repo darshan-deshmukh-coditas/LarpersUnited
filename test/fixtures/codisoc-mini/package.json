@@ -1,0 +1,12 @@
+{
+  "name": "codisoc-mini",
+  "private": true,
+  "workspaces": [
+    "apps/backend",
+    "apps/frontend"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p apps/backend --noEmit && tsc -p apps/frontend --noEmit",
+    "test": "echo no tests"
+  }
+}

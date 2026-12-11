@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -201,7 +201,6 @@ describe("test author station (M08.05)", () => {
         if (f.endsWith("events.db") || f.includes("events.db-")) continue;
         expect(readFileSync(f, "utf8"), f).not.toContain("toHaveLength");
       }
-      void writeFileSync;
       removeVault(vault);
     },
     LONG,
