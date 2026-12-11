@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -211,7 +211,6 @@ describe("integration station (M08.07, M08.08)", () => {
           expect(everything, line).not.toContain(line.replaceAll('"', '\\"'));
         }
       }
-      void readFileSync;
       removeVault(s.vault);
     },
     LONG,

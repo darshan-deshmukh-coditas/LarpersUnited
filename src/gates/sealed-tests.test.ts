@@ -11,7 +11,6 @@ import {
   assertRed,
   DEFAULT_VAULT_ROOT,
   readManifest,
-  removeVault,
   runSealed,
   vaultDir,
   verifyVault,
