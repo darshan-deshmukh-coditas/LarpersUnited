@@ -89,3 +89,13 @@ C-01 was coded by Haiku and passed on to review: three Haiku review calls of 13�
 ## 22:08 — retry left Haiku
 
 C-01 failed review and was split into C-01.1 and C-01.2. On its retry, C-01.1 went to the free DeepSeek coder (OpenCode, 220 s, ok), because the ladder switches family on a retry. Added a second Haiku coder entry in its own family (`claude-coder-b`) so retries stay on Haiku. It takes effect at the next resume; the running process was not interrupted. Claude spend: $0.07 over 23 calls.
+
+## 22:20 — every card parked by review; watcher missed it
+
+- **What happened:** C-01.1 was parked after its whole escalation ladder ran out; C-02 to C-04 and C-01.2 were parked behind it, and a fix card F-1 was being built. The process stayed alive, so the old watcher (which woke only when the process ended) never fired. The user noticed the open question first.
+- **Root cause:** a rules mismatch. The standards reviewer applies Coditas backend rules: BE-CONV-01 (send through ResponseWrapper) and BE-DOCS-01 (OpenAPI docs). The tests reviewer wants 401/403/400 tests on every HTTP route. The plain sample app follows none of these, so every diff fails review as "major", whichever coder wrote it.
+- **Fixes:**
+  - Test mode (`FACTORY_TEST_CLAUDE=1`): only **blocker** findings block a card; major findings are kept as notes (`src/agents/reviewers/types.ts` `isBlocking`).
+  - The watcher (`factory-rehearsal/watch.sh`) now wakes on a new open question, on the process ending, or after 10 minutes with no model call.
+  - Open questions answered "retry"; the run was stopped and resumed on the new build.
+- **Follow-up (real fix):** the rule packs must follow the target app. Apply Codisoc backend/frontend packs only to Codisoc apps, the same as Sunset UI.

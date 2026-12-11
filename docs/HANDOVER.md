@@ -4,6 +4,8 @@ Last updated: 2026-12-11, about 22:00 IST. Branch: `integrate-real-modules`. Mer
 
 **For Mohit (morning of 2026-12-12):** Gaurav went to sleep about 22:05 with the rehearsal running unattended. Claude Code kept watching it on autopilot (it wakes only when the run stops or ends), fixed whatever it could, and logged each step in `docs/REHEARSAL_LOG.md`. Start there: the last entries say where the run got to. If the run is stopped, read the end of `logs/factory.log` in the run folder, fix or answer, then resume (see "Steer the run" below). The dashboard is at http://127.0.0.1:4317, if the home server is still up; otherwise run `node dist/status/home.js`.
 
+**Demo-day requirement (from Gaurav):** while the live run is going, progress updates must be sent to the committee at a set interval. The run must not sit on a question unnoticed: the watcher must wake on questions, and a periodic status line must go out. The reporter already writes `status.md` in the run folder every few minutes; we still need to decide how it reaches the committee (channel and interval) and to test it.
+
 Every session: read this file first, and update it before you stop (what changed, what is running, what is next). The run-by-run detail lives in `docs/REHEARSAL_LOG.md`.
 
 ## Environment gotchas (read before running anything)
@@ -67,6 +69,8 @@ The user approved it so that the rehearsal proves the happy path, i.e. that the 
   - **no Opus**; the user wants their usage kept low.
 - **Coder:** Haiku runs as `claude -p` in the card's worktree, with Read, Edit, Write, Glob, Grep and npm/npx/node Bash. It has its own family `claude-coder` so the Haiku reviewer is still allowed: a test shortcut around the family rule.
 - **Normally:** the "no Claude at run time" rule still holds. `models.yaml` refuses Claude, and the pitch promises that.
+- **Test mode also relaxes review:** only blocker findings block a card; major findings become notes. The rule packs assume Codisoc conventions that the sample app lacks (see the 22:20 entry in the log).
+- **Watcher:** `C:\Users\Coditas-Admin\Desktop\factory-rehearsal\watch.sh` wakes on a new question, on the process ending, or after 10 minutes idle. Run it in the background.
 - **Before the demo:** set `FACTORY_TEST_CLAUDE=` (empty) and delete `var/claude-test-spend.json`.
 
 ## Next (in order)
@@ -89,6 +93,8 @@ The user approved it so that the rehearsal proves the happy path, i.e. that the 
    - Close the questions dialog on Escape.
    - Fix preflight showing "Done" when it stopped the run.
 5. **Factory fixes found in the rehearsal:**
+   - rule packs (backend/frontend Codisoc rules, the reviewer's 401/403 checks) must follow the target app, not apply to every app;
+   - the dashboard and the watcher must surface an open question immediately, and the demo needs periodic progress updates to the committee;
    - the spec judge should drop off-topic drafts instead of raising questions;
    - Sunset should follow the target app (whether it depends on `@coditas-ai/sunset-ui`), not a global switch;
    - check the suspicious sealed test `api/user.test.ts`, which has no criteria;

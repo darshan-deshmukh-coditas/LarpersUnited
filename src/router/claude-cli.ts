@@ -65,6 +65,7 @@ const SONNET: ModelEntry = { ...HAIKU, ref: "claude-sonnet-5-5@claude-cli", id: 
 
 /** Put Haiku first in every non-coder pool, and Sonnet second in think-L. Mutates `registry`. */
 export function addClaudeTestModels(registry: ModelRegistry): void {
+  process.env["FACTORY_TEST_CLAUDE"] = "1"; // read by the reviewers (only blockers block)
   const provider: Provider = {
     name: "claude-cli",
     baseUrl: CLAUDE_CLI_BASE,

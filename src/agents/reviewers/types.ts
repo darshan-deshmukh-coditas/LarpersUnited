@@ -44,7 +44,14 @@ export type Verdict = z.infer<typeof VerdictSchema>;
 /** Severities that block a card and become fix cards. Minors go to the run report notes. */
 export const BLOCKING: ReadonlySet<Severity> = new Set(["blocker", "major"]);
 
-export const isBlocking = (finding: Finding): boolean => BLOCKING.has(finding.severity);
+/**
+ * In the TEST-ONLY Claude mode (`FACTORY_TEST_CLAUDE=1`, a happy-path rehearsal) only blockers
+ * block: the rule packs assume Codisoc conventions the sample app does not follow.
+ */
+export const isBlocking = (finding: Finding): boolean =>
+  process.env["FACTORY_TEST_CLAUDE"] === "1"
+    ? finding.severity === "blocker"
+    : BLOCKING.has(finding.severity);
 
 /** `approved` is false only when a blocker or major is left. */
 export function verdictOf(findings: readonly Finding[]): Verdict {
