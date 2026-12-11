@@ -85,3 +85,7 @@ Plan passed on Haiku (4 cards). The build started on the free OpenCode coders; p
 ## 21:57 — Haiku coder works; autopilot
 
 C-01 was coded by Haiku and passed on to review: three Haiku review calls of 13–25 s, and the largest prompt was 58k tokens in. Claude spend: $0.05 over 14 calls. The user went to sleep; Claude Code watches the run on autopilot from here and logs only the stops and the end.
+
+## 22:08 — retry left Haiku
+
+C-01 failed review and was split into C-01.1 and C-01.2. On its retry, C-01.1 went to the free DeepSeek coder (OpenCode, 220 s, ok), because the ladder switches family on a retry. Added a second Haiku coder entry in its own family (`claude-coder-b`) so retries stay on Haiku. It takes effect at the next resume; the running process was not interrupted. Claude spend: $0.07 over 23 calls.

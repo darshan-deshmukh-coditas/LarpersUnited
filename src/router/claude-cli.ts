@@ -54,6 +54,13 @@ const CODER: ModelEntry = {
   provider: "claude-coder",
   family: "claude-coder",
 };
+/** A second Haiku coder in another family, so a retry (which must switch family) stays on Haiku. */
+const CODER_B: ModelEntry = {
+  ...HAIKU,
+  ref: "claude-haiku-5-5@claude-coder-b",
+  provider: "claude-coder-b",
+  family: "claude-coder-b",
+};
 const SONNET: ModelEntry = { ...HAIKU, ref: "claude-sonnet-5-5@claude-cli", id: "claude-sonnet-5-5" };
 
 /** Put Haiku first in every non-coder pool, and Sonnet second in think-L. Mutates `registry`. */
@@ -69,15 +76,20 @@ export function addClaudeTestModels(registry: ModelRegistry): void {
   };
   (registry.providers as Map<string, Provider>).set(provider.name, provider);
   (registry.providers as Map<string, Provider>).set("claude-coder", { ...provider, name: "claude-coder" });
+  (registry.providers as Map<string, Provider>).set("claude-coder-b", {
+    ...provider,
+    name: "claude-coder-b",
+  });
   const models = registry.models as Map<string, ModelEntry>;
   models.set(HAIKU.ref, HAIKU);
   models.set(SONNET.ref, SONNET);
   models.set(CODER.ref, CODER);
+  models.set(CODER_B.ref, CODER_B);
   const pools = registry.pools as Map<string, readonly ModelEntry[]>;
   for (const [name, entries] of pools) {
     // The Haiku coder gets its own family so the Haiku reviewer and test author may still run
     // (a test-only shortcut around the family rule; the happy path is what we are checking).
-    if (name === "code-S") pools.set(name, [CODER, ...entries]);
+    if (name === "code-S") pools.set(name, [CODER, CODER_B, ...entries]);
     else pools.set(name, name === "think-L" ? [HAIKU, SONNET, ...entries] : [HAIKU, ...entries]);
   }
 }

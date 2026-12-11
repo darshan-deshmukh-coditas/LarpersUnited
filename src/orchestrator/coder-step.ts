@@ -89,7 +89,7 @@ export async function runCoderStep(
 
   const registry = options.router.registry;
   const session =
-    model.provider === "claude-coder"
+    model.provider.startsWith("claude-coder")
       ? await runClaudeCoder({
           worktree: worktree.dir,
           model: model.id,
