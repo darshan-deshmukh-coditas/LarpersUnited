@@ -1,4 +1,4 @@
-import { Page, PageHeader, Section } from "@coditas-ai/sunset-ui/page";
+import { Page, PageHeader, Section } from "@coditas-ai/sunset-ui";
 
 export function AboutPage() {
   return (
