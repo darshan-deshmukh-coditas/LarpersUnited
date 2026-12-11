@@ -63,42 +63,42 @@ models:
       caps: { tools: true, vision: true, toolChoice: true, jsonMode: true },
     }
   - {
-      id: gemma-4,
+      id: "gemma-4-31b-it",
       provider: google,
       family: gemma,
       context: 128000,
       caps: { tools: false, vision: false, toolChoice: false, jsonMode: false },
     }
   - {
-      id: kimi-k3.1-pro,
+      id: "moonshotai/kimi-k3.1-pro",
       provider: nvidia,
       family: kimi,
       context: 256000,
       caps: { tools: true, vision: false, toolChoice: true, jsonMode: true },
     }
   - {
-      id: glm-5.3-flash,
+      id: "z-ai/glm-5.3-flash",
       provider: nvidia,
       family: glm,
       context: 128000,
       caps: { tools: true, vision: false, toolChoice: true, jsonMode: true },
     }
   - {
-      id: mistral-large-4,
+      id: "mistralai/mistral-large-4-1t-a52b",
       provider: nvidia,
       family: mistral,
       context: 128000,
       caps: { tools: true, vision: false, toolChoice: true, jsonMode: true },
     }
   - {
-      id: "nemotron-3-ultra:free",
+      id: "nvidia/nemotron-3-ultra-550b-a55b:free",
       provider: openrouter,
       family: nemotron,
       context: 128000,
       caps: { tools: true, vision: false, toolChoice: false, jsonMode: false },
     }
   - {
-      id: "gemma-4-31b-it:free",
+      id: "google/gemma-4-31b-it:free",
       provider: openrouter,
       family: gemma,
       context: 128000,
@@ -112,14 +112,14 @@ models:
       caps: { tools: true, vision: true, toolChoice: false, jsonMode: false },
     }
   - {
-      id: gpt-oss-120b,
+      id: "openai/gpt-oss-120b",
       provider: groq,
       family: gpt-oss,
       context: 128000,
       caps: { tools: true, vision: false, toolChoice: true, jsonMode: true },
     }
   - {
-      id: gpt-oss-20b,
+      id: "openai/gpt-oss-20b",
       provider: groq,
       family: gpt-oss,
       context: 128000,
@@ -148,12 +148,12 @@ models:
     }
 
 pools:
-  think-L: [gemini-4-hydrogen@google, kimi-k3.1-pro@nvidia, "nemotron-3-ultra:free@openrouter"]
-  think-M: [kimi-k3.1-pro@nvidia, glm-5.3-flash@nvidia, gemini-3.8-flash@google]
-  code-S: [deepseek-v4.1-flash-free@opencode-zen, glm-5.3-flash@nvidia, glm-4.7-flash@zai]
-  review-M: [mistral-large-4@nvidia, gpt-oss-120b@groq, "gemma-4-31b-it:free@openrouter"]
+  think-L: [gemini-4-hydrogen@google, "moonshotai/kimi-k3.1-pro@nvidia", "nvidia/nemotron-3-ultra-550b-a55b:free@openrouter"]
+  think-M: ["moonshotai/kimi-k3.1-pro@nvidia", "z-ai/glm-5.3-flash@nvidia", gemini-3.8-flash@google]
+  code-S: [deepseek-v4.1-flash-free@opencode-zen, "z-ai/glm-5.3-flash@nvidia", "moonshotai/kimi-k3.1-pro@nvidia", "openai/gpt-oss-120b@groq", glm-4.7-flash@zai]
+  review-M: ["mistralai/mistral-large-4-1t-a52b@nvidia", "openai/gpt-oss-120b@groq", "google/gemma-4-31b-it:free@openrouter"]
   vision: [gemini-3.8-flash@google, "nemotron-3.5-super-vl:free@openrouter"]
-  fast: [gpt-oss-20b@groq, gemma-4@google, glm-4.5-flash@zai]
+  fast: ["openai/gpt-oss-20b@groq", "gemma-4-31b-it@google", glm-4.5-flash@zai]
 
 rules:
   reviewer_family_must_differ_from: coder
