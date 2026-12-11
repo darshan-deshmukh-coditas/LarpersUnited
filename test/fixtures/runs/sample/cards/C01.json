@@ -1,0 +1,14 @@
+{
+  "id": "C01",
+  "title": "Items API route",
+  "kind": "build",
+  "criteria": ["AC-1"],
+  "layers": ["api"],
+  "allowedFiles": ["src/C01.ts"],
+  "targetSymbols": [],
+  "ruleIds": [],
+  "testCommand": "npm test",
+  "dependsOn": [],
+  "priority": 1,
+  "contextTier": "S"
+}

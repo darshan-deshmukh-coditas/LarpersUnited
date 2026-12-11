@@ -3,7 +3,7 @@
  * Factory CLI (M01, spec §0 "Hands off", §8): `factory run | status | answer | resume`.
  *
  * There is no command that edits code. In M01, `run` and `resume` drive the state machine with
- * no-op stations; M14 plugs in the real ones. `status` prints `state.json` raw until M13.
+ * no-op stations; M14 plugs in the real ones. `status` prints the M13 status block.
  */
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
@@ -16,6 +16,8 @@ import { systemClock, type Station } from "./core/station.js";
 import { runPipeline, type PipelineResult } from "./orchestrator/state-machine.js";
 import { noopStations } from "./orchestrator/stations.js";
 import { EventLog } from "./status/events.js";
+import { renderStatus } from "./status/render.js";
+import { buildSnapshot } from "./status/snapshot.js";
 
 export const COMMANDS = ["run", "status", "answer", "resume"] as const;
 export type CommandName = (typeof COMMANDS)[number];
@@ -70,12 +72,12 @@ export function buildProgram(deps: CliDeps = {}): Command {
 
   program
     .command("status")
-    .description("Print the state of a run (the latest one if no id is given)")
+    .description("Print the status block of a run (the latest one if no id is given)")
     .argument("[runId]")
     .option("--target <path>", "look in this target repo instead of the run index")
     .action((runId: string | undefined, options: { target?: string }) => {
       const store = locate(index, runId, options.target);
-      out(readFileSync(store.stateFile, "utf8"));
+      out(renderStatus(buildSnapshot(store.target, store.runId, new Date(), { team: config().factory.team })));
     });
 
   program

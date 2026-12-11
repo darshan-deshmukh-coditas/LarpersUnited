@@ -1,0 +1,16 @@
+{
+  "runId": "20261211-100000-abc123",
+  "target": "__TARGET__",
+  "startedAt": "2026-12-11T10:00:00.000Z",
+  "station": "build",
+  "completed": ["understand", "specify", "plan"],
+  "cards": {
+    "C01": { "status": "committed", "attempts": 1, "model": "m2@p2" },
+    "C02": { "status": "building", "attempts": 2, "model": "m2@p2" },
+    "C03": { "status": "parked", "attempts": 5, "model": "m2@p2", "parkedReason": "ladder exhausted on lint" },
+    "C04": { "status": "queued", "attempts": 0 }
+  },
+  "gates": {},
+  "questions": [],
+  "clock": { "startedAt": "2026-12-11T10:00:00.000Z" }
+}
