@@ -8,6 +8,7 @@ import { z } from "zod";
 import type { StationName } from "../core/schemas.js";
 import { estimateTokens, hasImages, stripUnsupported, type ChatMessage } from "./capabilities.js";
 import { chat, ModelCallError, type ChatResult, type ChatToolCall } from "./client.js";
+import { CLAUDE_CLI_BASE, claudeCliChat } from "./claude-cli.js";
 import type { Budgets } from "./budgets.js";
 import type { Cap, ModelEntry, ModelRegistry } from "./models.js";
 import { pick, type PickOptions } from "./pick.js";
@@ -217,13 +218,21 @@ export class Router {
     );
     const started = Date.now();
     try {
-      const result = await chat({
-        baseUrl: provider.baseUrl,
-        apiKey: this.env[provider.keyEnv],
-        request,
-        timeoutMs: options.timeoutMs ?? this.timeoutMs,
-        ...(this.fetchImpl ? { fetch: this.fetchImpl } : {}),
-      });
+      const result =
+        provider.baseUrl === CLAUDE_CLI_BASE
+          ? await claudeCliChat(
+              model.id,
+              request,
+              Math.max(options.timeoutMs ?? this.timeoutMs, 180_000),
+              this.env,
+            )
+          : await chat({
+              baseUrl: provider.baseUrl,
+              apiKey: this.env[provider.keyEnv],
+              request,
+              timeoutMs: options.timeoutMs ?? this.timeoutMs,
+              ...(this.fetchImpl ? { fetch: this.fetchImpl } : {}),
+            });
       const ms = Date.now() - started;
       const tokensIn = result.usage?.tokensIn ?? estimateTokens(options.messages);
       const tokensOut = result.usage?.tokensOut ?? Math.ceil(result.content.length / 4);

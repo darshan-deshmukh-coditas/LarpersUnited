@@ -23,6 +23,7 @@ import {
   type PotatoStubSettings,
 } from "../release/index.js";
 import { Budgets } from "../router/budgets.js";
+import { addClaudeTestModels } from "../router/claude-cli.js";
 import { loadModels } from "../router/models.js";
 import { Router } from "../router/router.js";
 import { UsageLog } from "../router/usage.js";
@@ -46,6 +47,7 @@ export function openCodeEnv(env: Config["env"]): Record<string, string | undefin
 
 export function makeRouter(store: RunStore, events: EventLog, config: Config): Router {
   const registry = loadModels();
+  if (config.env.FACTORY_TEST_CLAUDE === "1") addClaudeTestModels(registry);
   const budgets = new Budgets(new Map([...registry.providers].map(([name, p]) => [name, p])));
   return new Router({ registry, budgets, log: new UsageLog(store, events), env: config.env });
 }

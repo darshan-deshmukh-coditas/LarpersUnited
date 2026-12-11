@@ -49,6 +49,8 @@ Target: `C:\Users\Coditas-Admin\Desktop\factory-rehearsal\sample-app` (fresh git
 | 21:29 | plan | stopped: "sealed tests: No model available in pool think-M". The test author must differ in family from every coder; adding Kimi/GLM/gpt-oss to code-S had banned those families, leaving Gemini/Nemotron@openrouter/Mistral, all down (503, 60 s timeouts) | added `nvidia/nemotron-3-ultra-550b-a55b@nvidia` (family nemotron) and `qwen/qwen3.8-27b@groq` (family qwen) plus Gemini 4 to think-M; resumed |
 | 21:33 | plan | stopped: "sealed tests: Output is still invalid after one repair: not valid JSON". Qwen@groq answered in 1.5 s (611 tokens) but the JSON was malformed; the one repair call (gpt-oss-20b@groq, 2022 tokens) was malformed too. The raw answer was NOT saved (envelope has only the error) | resumed to retry. Follow-ups: on invalid JSON try the next model in the pool, not only one repair; save the raw model output in the envelope on failure |
 | 21:38 | plan | sealed tests written this time (Mistral Large, but one file `api/user.test.ts` with no criteria: suspicious). Plan failed: "4 problems after one re-plan": every frontend card "names no sunsetComponents", plus a C-SETUP "Set up Sunset UI" card. Cause: `factory.config.yaml` had `sunset: on` (set to accept the `~/.npmrc` token) but the sample app is plain React | `sunset: auto` again (off for this app); resumed. Follow-up: Sunset should follow the target app (does it depend on @coditas-ai/sunset-ui?), not a global switch |
+| 21:43 | plan | sealed tests: "invalid JSON after one repair" again (position 1044). Resumed once; then free models kept timing out (Kimi 60 s twice, Nemotron 60 s) | user approved a TEST-ONLY Claude path (below); run stopped and resumed on it |
+| 21:50 | plan | first Claude call: Haiku 5.5 via `claude -p`, ok in 17.5 s, 2008 tokens out, $0.0017 | — |
 
 Model responses seen in this run (`cost.jsonl`): Mistral Large ok in 20 s; gemma-4@google server error; GLM-5.3@nvidia 60 s timeout; Kimi@nvidia ok once (42 s, 1273 tokens out) and 503 twice; Nemotron Ultra@openrouter ok once (24 s) then a 60 s timeout.
 
@@ -63,3 +65,15 @@ Model responses seen in this run (`cost.jsonl`): Mistral Large ok in 20 s; gemma
 - The questions dialog does not close on Escape.
 - Preflight shows "Done" even when it stopped the run.
 - Only one run can be active at a time; the target design is many runs on one kanban board.
+
+## Test-only Claude path (21:48)
+
+The free providers stopped the run more often than the factory's own logic did. To check that the whole line works, the user approved routing think/review calls to Claude through the local `claude` CLI (their plan), **for testing only**:
+
+- Switch: `FACTORY_TEST_CLAUDE=1` in `.env`. Off by default; the "no Claude at run time" rule (models.ts `assertAllowed`) still holds for `models.yaml` and the demo.
+- Models: Claude Haiku 5.5 first in think-L, think-M, review-M, vision and fast; Claude Sonnet 5.5 second in think-L only. No Opus. code-S unchanged (coders run through OpenCode on free models).
+- Spend cap: `FACTORY_TEST_CLAUDE_MAX_USD` (default $1, list-price estimate from the CLI), tracked in `var/claude-test-spend.json` across resumes. At the cap, or on any CLI usage-limit message, Claude is switched off for good and the router falls back to the free models.
+- Code: `src/router/claude-cli.ts`; hooked in `router.ts` (`send`) and `line.ts` (`makeRouter`).
+- **Before the demo:** set `FACTORY_TEST_CLAUDE=` (empty) and delete `var/claude-test-spend.json`.
+
+Known test breakage to fix: `src/router/pick.test.ts` M02.T05/T06 still expect the old 3-model think-M pool.

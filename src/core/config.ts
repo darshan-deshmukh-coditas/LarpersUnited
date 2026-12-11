@@ -29,6 +29,8 @@ export const ENV_VARS = [
   "GROQ_API_KEY",
   "OPENCODE_API_KEY",
   "ZAI_API_KEY",
+  "FACTORY_TEST_CLAUDE",
+  "FACTORY_TEST_CLAUDE_MAX_USD",
 ] as const;
 export type EnvVar = (typeof ENV_VARS)[number];
 
