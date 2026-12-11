@@ -104,6 +104,17 @@ export function App({ fetcher = defaultFetcher, poster = defaultPoster, pollMs =
     }
   };
 
+  const stop = async () => {
+    if (!runId || !window.confirm("Stop this run? You can resume it later.")) return;
+    try {
+      await poster(urls.stop(runId), {});
+      setNotice("Stopped. Resume it whenever you are ready.");
+      refresh();
+    } catch (e) {
+      setNotice(`Could not stop: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
   return (
     <div className="app">
       <header className="topbar">
@@ -195,9 +206,9 @@ export function App({ fetcher = defaultFetcher, poster = defaultPoster, pollMs =
         )}
         {detail &&
           (mode === "simple" ? (
-            <SimpleView detail={detail} fetcher={fetcher} onAnswer={() => setShowQuestions(true)} onResume={resume} />
+            <SimpleView detail={detail} fetcher={fetcher} onAnswer={() => setShowQuestions(true)} onResume={resume} onStop={stop} />
           ) : (
-            <DetailedView detail={detail} events={events} fetcher={fetcher} onResume={resume} />
+            <DetailedView detail={detail} events={events} fetcher={fetcher} onResume={resume} onStop={stop} />
           ))}
       </main>
 

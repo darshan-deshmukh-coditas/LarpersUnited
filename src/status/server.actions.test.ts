@@ -140,6 +140,7 @@ describe("dashboard actions: start, answer, resume", () => {
   let repo: string;
   const launched: LaunchRequest[] = [];
   const alive = new Set<number>();
+  const killed: number[] = [];
   const indexFile = (): string => path.join(other.target, "runs.json");
   const post = (route: string, body: unknown, headers: Record<string, string> = {}) =>
     fetch(`${url}${route}`, {
@@ -184,6 +185,10 @@ describe("dashboard actions: start, answer, resume", () => {
         return { pid, command: `fake ${request.mode}` };
       },
       isAlive: (pid) => alive.has(pid),
+      killer: (pid) => {
+        killed.push(pid);
+        alive.delete(pid);
+      },
     });
     url = `http://127.0.0.1:${String(home.port)}`;
   });
@@ -282,5 +287,14 @@ describe("dashboard actions: start, answer, resume", () => {
     expect(launched.at(-1)).toMatchObject({ runId: other.runId, mode: "resume", target: other.target });
     expect((await post(`/api/runs/${other.runId}/resume`, {})).status).toBe(409);
     expect((await post("/api/runs/unknown-run/resume", {})).status).toBe(404);
+  });
+
+  it("POST /api/runs/:id/stop kills the live run process, then refuses a second stop", async () => {
+    const proc = JSON.parse(readFileSync(path.join(other.store.dir, "logs", "process.json"), "utf8")) as { pid: number };
+    alive.add(proc.pid);
+    const res = await post(`/api/runs/${other.runId}/stop`, {});
+    expect(res.status).toBe(202);
+    expect(killed).toContain(proc.pid);
+    expect((await post(`/api/runs/${other.runId}/stop`, {})).status).toBe(409);
   });
 });

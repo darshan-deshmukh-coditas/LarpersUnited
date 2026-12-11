@@ -278,6 +278,7 @@ export const urls = {
   startRun: () => "/api/runs",
   answer: (runId: string) => `/api/runs/${encodeURIComponent(runId)}/answer`,
   resume: (runId: string) => `/api/runs/${encodeURIComponent(runId)}/resume`,
+  stop: (runId: string) => `/api/runs/${encodeURIComponent(runId)}/stop`,
 };
 
 export const formatUsd = (n: number): string => `$${n.toFixed(2)}`;

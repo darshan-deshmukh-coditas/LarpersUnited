@@ -82,11 +82,13 @@ export function SimpleView({
   fetcher,
   onAnswer,
   onResume,
+  onStop,
 }: {
   detail: RunDetail;
   fetcher: Fetcher;
   onAnswer: () => void;
   onResume: () => void;
+  onStop?: () => void;
 }) {
   const openQs = detail.questions.filter((q) => q.open);
   const showReport = detail.lifecycle === "done" || detail.reportExists;
@@ -117,6 +119,11 @@ export function SimpleView({
           {detail.canResume && (
             <button type="button" className="primary" onClick={onResume}>
               Resume the run
+            </button>
+          )}
+          {detail.process?.alive && onStop && (
+            <button type="button" onClick={onStop}>
+              Stop the run
             </button>
           )}
         </div>
@@ -196,11 +203,13 @@ export function DetailedView({
   events,
   fetcher,
   onResume,
+  onStop,
 }: {
   detail: RunDetail;
   events: FactoryEvent[];
   fetcher: Fetcher;
   onResume: () => void;
+  onStop?: () => void;
 }) {
   const [tab, setTab] = useState<Tab>("Overview");
   const [card, setCard] = useState<string | null>(null);
@@ -215,7 +224,7 @@ export function DetailedView({
           </button>
         ))}
       </nav>
-      {tab === "Overview" && <Overview detail={detail} onResume={onResume} onCard={setCard} />}
+      {tab === "Overview" && <Overview detail={detail} onResume={onResume} onStop={onStop} onCard={setCard} />}
       {tab === "Cards" && <CardsBoard cards={detail.cards} onCard={setCard} />}
       {tab === "Timeline" && <Timeline events={events} stages={detail.stages} onCard={setCard} />}
       {tab === "Models & cost" && <Models detail={detail} />}
@@ -305,7 +314,17 @@ function KpiRow({ detail }: { detail: RunDetail }) {
   );
 }
 
-function Overview({ detail, onResume, onCard }: { detail: RunDetail; onResume: () => void; onCard: (id: string) => void }) {
+function Overview({
+  detail,
+  onResume,
+  onStop,
+  onCard,
+}: {
+  detail: RunDetail;
+  onResume: () => void;
+  onStop?: (() => void) | undefined;
+  onCard: (id: string) => void;
+}) {
   const c = detail.clock;
   return (
     <div className="grid">
@@ -319,6 +338,11 @@ function Overview({ detail, onResume, onCard }: { detail: RunDetail; onResume: (
             {detail.canResume && (
               <button type="button" className="small" onClick={onResume}>
                 Resume
+              </button>
+            )}
+            {detail.process?.alive && onStop && (
+              <button type="button" className="small" onClick={onStop}>
+                Stop
               </button>
             )}
           </dd>

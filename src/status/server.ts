@@ -21,7 +21,7 @@ import { RunStore } from "../core/run-store.js";
 import type { FactoryEvent, StationName } from "../core/schemas.js";
 import { Budgets, DEFAULT_BUDGETS_FILE } from "../router/budgets.js";
 import { DEFAULT_MODELS_FILE, loadModels } from "../router/models.js";
-import { ActionError, DEFAULT_CLI, answer, nodeLauncher, resume, startRun, type ActionDeps, type Launcher } from "./actions.js";
+import { ActionError, DEFAULT_CLI, answer, nodeLauncher, resume, startRun, stop, type ActionDeps, type Launcher } from "./actions.js";
 import { openReadOnly } from "./events.js";
 import { renderStatus } from "./render.js";
 import {
@@ -85,6 +85,8 @@ export interface ServerOptions {
   focusAt?: number;
   freezeAt?: number;
   isAlive?: (pid: number) => boolean;
+  /** Ends a run process tree (default: taskkill /T on Windows). */
+  killer?: (pid: number) => void;
   now?: () => Date;
 }
 
@@ -320,7 +322,7 @@ export function checkWriteRequest(req: IncomingMessage): string | undefined {
 
 async function handlePost(req: IncomingMessage, res: ServerResponse, url: URL, options: ServerOptions): Promise<void> {
   const isRunsRoute = url.pathname === "/api/runs";
-  const match = /^\/api\/runs\/([A-Za-z0-9._-]+)\/(answer|resume)$/.exec(url.pathname);
+  const match = /^\/api\/runs\/([A-Za-z0-9._-]+)\/(answer|resume|stop)$/.exec(url.pathname);
   if (!isRunsRoute && !match) {
     res.setHeader("allow", "GET, HEAD");
     sendJson(res, 405, { error: "no write action here" });
@@ -336,6 +338,7 @@ async function handlePost(req: IncomingMessage, res: ServerResponse, url: URL, o
     ...(options.indexFile === undefined ? {} : { indexFile: options.indexFile }),
     ...(options.windowMinutes === undefined ? {} : { windowMinutes: options.windowMinutes }),
     ...(options.isAlive === undefined ? {} : { isAlive: options.isAlive }),
+    ...(options.killer === undefined ? {} : { killer: options.killer }),
     ...(options.now === undefined ? {} : { now: options.now }),
   };
   const body = await readBody(req);
@@ -357,6 +360,10 @@ async function handlePost(req: IncomingMessage, res: ServerResponse, url: URL, o
   }
   if (action === "answer") {
     sendJson(res, 200, answer(store, body));
+    return;
+  }
+  if (action === "stop") {
+    sendJson(res, 202, stop(store, deps));
     return;
   }
   const detail = runDetail(store, viewOptions(options));

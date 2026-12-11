@@ -24,6 +24,7 @@ import { EventLog } from "./status/events.js";
 import { renderStatus } from "./status/render.js";
 import { spawnReporter } from "./status/reporter.js";
 import { writeRunReport } from "./status/run-report.js";
+import { startHome } from "./status/home.js";
 import { maybeStartDashboard } from "./status/server.js";
 import { buildSnapshot } from "./status/snapshot.js";
 
@@ -139,6 +140,16 @@ export function buildProgram(deps: CliDeps = {}): Command {
         events.close();
       }
       await drive(store, stations, out, deps);
+    });
+
+  program
+    .command("dashboard")
+    .description("Open the factory home screen (start runs, answer questions, resume, stop)")
+    .option("--port <port>", "port to listen on (default from config, else 4317)")
+    .action(async (options: { port?: string }) => {
+      const server = await startHome(options.port === undefined ? [] : ["--port", options.port]);
+      out(`factory dashboard on http://127.0.0.1:${String(server.port)}\n`);
+      await new Promise<never>(() => undefined);
     });
 
   return program;

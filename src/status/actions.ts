@@ -8,7 +8,7 @@
  * run that is exactly `factory run` minus the setup done here, and it returns the run id at once.
  * The process's pid goes to `logs/process.json`, its output to `logs/factory.log`.
  */
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
@@ -82,7 +82,22 @@ export interface ActionDeps {
   launcher: Launcher;
   windowMinutes?: number;
   isAlive?: (pid: number) => boolean;
+  /** Ends a run process and its children. Injected in tests. */
+  killer?: (pid: number) => void;
   now?: () => Date;
+}
+
+/** Kill a process tree: `taskkill /T /F` on Windows (OpenCode children too), SIGTERM elsewhere. */
+export function killTree(pid: number): void {
+  if (process.platform === "win32") {
+    spawnSync("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+    return;
+  }
+  try {
+    process.kill(-pid, "SIGTERM");
+  } catch {
+    process.kill(pid, "SIGTERM");
+  }
 }
 
 function isGitRepo(dir: string): boolean {
@@ -148,4 +163,12 @@ export function resume(store: RunStore, input: unknown, deps: ActionDeps): { run
   if (proc?.alive) throw new ActionError(409, `Run ${store.runId} is already running (pid ${String(proc.pid)})`);
   const { pid } = launch(store, "resume", deps);
   return { runId: store.runId, pid };
+}
+
+/** Stop a run the dashboard started: kills its process; the run can be resumed later. */
+export function stop(store: RunStore, deps: ActionDeps): { runId: string; pid: number } {
+  const proc = readProcess(store.dir, deps.isAlive);
+  if (!proc?.alive) throw new ActionError(409, `Run ${store.runId} has no running process to stop`);
+  (deps.killer ?? killTree)(proc.pid);
+  return { runId: store.runId, pid: proc.pid };
 }
