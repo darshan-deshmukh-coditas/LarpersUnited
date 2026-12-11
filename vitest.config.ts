@@ -8,7 +8,7 @@ export default defineConfig({
       {
         test: {
           name: "default",
-          include: ["src/**/*.test.ts", "test/**/*.test.ts", "scripts/**/*.test.ts"],
+          include: ["src/**/*.test.ts", "test/**/*.test.ts", "scripts/**/*.test.ts", "rules/**/*.test.ts"],
           exclude: [...exclude, "**/*.live.test.ts"],
           testTimeout: 30_000,
           hookTimeout: 300_000,

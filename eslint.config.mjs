@@ -24,7 +24,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["**/*.mjs", "test/support/*.js"],
+    files: ["**/*.mjs", "**/*.cjs", "test/support/*.js"],
     ...tseslint.configs.disableTypeChecked,
   },
 );

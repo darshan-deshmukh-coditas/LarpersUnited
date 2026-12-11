@@ -1,0 +1,33 @@
+rules:
+  - id: codisoc-rtk-query-provides-tags
+    languages: [typescript]
+    severity: ERROR
+    message: Every RTK Query query needs `providesTags` (frontend-standards, API layer; spec §7e).
+    paths:
+      include: ["**/*.ts", "**/*.tsx"]
+    patterns:
+      - pattern-either:
+          - pattern: $B.query<...>({ ... })
+          - pattern: $B.query({ ... })
+      - pattern-not: |
+          $B.query<...>({ ..., providesTags: $T, ... })
+      - pattern-not: |
+          $B.query({ ..., providesTags: $T, ... })
+    metadata:
+      checker: codisoc/rtk-tags
+  - id: codisoc-rtk-query-invalidates-tags
+    languages: [typescript]
+    severity: ERROR
+    message: Every RTK Query mutation needs `invalidatesTags` (frontend-standards, API layer; spec §7e).
+    paths:
+      include: ["**/*.ts", "**/*.tsx"]
+    patterns:
+      - pattern-either:
+          - pattern: $B.mutation<...>({ ... })
+          - pattern: $B.mutation({ ... })
+      - pattern-not: |
+          $B.mutation<...>({ ..., invalidatesTags: $T, ... })
+      - pattern-not: |
+          $B.mutation({ ..., invalidatesTags: $T, ... })
+    metadata:
+      checker: codisoc/rtk-tags

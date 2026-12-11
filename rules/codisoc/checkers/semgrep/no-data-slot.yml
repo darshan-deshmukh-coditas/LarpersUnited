@@ -1,0 +1,11 @@
+rules:
+  - id: codisoc-no-data-slot
+    languages: [generic]
+    severity: ERROR
+    message: >-
+      Never target `data-slot` in app CSS or selectors: Sunset's internals change in any release (UI-05).
+    paths:
+      include: ["**/*.css", "**/*.scss"]
+    pattern-regex: \[data-slot
+    metadata:
+      checker: codisoc/no-data-slot

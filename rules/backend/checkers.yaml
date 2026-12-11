@@ -1,0 +1,40 @@
+# Rule id -> checker, for the cards generated from backend-standards (M09.03).
+# A rule not listed here has no checker but a reviewer ("reviewer only" in REGISTRY.md).
+BE-XMOD-01:
+  kind: lint
+  checker: codisoc/depcruise
+BE-XMOD-03:
+  kind: lint
+  checker: codisoc/depcruise
+BE-CONV-04:
+  kind: test
+  checker: codisoc/limits
+BE-CONV-05:
+  kind: semgrep
+  checker: codisoc/raw-sql
+BE-PERM-02:
+  kind: test
+  checker: codisoc/permission-keys
+BE-DONE-01:
+  kind: gate
+  checker: tests-required
+BE-DONE-02:
+  kind: gate
+  checker: tests-required
+BE-DONE-03:
+  kind: gate
+  checker: run-checks
+BE-DONE-04:
+  kind: gate
+  checker: run-checks
+BE-SCOPE-01:
+  kind: gate
+  checker: scope
+# BE-DB-05 (schema-migration drift test) needs a database: reviewer only until the integration
+# station can run it. The migrate round trip is a probe (rules/codisoc/checkers/tests/migrate-roundtrip.ts).
+BE-DB-06:
+  kind: test
+  checker: codisoc/migrate-roundtrip
+BE-DONE-06:
+  kind: test
+  checker: [codisoc/migrate-roundtrip, reviewer]

@@ -1,0 +1,160 @@
+{
+  "entries": [
+    {
+      "id": "FE-API-01",
+      "text": "always baseapi.injectendpoints from @/store/baseapi. never call createapi again."
+    },
+    {
+      "id": "FE-API-02",
+      "text": "add any new tag to apitagtypes; use tag invalidation for cache updates."
+    },
+    {
+      "id": "FE-API-03",
+      "text": "use axiosbasequery, the apiresponse<t> wrapper and getaxioserrormessage."
+    },
+    {
+      "id": "FE-API-04",
+      "text": "a 403 already shows a global toast; don't duplicate it."
+    },
+    {
+      "id": "FE-API-05",
+      "text": "in components call mutations with .unwrap() and show success/error with toast (sonner)."
+    },
+    {
+      "id": "FE-CODE-01",
+      "text": "prettier: single quotes, 100-character lines."
+    },
+    {
+      "id": "FE-CODE-02",
+      "text": "use the @/ alias and irequest / iresponse type names."
+    },
+    {
+      "id": "FE-CODE-03",
+      "text": "comments explain why, citing the backend contract or design mock."
+    },
+    {
+      "id": "FE-DONE-01",
+      "text": "run and report results for: npm run typecheck; npm run lint; npx prettier --check <files you touched>; npx vitest run <files you touched>."
+    },
+    {
+      "id": "FE-DONE-02",
+      "text": "do not call the work finished until all four pass. record results in the tasks file."
+    },
+    {
+      "id": "FE-FORM-01",
+      "text": "react-hook-form + zodresolver. schemas in schemas/.schema.ts; types from z.infer."
+    },
+    {
+      "id": "FE-FORM-02",
+      "text": "wrap fields in formfield. on invalid submit, show a toast."
+    },
+    {
+      "id": "FE-FORM-03",
+      "text": "modals use the shadcn dialog structure (dialogheader / dialogbody / dialogfooter)."
+    },
+    {
+      "id": "FE-FORM-04",
+      "text": "the parent controls open / onopenchange / onsubmit / issaving."
+    },
+    {
+      "id": "FE-FORM-05",
+      "text": "remount with key to clear old drafts."
+    },
+    {
+      "id": "FE-FORM-06",
+      "text": "unsaved changes: unsavedchangesdialog / usediscardguard."
+    },
+    {
+      "id": "FE-LAYOUT-01",
+      "text": "features/<module>/{components,hooks,schemas,services,types,utils,constants.ts}"
+    },
+    {
+      "id": "FE-LAYOUT-02",
+      "text": "each screen gets its own subfolder (e.g. riskregister/ with columns/)."
+    },
+    {
+      "id": "FE-LAYOUT-03",
+      "text": "code shared across modules goes in src/components/ and src/components/table/."
+    },
+    {
+      "id": "FE-LAYOUT-04",
+      "text": "components/ui is shadcn-managed: don't hand-edit."
+    },
+    {
+      "id": "FE-PERM-01",
+      "text": "keys live in config/permissions.ts and mirror the backend constants. keep them in sync."
+    },
+    {
+      "id": "FE-PERM-02",
+      "text": "gate ui with <can permission | anypermission | role | module> or useaccesscontrol()."
+    },
+    {
+      "id": "FE-PERM-03",
+      "text": "roles come from config/role-codes.ts."
+    },
+    {
+      "id": "FE-ROUTE-01",
+      "text": "add routes in routes/app.routes.tsx with the page(() => import(...)) lazy helper."
+    },
+    {
+      "id": "FE-ROUTE-02",
+      "text": "place them inside the authenticated accessprovider + applayout tree with routeerrorboundary."
+    },
+    {
+      "id": "FE-ROUTE-03",
+      "text": "sub-tabs are child routes with an index <navigate>."
+    },
+    {
+      "id": "FE-STATE-01",
+      "text": "rtk query holds server state; local state stays in usestate."
+    },
+    {
+      "id": "FE-STATE-02",
+      "text": "one redux slice exists (usermanagement). don't add slices without a real reason."
+    },
+    {
+      "id": "FE-STYLE-01",
+      "text": "tailwind v4 with the m4- / fg- tokens from styles/colors.css and cn()."
+    },
+    {
+      "id": "FE-STYLE-02",
+      "text": "prefer shared components: pageheader, statstrip, statusbadge (tone maps in constants.ts), segmentedtabs, actionmenu, confirmationmodal."
+    },
+    {
+      "id": "FE-STYLE-03",
+      "text": "icons: phosphor (used far more than lucide in the codebase)."
+    },
+    {
+      "id": "FE-TABLE-01",
+      "text": "tanstacktable with a buildxcolumns() returning columndef[]."
+    },
+    {
+      "id": "FE-TABLE-02",
+      "text": "use searchbar + usedebounce, filterpilltabs, filtersdrawer, paginationfooter, tableshimmer."
+    },
+    {
+      "id": "FE-TABLE-03",
+      "text": "filters, page and sort live in usesearchparams."
+    },
+    {
+      "id": "FE-TABLE-04",
+      "text": "pagination and sorting happen on the server."
+    },
+    {
+      "id": "FE-TEST-01",
+      "text": ".test.tsx next to each component; vitest + testing library."
+    },
+    {
+      "id": "FE-TEST-02",
+      "text": "mock rtk hooks with vi.mock."
+    },
+    {
+      "id": "FE-TEST-03",
+      "text": "add resizeobserver / pointer-capture polyfills for radix."
+    },
+    {
+      "id": "FE-TEST-04",
+      "text": "msw is set up in tests/mocks."
+    }
+  ]
+}
