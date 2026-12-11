@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { envSource, exitCodeFor, isInside, nodeVersionOk, parseArgs, poolCoverage, renderChecklist } from "./doctor.js";
+import {
+  envSource,
+  exitCodeFor,
+  isInside,
+  nodeVersionOk,
+  parseArgs,
+  poolCoverage,
+  renderChecklist,
+} from "./doctor.js";
 
 describe("doctor pure helpers", () => {
   it("checks the node version against 22.12", () => {

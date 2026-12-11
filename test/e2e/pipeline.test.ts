@@ -64,7 +64,10 @@ import { tmpRepo, type TmpRepo } from "../support/tmp-repo.js";
 
 const E2E = path.join(REPO_ROOT, "test", "fixtures", "e2e");
 interface Script {
-  stations: Record<string, { systemStartsWith?: string[]; answer?: unknown; edits?: Record<string, string>; reply?: unknown }>;
+  stations: Record<
+    string,
+    { systemStartsWith?: string[]; answer?: unknown; edits?: Record<string, string>; reply?: unknown }
+  >;
 }
 const script = JSON.parse(readFileSync(path.join(E2E, "script.json"), "utf8")) as Script;
 /** Script entries matched by system prompt (the spec writer and judge are answered from the fixture spec). */
@@ -75,7 +78,8 @@ const REPORTER_TS = path.join(REPO_ROOT, "src", "status", "reporter.ts");
 /** gitleaks isn't installed on dev boxes; the merge gate's branch scan gets this passing one. */
 const PASSING_GITLEAKS: Gate = {
   name: "gitleaks",
-  run: () => Promise.resolve({ ok: true, log: "gitleaks: not installed here (test)", evidence: { files: [] } }),
+  run: () =>
+    Promise.resolve({ ok: true, log: "gitleaks: not installed here (test)", evidence: { files: [] } }),
 };
 
 function systemOf(body: Record<string, unknown>): string {
@@ -89,7 +93,8 @@ function responder(request: { body: Record<string, unknown> }): FakeReply | unde
   if (Array.isArray(request.body["tools"])) return { toolCalls: [{ name: "ping", arguments: { ok: true } }] };
   const system = systemOf(request.body);
   const spec = parseSpecMd(fixtureSpecText());
-  if (system.startsWith("You are the spec judge")) return { content: JSON.stringify({ spec, disagreements: [] }) };
+  if (system.startsWith("You are the spec judge"))
+    return { content: JSON.stringify({ spec, disagreements: [] }) };
   if (system.startsWith("You are a spec writer")) return { content: JSON.stringify(spec) };
   for (const name of SCRIPTED) {
     const station = script.stations[name];
@@ -136,7 +141,9 @@ describe("end to end with the fake LLM (M14.T18, M14.T19)", () => {
     if (runStore) {
       // The preview the deploy station started (only its own pid).
       const events = EventLog.open(runStore.eventsFile);
-      await stopPreview({ store: runStore, events, config: config(), clock: systemClock }).catch(() => undefined);
+      await stopPreview({ store: runStore, events, config: config(), clock: systemClock }).catch(
+        () => undefined,
+      );
       events.close();
     }
     setConfig(undefined);
@@ -175,7 +182,9 @@ describe("end to end with the fake LLM (M14.T18, M14.T19)", () => {
     const opencodeScript = path.join(scratch, "opencode.json");
     writeFileSync(
       opencodeScript,
-      JSON.stringify({ steps: [{ edits: await coderEdits(), reply: JSON.stringify(script.stations["coder"]?.reply) }] }),
+      JSON.stringify({
+        steps: [{ edits: await coderEdits(), reply: JSON.stringify(script.stations["coder"]?.reply) }],
+      }),
     );
     const vault = { root: path.join(scratch, "vault") };
     const worktreesRoot = path.join(scratch, "wt");
@@ -217,7 +226,11 @@ describe("end to end with the fake LLM (M14.T18, M14.T19)", () => {
               worktreesRoot,
               sunset: "off",
               gates: BUILTIN_GATES.filter((g) => g.name !== "gitleaks"),
-              opencode: { bin: process.execPath, binArgs: [SHIM], env: { FAKE_OPENCODE_SCRIPT: opencodeScript } },
+              opencode: {
+                bin: process.execPath,
+                binArgs: [SHIM],
+                env: { FAKE_OPENCODE_SCRIPT: opencodeScript },
+              },
               sessionTimeoutMs: 120_000,
               stallMs: 300_000,
             },
@@ -234,8 +247,9 @@ describe("end to end with the fake LLM (M14.T18, M14.T19)", () => {
         watch: createWatchStation({ fixer, router, windowMs: 3000, pollMs: 1000 }),
         fixer,
         report: (s) => writeRunReport(s, new Date(), { team: config().factory.team }),
-        installReviewers: ({ ui }) =>
-          installReviewer({ router, store, events, services, config: { ui: { enabled: ui } } }),
+        installReviewers: ({ ui }) => {
+          installReviewer({ router, store, events, services, config: { ui: { enabled: ui } } });
+        },
       });
     };
 
@@ -267,7 +281,9 @@ describe("end to end with the fake LLM (M14.T18, M14.T19)", () => {
     const store = RunStore.open(repo.dir, runId);
     if (code !== 0) {
       const reader = openReadOnly(store.eventsFile);
-      const tail = reader.tail(25).map((e) => `${e.station} ${e.type} ${JSON.stringify(e.data).slice(0, 300)}`);
+      const tail = reader
+        .tail(25)
+        .map((e) => `${e.station} ${e.type} ${JSON.stringify(e.data).slice(0, 300)}`);
       reader.close();
       expect.fail(`${out.join("")}\n${tail.join("\n")}`);
     }
@@ -313,9 +329,14 @@ describe("end to end with the fake LLM (M14.T18, M14.T19)", () => {
 
     // T19: no human question; nothing outside the card's allowed paths changed
     expect(state.questions).toEqual([]);
-    const changed = (await git(repo.dir, ["diff", "--name-only", repo.sha, `factory/${runId}`])).trim().split("\n");
+    const changed = (await git(repo.dir, ["diff", "--name-only", repo.sha, `factory/${runId}`]))
+      .trim()
+      .split("\n");
     expect(changed.sort()).toEqual(["server/app.test.ts", "server/app.ts", "src/ItemsPage.tsx"]);
-    const status = (await git(repo.dir, ["status", "--porcelain"])).trim().split("\n").filter((l) => l !== "");
+    const status = (await git(repo.dir, ["status", "--porcelain"]))
+      .trim()
+      .split("\n")
+      .filter((l) => l !== "");
     expect(status).toEqual(["?? AGENTS.md"]);
   }, 900_000);
 });

@@ -30,9 +30,7 @@ export interface CardSpend {
 }
 
 export type CardVerdict =
-  | { action: "continue" }
-  | { action: "next-rung"; reason: string }
-  | { action: "park"; reason: string };
+  { action: "continue" } | { action: "next-rung"; reason: string } | { action: "park"; reason: string };
 
 /** The budget one attempt gets. */
 export function attemptShare(limits: CardLimits): { tokens: number; minutes: number } {

@@ -97,7 +97,9 @@ export function buildProgram(deps: CliDeps = {}): Command {
     .option("--target <path>", "look in this target repo instead of the run index")
     .action((runId: string | undefined, options: { target?: string }) => {
       const store = locate(index, runId, options.target);
-      out(renderStatus(buildSnapshot(store.target, store.runId, new Date(), { team: config().factory.team })));
+      out(
+        renderStatus(buildSnapshot(store.target, store.runId, new Date(), { team: config().factory.team })),
+      );
     });
 
   program
@@ -169,7 +171,10 @@ async function drive(
       : undefined;
   let result: PipelineResult;
   try {
-    result = await runPipeline({ store, events, config: config(), clock: systemClock }, stations(store, events));
+    result = await runPipeline(
+      { store, events, config: config(), clock: systemClock },
+      stations(store, events),
+    );
     if (result.status === "failed") await deps.report?.(store).catch(() => undefined);
   } finally {
     reporter?.stop();

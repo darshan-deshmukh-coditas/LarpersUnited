@@ -107,15 +107,23 @@ describe("preflight (M14.T01)", () => {
 
   it("a missing gate tool is a case (c) question that stops the run", async () => {
     fx = await lineFixture({ env: {} });
-    const result = await createPreflightStation(fakes([], { missingTools: () => Promise.resolve(["gitleaks"]) })).run(fx.ctx);
+    const result = await createPreflightStation(
+      fakes([], { missingTools: () => Promise.resolve(["gitleaks"]) }),
+    ).run(fx.ctx);
     expect(result.ok).toBe(false);
-    expect(open(fx).map((q) => [q.reason, q.text])).toEqual([["missing-secret", "missing tool(s): gitleaks"]]);
+    expect(open(fx).map((q) => [q.reason, q.text])).toEqual([
+      ["missing-secret", "missing tool(s): gitleaks"],
+    ]);
   });
 
   it("a pool with no healthy tool-calling model stops the run", async () => {
     fx = await lineFixture({ env: {} });
-    const rows = healthy().map((r) => (r.model === "f1@pf" ? { ...r, status: "no tool-calling" as const, toolCall: false } : r));
-    const result = await createPreflightStation(fakes([], { probe: () => Promise.resolve(rows) })).run(fx.ctx);
+    const rows = healthy().map((r) =>
+      r.model === "f1@pf" ? { ...r, status: "no tool-calling" as const, toolCall: false } : r,
+    );
+    const result = await createPreflightStation(fakes([], { probe: () => Promise.resolve(rows) })).run(
+      fx.ctx,
+    );
     expect(result.ok).toBe(false);
     expect(result.note).toMatch(/fast/);
   });
@@ -189,7 +197,12 @@ describe("Potato credentials (M14.T04)", () => {
     const result = await createPreflightStation(
       fakes([], {
         potato: () =>
-          Promise.resolve({ ok: false, checked: false, environment: "non-production", error: "Missing POTATO_CLIENT_SECRET in .env." }),
+          Promise.resolve({
+            ok: false,
+            checked: false,
+            environment: "non-production",
+            error: "Missing POTATO_CLIENT_SECRET in .env.",
+          }),
       }),
     ).run(fx.ctx);
     expect(result.ok).toBe(false);

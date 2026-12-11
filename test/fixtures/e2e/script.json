@@ -1,7 +1,10 @@
 {
   "about": "Recorded fake-LLM answers for the M14 end-to-end run (M14.T18, M14.T19). Each station (and the M11 card and acceptance reviewers and the M12 watch triage) is matched by the first words of its system prompt. The spec writer and judge answer with test/fixtures/problems/items-filter.spec.md as JSON; the coder applies test/fixtures/problems/items-filter.patch plus the test below.",
   "stations": {
-    "spec": { "systemStartsWith": ["You are a spec writer", "You are the spec judge"], "answer": "items-filter.spec.md" },
+    "spec": {
+      "systemStartsWith": ["You are a spec writer", "You are the spec judge"],
+      "answer": "items-filter.spec.md"
+    },
     "planner": {
       "systemStartsWith": ["You are the planner"],
       "answer": {
@@ -24,9 +27,26 @@
         ]
       }
     },
-    "card-reviewers": { "systemStartsWith": ["You are the standards reviewer", "You are the security reviewer", "You are the test reviewer"], "answer": { "findings": [] } },
-    "acceptance": { "systemStartsWith": ["You are the acceptance reviewer"], "answer": { "pass": true, "why": "Every criterion is met by the final diff and the integration tests are green.", "gaps": [] } },
-    "watch-triage": { "systemStartsWith": ["You triage a production error"], "answer": "The watch window saw no failure." },
+    "card-reviewers": {
+      "systemStartsWith": [
+        "You are the standards reviewer",
+        "You are the security reviewer",
+        "You are the test reviewer"
+      ],
+      "answer": { "findings": [] }
+    },
+    "acceptance": {
+      "systemStartsWith": ["You are the acceptance reviewer"],
+      "answer": {
+        "pass": true,
+        "why": "Every criterion is met by the final diff and the integration tests are green.",
+        "gaps": []
+      }
+    },
+    "watch-triage": {
+      "systemStartsWith": ["You triage a production error"],
+      "answer": "The watch window saw no failure."
+    },
     "plan-checker": { "systemStartsWith": ["You check a task-card plan"], "answer": { "problems": [] } },
     "test-author": {
       "systemStartsWith": ["You are the sealed test author"],
@@ -45,7 +65,11 @@
       "edits": {
         "server/app.test.ts": "import request from \"supertest\";\nimport { describe, expect, it } from \"vitest\";\nimport { createApp, ITEMS } from \"./app.js\";\n\ndescribe(\"GET /api/items\", () => {\n  it(\"returns the items as JSON\", async () => {\n    const res = await request(createApp()).get(\"/api/items\");\n    expect(res.status).toBe(200);\n    expect(res.body).toEqual({ items: ITEMS });\n  });\n\n  it(\"filters by q, ignoring case\", async () => {\n    const res = await request(createApp()).get(\"/api/items?q=bet\");\n    expect(res.status).toBe(200);\n    expect(res.body.items.map((i: { name: string }) => i.name)).toEqual([\"Beta\"]);\n  });\n});\n"
       },
-      "reply": { "status": "done", "why": "Added the q filter to GET /api/items and the filter box on the items page, with a test.", "evidence": { "files": ["server/app.ts", "server/app.test.ts", "src/ItemsPage.tsx"] } }
+      "reply": {
+        "status": "done",
+        "why": "Added the q filter to GET /api/items and the filter box on the items page, with a test.",
+        "evidence": { "files": ["server/app.ts", "server/app.test.ts", "src/ItemsPage.tsx"] }
+      }
     }
   }
 }

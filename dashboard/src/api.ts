@@ -1,6 +1,7 @@
 // Types and client for the factory's dashboard server (src/status/server.ts, run-view.ts, actions.ts).
 
-export type StationName = "understand" | "specify" | "plan" | "build" | "test" | "review" | "deploy" | "watch";
+export type StationName =
+  "understand" | "specify" | "plan" | "build" | "test" | "review" | "deploy" | "watch";
 
 export type StageId =
   | "preflight"
@@ -111,7 +112,14 @@ export type UsageRow = {
   budgetLeft?: number;
 };
 
-export type ReviewNote = { cardId?: string; reviewer?: string; severity?: string; message: string; file?: string; line?: number };
+export type ReviewNote = {
+  cardId?: string;
+  reviewer?: string;
+  severity?: string;
+  message: string;
+  file?: string;
+  line?: number;
+};
 
 export type RunDetail = {
   runId: string;
@@ -178,7 +186,14 @@ export type FactoryEvent = {
   data: unknown;
 };
 
-export type Finding = { reviewer?: string; severity?: string; ruleId?: string; file?: string; line?: number; message: string };
+export type Finding = {
+  reviewer?: string;
+  severity?: string;
+  ruleId?: string;
+  file?: string;
+  line?: number;
+  message: string;
+};
 
 export type CardDetail = {
   card?: {
@@ -197,7 +212,13 @@ export type CardDetail = {
     contextTier: string;
   };
   row: CardRow;
-  state?: { status: CardStatus; attempts: number; startCommit?: string; model?: string; parkedReason?: string };
+  state?: {
+    status: CardStatus;
+    attempts: number;
+    startCommit?: string;
+    model?: string;
+    parkedReason?: string;
+  };
   attempts: {
     attempt: number;
     rung?: number;
@@ -210,9 +231,35 @@ export type CardDetail = {
   }[];
   gates: GateResult[];
   events: FactoryEvent[];
-  reviews: { file: string; reviewer: string; agent?: string; model?: string; status?: string; why?: string; findings: Finding[]; dropped: Finding[] }[];
-  envelopes: { file: string; agent?: string; model?: string; station?: string; status?: string; why?: string; files: string[] }[];
-  calls: { ts?: string; station: string; model: string; provider?: string; tokensIn: number; tokensOut: number; ms: number; status: string }[];
+  reviews: {
+    file: string;
+    reviewer: string;
+    agent?: string;
+    model?: string;
+    status?: string;
+    why?: string;
+    findings: Finding[];
+    dropped: Finding[];
+  }[];
+  envelopes: {
+    file: string;
+    agent?: string;
+    model?: string;
+    station?: string;
+    status?: string;
+    why?: string;
+    files: string[];
+  }[];
+  calls: {
+    ts?: string;
+    station: string;
+    model: string;
+    provider?: string;
+    tokensIn: number;
+    tokensOut: number;
+    ms: number;
+    status: string;
+  }[];
   notes: ReviewNote[];
   questions: QuestionView[];
 };
@@ -297,4 +344,8 @@ export function formatTime(ts: string | undefined): string {
 }
 
 export const formatNumber = (n: number): string =>
-  n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 10_000 ? `${(n / 1000).toFixed(1)}k` : n.toLocaleString();
+  n >= 1_000_000
+    ? `${(n / 1_000_000).toFixed(1)}M`
+    : n >= 10_000
+      ? `${(n / 1000).toFixed(1)}k`
+      : n.toLocaleString();

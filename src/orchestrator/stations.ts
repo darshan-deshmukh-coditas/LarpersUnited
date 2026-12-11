@@ -126,8 +126,16 @@ export function linePhase(ctx: RunContext, cfg: FactoryConfig): Phase {
   const over = runOver(runSpend(ctx.store, now), cfg.ceilings);
   if (over !== undefined) current = "freeze";
   if (current === "freeze") {
-    ctx.store.writeText("logs/freeze.json", `${JSON.stringify({ frozen: true, at: now.toISOString(), why: over ?? "run clock" })}\n`);
-    ctx.events.append({ runId: ctx.store.runId, station: state.station === "done" ? "watch" : state.station, type: "line.freeze", data: { why: over ?? "run clock" } });
+    ctx.store.writeText(
+      "logs/freeze.json",
+      `${JSON.stringify({ frozen: true, at: now.toISOString(), why: over ?? "run clock" })}\n`,
+    );
+    ctx.events.append({
+      runId: ctx.store.runId,
+      station: state.station === "done" ? "watch" : state.station,
+      type: "line.freeze",
+      data: { why: over ?? "run clock" },
+    });
   }
   return current;
 }
@@ -156,8 +164,16 @@ export function buildStationList(cfg: FactoryConfig, deps: LineDeps): LineStatio
     if (phaseOf(ctx) === "freeze") return false;
     const loops = readJson<{ count: number; why: string[] }>(ctx.store, LOOPS_FILE, { count: 0, why: [] });
     if (loops.count >= cfg.run.maxFixLoops) return false;
-    ctx.store.writeText(LOOPS_FILE, `${JSON.stringify({ count: loops.count + 1, why: [...loops.why, why] })}\n`);
-    ctx.events.append({ runId: ctx.store.runId, station: "build", type: "line.loop", data: { round: loops.count + 1, why } });
+    ctx.store.writeText(
+      LOOPS_FILE,
+      `${JSON.stringify({ count: loops.count + 1, why: [...loops.why, why] })}\n`,
+    );
+    ctx.events.append({
+      runId: ctx.store.runId,
+      station: "build",
+      type: "line.loop",
+      data: { round: loops.count + 1, why },
+    });
     return true;
   };
 
@@ -167,7 +183,10 @@ export function buildStationList(cfg: FactoryConfig, deps: LineDeps): LineStatio
     for (const card of cards) {
       ctx.store.writeCard(card);
       if (!known[card.id]) {
-        ctx.store.updateState((s) => ({ ...s, cards: { ...s.cards, [card.id]: { status: "queued", attempts: 0 } } }));
+        ctx.store.updateState((s) => ({
+          ...s,
+          cards: { ...s.cards, [card.id]: { status: "queued", attempts: 0 } },
+        }));
       }
     }
   };
@@ -181,12 +200,17 @@ export function buildStationList(cfg: FactoryConfig, deps: LineDeps): LineStatio
         ...Object.fromEntries(
           cards
             .filter((c) => s.cards[c.id]?.status === "queued")
+            // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- filtered to existing cards above
             .map((c) => [c.id, { ...s.cards[c.id]!, status: "parked" as const, parkedReason: why }]),
         ),
       },
     }));
 
-  const station = (name: StationName, steps: StepName[], run: (ctx: RunContext) => Promise<StationResult>): LineStation => ({
+  const station = (
+    name: StationName,
+    steps: StepName[],
+    run: (ctx: RunContext) => Promise<StationResult>,
+  ): LineStation => ({
     name,
     steps,
     run,
@@ -200,7 +224,11 @@ export function buildStationList(cfg: FactoryConfig, deps: LineDeps): LineStatio
       dropCards(ctx, cards, "no fix rounds left");
       return { ok: true, note: `rolled back to ${restoredTag}; no more fix rounds` };
     }
-    return { ok: true, next: "build", note: `rolled back to ${restoredTag}; ${String(cards.length)} fix card(s)` };
+    return {
+      ok: true,
+      next: "build",
+      note: `rolled back to ${restoredTag}; ${String(cards.length)} fix card(s)`,
+    };
   };
 
   const list: LineStation[] = [
@@ -223,7 +251,12 @@ export function buildStationList(cfg: FactoryConfig, deps: LineDeps): LineStatio
         phase: () => phaseOf(ctx),
         failingCriteria: () => new Set(readJson<string[]>(ctx.store, FAILING_FILE, [])),
         onParked: (card, reason) => {
-          ask(ctx, { case: "b", text: `Card ${card.id} parked after the whole ladder: ${reason}`, blocks: [card.id], station: "build" });
+          ask(ctx, {
+            case: "b",
+            text: `Card ${card.id} parked after the whole ladder: ${reason}`,
+            blocks: [card.id],
+            station: "build",
+          });
         },
         answerWaitMs: deps.queue?.answerWaitMs ?? cfg.queue.answerWaitMinutes * 60_000,
         ...(deps.queue?.pollMs === undefined ? {} : { pollMs: deps.queue.pollMs }),
@@ -270,10 +303,15 @@ export function buildStationList(cfg: FactoryConfig, deps: LineDeps): LineStatio
     station("review", ["acceptance"], async (ctx) => {
       const result = await deps.acceptance.run(ctx);
       // M11 returns `ok: false` with fix cards for gaps; `ok: false` with none means it was blocked.
-      if (!result.ok && result.cards.length === 0) return { ok: false, note: result.note ?? "acceptance blocked" };
+      if (!result.ok && result.cards.length === 0)
+        return { ok: false, note: result.note ?? "acceptance blocked" };
       if (result.cards.length > 0 && mayLoop(ctx, `acceptance: ${String(result.gaps.length)} gap(s)`)) {
         queueCards(ctx, result.cards);
-        return { ok: true, next: "build", note: `${String(result.cards.length)} fix card(s) for acceptance gaps` };
+        return {
+          ok: true,
+          next: "build",
+          note: `${String(result.cards.length)} fix card(s) for acceptance gaps`,
+        };
       }
       if (result.cards.length > 0) dropCards(ctx, result.cards, "no fix rounds left");
       setGate(ctx, "acceptance", true);

@@ -14,7 +14,8 @@ export async function startHome(argv: readonly string[] = []): Promise<Dashboard
   setConfig(loadConfig());
   const settings = config().factory;
   const flag = argv.indexOf("--port");
-  const port = flag >= 0 ? Number.parseInt(argv[flag + 1] ?? "", 10) : settings.dashboard.port || DEFAULT_PORT;
+  const port =
+    flag >= 0 ? Number.parseInt(argv[flag + 1] ?? "", 10) : settings.dashboard.port || DEFAULT_PORT;
   return startDashboard({
     port: Number.isFinite(port) ? port : DEFAULT_PORT,
     team: settings.team,

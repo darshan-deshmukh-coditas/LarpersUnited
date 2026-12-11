@@ -6,7 +6,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { at, sampleRun, type SampleRun } from "../../test/support/run-fixture.js";
 import { loadConfig } from "../core/config.js";
 import { STATUS_FILE, tick } from "./reporter.js";
-import { maybeStartDashboard, startDashboard, type DashboardServer, type DashboardSnapshot, type ModelRow } from "./server.js";
+import {
+  maybeStartDashboard,
+  startDashboard,
+  type DashboardServer,
+  type DashboardSnapshot,
+  type ModelRow,
+} from "./server.js";
 
 let run: SampleRun;
 let server: DashboardServer;
@@ -28,7 +34,10 @@ function fingerprint(dir: string): string {
 beforeAll(async () => {
   run = await sampleRun();
   mkdirSync(path.join(run.store.dir, "logs"), { recursive: true });
-  writeFileSync(path.join(run.store.dir, "logs", "services.json"), JSON.stringify({ potato: "stub", sunset: "off", notes: ["sunset registry offline"] }));
+  writeFileSync(
+    path.join(run.store.dir, "logs", "services.json"),
+    JSON.stringify({ potato: "stub", sunset: "off", notes: ["sunset registry offline"] }),
+  );
   writeFileSync(
     path.join(run.store.dir, "review", "C02.standards.json"),
     JSON.stringify({
@@ -39,7 +48,18 @@ beforeAll(async () => {
       status: "failed",
       why: "standards review found 1 blocker/major finding(s).",
       evidence: { files: ["src/C02.ts"] },
-      payload: { findings: [{ reviewer: "standards", severity: "major", message: "Use the shared baseApi.", file: "src/C02.ts", line: 4 }], dropped: [] },
+      payload: {
+        findings: [
+          {
+            reviewer: "standards",
+            severity: "major",
+            message: "Use the shared baseApi.",
+            file: "src/C02.ts",
+            line: 4,
+          },
+        ],
+        dropped: [],
+      },
     }),
   );
   server = await startDashboard({
@@ -65,14 +85,19 @@ describe("M13.T14 read-only dashboard API", () => {
     expect(snap.status.station).toBe("build");
     expect(snap.status.tests).toEqual({ passing: 14, total: 16, source: "integration" });
     expect(snap.text).toMatch(/^# status · team /);
-    expect(snap.cards.find((c) => c.id === "C02")).toMatchObject({ station: "build", title: "RTK endpoint for risk filters" });
+    expect(snap.cards.find((c) => c.id === "C02")).toMatchObject({
+      station: "build",
+      title: "RTK endpoint for risk filters",
+    });
     expect(snap.cards.find((c) => c.id === "C04")?.station).toBe("plan");
     expect(snap.testTrend.map((t) => `${String(t.passing)}/${String(t.total)}`)).toEqual(["10/12", "14/16"]);
     expect(snap.cost.byModel.map((m) => m.name)).toEqual(["m1@p1", "m2@p2"]);
 
     const all = (await (await fetch(`${base}/api/events`)).json()) as { type: string }[];
     expect(all).toHaveLength(10);
-    const since = (await (await fetch(`${base}/api/events?since=${at(9).toISOString()}`)).json()) as { type: string }[];
+    const since = (await (await fetch(`${base}/api/events?since=${at(9).toISOString()}`)).json()) as {
+      type: string;
+    }[];
     expect(since.map((e) => e.type)).toEqual(["card.gate.fail", "card.attempt"]);
 
     const models = (await (await fetch(`${base}/api/models`)).json()) as ModelRow[];
@@ -91,11 +116,26 @@ describe("M13.T14 read-only dashboard API", () => {
         const res = await fetch(`${base}${route}`, { method, body: method === "DELETE" ? null : "{}" });
         expect(res.status, `${method} ${route}`).toBe(405);
       }
-      const post = await fetch(`${base}${route}`, { method: "POST", body: "{}", headers: { "content-type": "application/json" } });
+      const post = await fetch(`${base}${route}`, {
+        method: "POST",
+        body: "{}",
+        headers: { "content-type": "application/json" },
+      });
       expect(post.status, `POST ${route}`).toBe(405);
     }
     expect((await fetch(`${base}/api/answer`)).status).toBe(404);
-    for (const route of ["/api/run", "/api/runs", "/api/spec", "/api/report", "/api/questions", "/api/cards/C02", "/api/envelopes", "/api/logs/services.json", "/api/stages", "/api/health"]) {
+    for (const route of [
+      "/api/run",
+      "/api/runs",
+      "/api/spec",
+      "/api/report",
+      "/api/questions",
+      "/api/cards/C02",
+      "/api/envelopes",
+      "/api/logs/services.json",
+      "/api/stages",
+      "/api/health",
+    ]) {
       expect((await fetch(`${base}${route}`)).status, route).toBe(200);
     }
     expect(fingerprint(run.store.dir)).toBe(before);
@@ -108,7 +148,10 @@ describe("M13.T14 read-only dashboard API", () => {
 describe("M13.T16 cut-3: dashboard.enabled = false", () => {
   it("starts no server on 4317, and status.md is still written", async () => {
     const config = loadConfig({ envFile: "missing.env", configFile: "missing.yaml", env: {} });
-    const off = { ...config, factory: { ...config.factory, dashboard: { ...config.factory.dashboard, enabled: false } } };
+    const off = {
+      ...config,
+      factory: { ...config.factory, dashboard: { ...config.factory.dashboard, enabled: false } },
+    };
     expect(await maybeStartDashboard({ store: run.store, config: off })).toBeUndefined();
 
     // 4317 is not listened on by us: binding it succeeds (unless something else on the machine holds it).

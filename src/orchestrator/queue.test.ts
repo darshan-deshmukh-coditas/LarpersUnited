@@ -15,7 +15,11 @@ afterEach(async () => {
 describe("ready cards (M14.T06)", () => {
   it("only cards whose dependsOn are all committed are ready, by priority", async () => {
     fx = await lineFixture();
-    const queue = new CardQueue({ store: fx.store, events: fx.events, runCard: () => Promise.reject(new Error("unused")) });
+    const queue = new CardQueue({
+      store: fx.store,
+      events: fx.events,
+      runCard: () => Promise.reject(new Error("unused")),
+    });
     queue.add(mkCard("A", { priority: 1 }));
     queue.add(mkCard("B", { priority: 50, dependsOn: ["A"] }));
     queue.add(mkCard("C", { priority: 10 }));
@@ -52,7 +56,14 @@ describe("parallel cards (M14.T07, M14.T08)", () => {
       running.delete(card.id);
       return { status: "committed", commit: "x", attempts: 1 };
     };
-    const queue = new CardQueue({ store: fx.store, events: fx.events, runCard, parallel, concurrency: 4, pollMs: 10 });
+    const queue = new CardQueue({
+      store: fx.store,
+      events: fx.events,
+      runCard,
+      parallel,
+      concurrency: 4,
+      pollMs: 10,
+    });
     for (const card of cards) queue.add(card);
     const result = await queue.runUntilEmpty();
     return { result, peak, together };
@@ -96,17 +107,30 @@ describe("merges (M14.T09)", () => {
       });
       return { status: "committed", commit, attempts: 1 };
     };
-    const queue = new CardQueue({ store: f.store, events: f.events, runCard, parallel: true, concurrency: 3, pollMs: 10 });
+    const queue = new CardQueue({
+      store: f.store,
+      events: f.events,
+      runCard,
+      parallel: true,
+      concurrency: 3,
+      pollMs: 10,
+    });
     for (const id of ["A", "B", "C"]) queue.add(mkCard(id, { allowedFiles: [`${id}/**`] }));
     const result = await queue.runUntilEmpty();
     expect(result.committed.sort()).toEqual(["A", "B", "C"]);
     intervals.sort((a, b) => a[0] - b[0]);
     for (let i = 1; i < intervals.length; i++) {
+      // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- i is in range
       expect(intervals[i]![0]).toBeGreaterThanOrEqual(intervals[i - 1]![1]);
     }
     const log = await git(f.store.target, ["log", "--format=%s %P", `factory/${f.store.runId}`]);
     const lines = log.trim().split("\n");
-    expect(lines.slice(0, 3).map((l) => l.split(" ")[0]).sort()).toEqual(["A", "B", "C"]);
+    expect(
+      lines
+        .slice(0, 3)
+        .map((l) => l.split(" ")[0])
+        .sort(),
+    ).toEqual(["A", "B", "C"]);
     expect(lines.every((l) => l.split(" ").length <= 2)).toBe(true); // no merge commits: linear
   });
 });

@@ -45,15 +45,23 @@ export interface CriterionStatus extends Criterion {
 }
 
 /** A criterion is done only when every card that covers it is committed. */
-export function criteriaStatus(criteria: Criterion[], state: RunState, cards: Map<string, Card>): CriterionStatus[] {
+export function criteriaStatus(
+  criteria: Criterion[],
+  state: RunState,
+  cards: Map<string, Card>,
+): CriterionStatus[] {
   return criteria.map((criterion) => {
-    const covering = Object.entries(state.cards).filter(([id]) => cards.get(id)?.criteria.includes(criterion.id));
+    const covering = Object.entries(state.cards).filter(([id]) =>
+      cards.get(id)?.criteria.includes(criterion.id),
+    );
     let reason = "";
     const parked = covering.filter(([, card]) => card.status === "parked");
     const open = covering.filter(([, card]) => card.status !== "committed" && card.status !== "parked");
     if (covering.length === 0) reason = "no card covers it";
     else if (parked.length > 0) {
-      reason = parked.map(([id, card]) => `${id} parked: ${card.parkedReason ?? "no reason recorded"}`).join("; ");
+      reason = parked
+        .map(([id, card]) => `${id} parked: ${card.parkedReason ?? "no reason recorded"}`)
+        .join("; ");
     } else if (open.length > 0) reason = open.map(([id, card]) => `${id} is ${card.status}`).join("; ");
     return { ...criterion, done: reason === "", reason, cards: covering.map(([id]) => id) };
   });
@@ -66,7 +74,16 @@ function usageTable(title: string, rows: UsageRow[], wall?: Partial<Record<strin
   const header = wall
     ? "| name | calls | tokens in | tokens out | model minutes | wall minutes | 429s |"
     : "| name | calls | tokens in | tokens out | model minutes | 429s |";
-  const lines = [`### ${title}`, "", header, `|${header.split("|").slice(1, -1).map(() => "---").join("|")}|`];
+  const lines = [
+    `### ${title}`,
+    "",
+    header,
+    `|${header
+      .split("|")
+      .slice(1, -1)
+      .map(() => "---")
+      .join("|")}|`,
+  ];
   for (const row of rows) {
     const wallCell = wall ? ` ${(wall[row.name] ?? 0).toFixed(1)} |` : "";
     lines.push(
@@ -97,16 +114,22 @@ export function renderRunReport(run: RunStore, now = new Date(), options: Snapsh
   lines.push("## Criteria", "", "| criterion | status | reason |", "|---|---|---|");
   const criteria = criteriaStatus(readCriteria(run.dir), state, cards);
   for (const criterion of criteria) {
-    lines.push(`| ${criterion.id}: ${cell(criterion.text)} | ${criterion.done ? "done" : "not done"} | ${cell(criterion.reason)} |`);
+    lines.push(
+      `| ${criterion.id}: ${cell(criterion.text)} | ${criterion.done ? "done" : "not done"} | ${cell(criterion.reason)} |`,
+    );
   }
   if (criteria.length === 0) lines.push("| _no SPEC.md criteria_ | | |");
   lines.push("");
 
-  lines.push("## Cards", "", "| card | title | status | model | attempts | commit |", "|---|---|---|---|---|---|");
+  lines.push(
+    "## Cards",
+    "",
+    "| card | title | status | model | attempts | commit |",
+    "|---|---|---|---|---|---|",
+  );
   for (const [id, card] of Object.entries(state.cards)) {
     const commit = events.findLast((e) => e.cardId === id && e.type === "card.committed")?.data as
-      | { commit?: string; sha?: string }
-      | undefined;
+      { commit?: string; sha?: string } | undefined;
     lines.push(
       `| ${id} | ${cell(cards.get(id)?.title ?? "")} | ${card.status}${card.parkedReason ? ` (${cell(card.parkedReason)})` : ""} | ${card.model ?? "—"} | ${String(card.attempts)} | ${commit?.commit ?? commit?.sha ?? "—"} |`,
     );
@@ -117,11 +140,20 @@ export function renderRunReport(run: RunStore, now = new Date(), options: Snapsh
   const before = runs[0];
   const after = runs.at(-1);
   lines.push("## Tests", "");
-  lines.push(`- before: ${before ? `${String(before.passing)} of ${String(before.total)} passing (${before.source})` : "no test run"}`);
-  lines.push(`- after: ${after ? `${String(after.passing)} of ${String(after.total)} passing (${after.source})` : "no test run"}`);
-  if (snapshot.detail.sealed) lines.push(`- sealed: ${String(snapshot.detail.sealed.passing)} of ${String(snapshot.detail.sealed.total)}`);
+  lines.push(
+    `- before: ${before ? `${String(before.passing)} of ${String(before.total)} passing (${before.source})` : "no test run"}`,
+  );
+  lines.push(
+    `- after: ${after ? `${String(after.passing)} of ${String(after.total)} passing (${after.source})` : "no test run"}`,
+  );
+  if (snapshot.detail.sealed)
+    lines.push(
+      `- sealed: ${String(snapshot.detail.sealed.passing)} of ${String(snapshot.detail.sealed.total)}`,
+    );
   if (snapshot.detail.regression) {
-    lines.push(`- regression: ${String(snapshot.detail.regression.passing)} of ${String(snapshot.detail.regression.total)}`);
+    lines.push(
+      `- regression: ${String(snapshot.detail.regression.passing)} of ${String(snapshot.detail.regression.total)}`,
+    );
   }
   lines.push("");
 
@@ -153,7 +185,9 @@ export function renderRunReport(run: RunStore, now = new Date(), options: Snapsh
   const notes = readReviewNotes(run.dir);
   for (const note of notes) {
     const where = note.file ? ` (${note.file}${note.line === undefined ? "" : `:${String(note.line)}`})` : "";
-    lines.push(`- ${note.cardId ? `${note.cardId} ` : ""}${note.reviewer ? `[${note.reviewer}] ` : ""}${cell(note.message)}${where}`);
+    lines.push(
+      `- ${note.cardId ? `${note.cardId} ` : ""}${note.reviewer ? `[${note.reviewer}] ` : ""}${cell(note.message)}${where}`,
+    );
   }
   if (notes.length === 0) lines.push("_none_");
   lines.push("");
@@ -161,7 +195,11 @@ export function renderRunReport(run: RunStore, now = new Date(), options: Snapsh
 }
 
 /** Write `<run>/RUN_REPORT.md`. */
-export function writeRunReport(run: RunStore, now = new Date(), options: SnapshotOptions = {}): Promise<void> {
+export function writeRunReport(
+  run: RunStore,
+  now = new Date(),
+  options: SnapshotOptions = {},
+): Promise<void> {
   run.writeText(RUN_REPORT_FILE, renderRunReport(run, now, options));
   return Promise.resolve();
 }

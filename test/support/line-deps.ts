@@ -7,7 +7,12 @@ import type { CardOutcome } from "../../src/orchestrator/card-loop.js";
 import type { CardRunner } from "../../src/orchestrator/queue.js";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { ACCEPTANCE_FILE, gapToFailure, type AcceptanceStation, type Gap } from "../../src/agents/reviewers/acceptance.js";
+import {
+  ACCEPTANCE_FILE,
+  gapToFailure,
+  type AcceptanceStation,
+  type Gap,
+} from "../../src/agents/reviewers/acceptance.js";
 import { parseSpecMd } from "../../src/agents/spec-doc.js";
 import type { LineDeps, ReleaseStation } from "../../src/orchestrator/stations.js";
 import { runTip, tagNextGood } from "../../src/release/preview.js";
@@ -55,12 +60,17 @@ export function fakeLine(options: FakeLineOptions = {}): FakeLine {
     },
   });
   const fixer = {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- matches the real signature
     fromFailures: (failures: readonly FixerFailure[], _spec: SpecDoc): Promise<Card[]> => {
       fixCalls.push([...failures]);
       fixN += 1;
       const criteria = [...new Set(failures.flatMap((f) => f.criteria ?? []))];
       return Promise.resolve([
-        mkCard(`F-${String(fixN)}`, { kind: "fix", priority: 1000, criteria: criteria.length ? criteria : ["AC-1"] }),
+        mkCard(`F-${String(fixN)}`, {
+          kind: "fix",
+          priority: 1000,
+          criteria: criteria.length ? criteria : ["AC-1"],
+        }),
       ]);
     },
   };
@@ -71,8 +81,10 @@ export function fakeLine(options: FakeLineOptions = {}): FakeLine {
     await options.onBuild?.(card);
     const what = options.outcome?.(card, n) ?? "committed";
     if (what === "throw") throw new Error(`orchestrator killed while building ${card.id}`);
-    if (what === "parked") return { status: "parked", reason: "the escalation ladder is exhausted", attempts: 5 };
+    if (what === "parked")
+      return { status: "parked", reason: "the escalation ladder is exhausted", attempts: 5 };
     built.push(card.id);
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- set before the build station runs
     const commit = await io.mergeLock(() => commitCard(ctxStore!, card));
     return { status: "committed", commit, attempts: 1 };
   };
@@ -96,7 +108,7 @@ export function fakeLine(options: FakeLineOptions = {}): FakeLine {
         return Promise.resolve({ ok: true });
       },
     },
-    sealedTests: rec("sealed-tests") as Station,
+    sealedTests: rec("sealed-tests"),
     plan: {
       name: "plan",
       run: (ctx) => {
@@ -117,12 +129,19 @@ export function fakeLine(options: FakeLineOptions = {}): FakeLine {
         if (round.failures.length === 0) return { ok: true, cards: [], failures: [], counts };
         const spec = (await import("../../src/agents/spec-doc.js")).parseSpecMd(fixtureSpecText());
         const cards = await fixer.fromFailures(
-          round.failures.map((f) => ({ testName: f.test, message: f.message, ...(f.criteria ? { criteria: f.criteria } : {}) })),
+          round.failures.map((f) => ({
+            testName: f.test,
+            message: f.message,
+            ...(f.criteria ? { criteria: f.criteria } : {}),
+          })),
           spec,
         );
         for (const card of cards) {
           ctx.store.writeCard(card);
-          ctx.store.updateState((s) => ({ ...s, cards: { ...s.cards, [card.id]: { status: "queued", attempts: 0 } } }));
+          ctx.store.updateState((s) => ({
+            ...s,
+            cards: { ...s.cards, [card.id]: { status: "queued", attempts: 0 } },
+          }));
         }
         return { ok: false, next: "build", cards, failures: round.failures, counts };
       },
@@ -148,7 +167,7 @@ function wrap<T extends Station>(name: string, station: T, calls: string[]): T {
       calls.push(name);
       return station.run(ctx);
     },
-  } as T;
+  };
 }
 
 type FakeFixer = Pick<LineDeps["fixer"], "fromFailures">;
@@ -165,7 +184,8 @@ function fakeAcceptance(fixer: FakeFixer, gapsOf?: (round: number) => Gap[]): Ac
     name: "review",
     async run(ctx) {
       round += 1;
-      const emit = (type: string, data: unknown) => ctx.events.append({ runId: ctx.store.runId, station: "review", type, data });
+      const emit = (type: string, data: unknown) =>
+        ctx.events.append({ runId: ctx.store.runId, station: "review", type, data });
       let spec;
       try {
         spec = readSpec(ctx);
@@ -176,23 +196,42 @@ function fakeAcceptance(fixer: FakeFixer, gapsOf?: (round: number) => Gap[]): Ac
       }
       const gaps = gapsOf?.(round) ?? [];
       if (gaps.length === 0) {
-        ctx.store.writeText(ACCEPTANCE_FILE, `${JSON.stringify({ fake: true, pass: true, gaps: [] }, null, 2)}
-`);
+        ctx.store.writeText(
+          ACCEPTANCE_FILE,
+          `${JSON.stringify({ fake: true, pass: true, gaps: [] }, null, 2)}
+`,
+        );
         emit("acceptance.pass", { criteria: spec.criteria.length });
         return { ok: true, note: "acceptance passed (fake)", pass: true, gaps: [], cards: [] };
       }
-      const proposed = await fixer.fromFailures(gaps.map((g) => gapToFailure(g, spec)), spec);
+      const proposed = await fixer.fromFailures(
+        gaps.map((g) => gapToFailure(g, spec)),
+        spec,
+      );
       const known = ctx.store.loadState().cards;
       const cards = proposed.filter((c) => !known[c.id]);
       for (const card of cards) {
         ctx.store.writeCard(card);
-        ctx.store.updateState((s) => ({ ...s, cards: { ...s.cards, [card.id]: { status: "queued", attempts: 0 } } }));
+        ctx.store.updateState((s) => ({
+          ...s,
+          cards: { ...s.cards, [card.id]: { status: "queued", attempts: 0 } },
+        }));
         emit("fix.created", { cardId: card.id, criteria: card.criteria, title: card.title });
       }
-      ctx.store.writeText(ACCEPTANCE_FILE, `${JSON.stringify({ fake: true, pass: false, gaps }, null, 2)}
-`);
+      ctx.store.writeText(
+        ACCEPTANCE_FILE,
+        `${JSON.stringify({ fake: true, pass: false, gaps }, null, 2)}
+`,
+      );
       emit("acceptance.gaps", { criteria: gaps.map((g) => g.criterion), cards: cards.length });
-      return { ok: false, next: "build", note: `${String(gaps.length)} gap(s) (fake)`, pass: false, gaps, cards };
+      return {
+        ok: false,
+        next: "build",
+        note: `${String(gaps.length)} gap(s) (fake)`,
+        pass: false,
+        gaps,
+        cards,
+      };
     },
   };
 }
@@ -206,8 +245,18 @@ function fakeMergeGate(required: readonly string[]): Station {
       const missing = required.filter((name) => !gates[name]);
       const red = required.filter((name) => gates[name] && !gates[name].ok);
       const ok = missing.length === 0 && red.length === 0;
-      ctx.events.append({ runId: ctx.store.runId, station: "deploy", type: ok ? "merge_gate.pass" : "merge_gate.fail", data: { missing, red } });
-      return Promise.resolve({ ok, note: ok ? "merge gate passed (fake)" : `merge gate: missing ${missing.join(", ")} red ${red.join(", ")}` });
+      ctx.events.append({
+        runId: ctx.store.runId,
+        station: "deploy",
+        type: ok ? "merge_gate.pass" : "merge_gate.fail",
+        data: { missing, red },
+      });
+      return Promise.resolve({
+        ok,
+        note: ok
+          ? "merge gate passed (fake)"
+          : `merge gate: missing ${missing.join(", ")} red ${red.join(", ")}`,
+      });
     },
   };
 }
@@ -223,20 +272,32 @@ function fakeDeploy(fixer: FakeFixer, smokeFails?: (round: number) => boolean): 
     name: "deploy",
     async run(ctx) {
       round += 1;
-      const emit = (type: string, data: unknown) => ctx.events.append({ runId: ctx.store.runId, station: "deploy", type, data });
+      const emit = (type: string, data: unknown) =>
+        ctx.events.append({ runId: ctx.store.runId, station: "deploy", type, data });
       const tip = await runTip(ctx.store);
       if (smokeFails?.(round)) {
         const reason = "GET /api/items: 500";
         emit("deploy.failed", { commit: tip, reason });
-        const proposed = await fixer.fromFailures([{ testName: "deploy: the released build failed", message: reason }], readSpec(ctx));
+        const proposed = await fixer.fromFailures(
+          [{ testName: "deploy: the released build failed", message: reason }],
+          readSpec(ctx),
+        );
         const cards = queueFixCards(ctx, proposed);
         const restoredTag = goodTag(ctx.store.runId, 0);
         emit("deploy.rolled_back", { restoredTag, reason, cards: cards.map((c) => c.id) });
-        return { ok: false, next: "build", rolledBack: { restoredTag, cards }, note: `smoke failed; rolled back to ${restoredTag} (fake)` };
+        return {
+          ok: false,
+          next: "build",
+          rolledBack: { restoredTag, cards },
+          note: `smoke failed; rolled back to ${restoredTag} (fake)`,
+        };
       }
       const tag = await tagNextGood(ctx.store, tip);
-      ctx.store.writeText("release/deploy.json", `${JSON.stringify({ fake: true, promoted: true, tag, commit: tip }, null, 2)}
-`);
+      ctx.store.writeText(
+        "release/deploy.json",
+        `${JSON.stringify({ fake: true, promoted: true, tag, commit: tip }, null, 2)}
+`,
+      );
       emit("deploy.promoted", { tag, commit: tip });
       return { ok: true, note: `promoted ${tag} (fake)` };
     },
@@ -248,7 +309,12 @@ function fakeWatch(): ReleaseStation {
   return {
     name: "watch",
     run(ctx) {
-      ctx.events.append({ runId: ctx.store.runId, station: "watch", type: "watch.quiet", data: { polls: 0 } });
+      ctx.events.append({
+        runId: ctx.store.runId,
+        station: "watch",
+        type: "watch.quiet",
+        data: { polls: 0 },
+      });
       return Promise.resolve({ ok: true, note: "watch window quiet (fake)" });
     },
   };

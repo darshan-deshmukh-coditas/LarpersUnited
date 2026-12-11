@@ -3,13 +3,33 @@ import type { ReactNode } from "react";
 import type { CardStatus, Lifecycle, StageStatus } from "./api";
 
 export const LIFECYCLE_TEXT: Record<Lifecycle, { label: string; tone: string; help: string }> = {
-  "not-started": { label: "Not started", tone: "muted", help: "The run exists but no station has started yet." },
+  "not-started": {
+    label: "Not started",
+    tone: "muted",
+    help: "The run exists but no station has started yet.",
+  },
   running: { label: "Running", tone: "info", help: "The factory is working on this run right now." },
-  waiting: { label: "Needs your answer", tone: "warn", help: "The factory asked a question. Other work continues where it can." },
+  waiting: {
+    label: "Needs your answer",
+    tone: "warn",
+    help: "The factory asked a question. Other work continues where it can.",
+  },
   done: { label: "Finished", tone: "ok", help: "Every station ran. The report is final." },
-  failed: { label: "Stopped (error)", tone: "bad", help: "A station failed. You can resume once the cause is fixed." },
-  stopped: { label: "Paused", tone: "muted", help: "The run process is not running. Resume to continue where it left off." },
-  stalled: { label: "Stalled", tone: "warn", help: "No events for a while. The process may have died; resume to continue." },
+  failed: {
+    label: "Stopped (error)",
+    tone: "bad",
+    help: "A station failed. You can resume once the cause is fixed.",
+  },
+  stopped: {
+    label: "Paused",
+    tone: "muted",
+    help: "The run process is not running. Resume to continue where it left off.",
+  },
+  stalled: {
+    label: "Stalled",
+    tone: "warn",
+    help: "No events for a while. The process may have died; resume to continue.",
+  },
 };
 
 export const STAGE_STATUS_TEXT: Record<StageStatus, { label: string; help: string }> = {
@@ -24,8 +44,16 @@ export const CARD_STATUS_TEXT: Record<CardStatus, { label: string; tone: string;
   queued: { label: "Queued", tone: "muted", help: "Waiting for its dependencies or a free coder." },
   building: { label: "Building", tone: "info", help: "A coder is working on it in its own worktree." },
   review: { label: "In review", tone: "info", help: "Reviewers are reading the diff." },
-  committed: { label: "Committed", tone: "ok", help: "Passed every gate and review; merged to the run branch." },
-  parked: { label: "Parked", tone: "bad", help: "Climbed the whole escalation ladder without passing. Never merged." },
+  committed: {
+    label: "Committed",
+    tone: "ok",
+    help: "Passed every gate and review; merged to the run branch.",
+  },
+  parked: {
+    label: "Parked",
+    tone: "bad",
+    help: "Climbed the whole escalation ladder without passing. Never merged.",
+  },
   paused: { label: "Paused", tone: "warn", help: "Waiting for a human answer." },
 };
 
@@ -87,10 +115,25 @@ export function Kpi({
   );
 }
 
-export function Progress({ value, label, markers }: { value: number; label?: string; markers?: { at: number; label: string }[] }) {
+export function Progress({
+  value,
+  label,
+  markers,
+}: {
+  value: number;
+  label?: string;
+  markers?: { at: number; label: string }[];
+}) {
   const v = Math.max(0, Math.min(100, value));
   return (
-    <div className="progress" role="progressbar" aria-valuenow={Math.round(v)} aria-valuemin={0} aria-valuemax={100} aria-label={label ?? "progress"}>
+    <div
+      className="progress"
+      role="progressbar"
+      aria-valuenow={Math.round(v)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-label={label ?? "progress"}
+    >
       <div className="progress-fill" style={{ width: `${v}%` }} />
       {markers?.map((m) => (
         <div key={m.label} className="progress-marker" style={{ left: `${m.at}%` }} title={m.label}>
@@ -101,7 +144,21 @@ export function Progress({ value, label, markers }: { value: number; label?: str
   );
 }
 
-export function Panel({ title, help, children, actions, className, id }: { title: string; help?: string; children: ReactNode; actions?: ReactNode; className?: string; id?: string }) {
+export function Panel({
+  title,
+  help,
+  children,
+  actions,
+  className,
+  id,
+}: {
+  title: string;
+  help?: string;
+  children: ReactNode;
+  actions?: ReactNode;
+  className?: string;
+  id?: string;
+}) {
   return (
     <section aria-label={title} className={`panel ${className ?? ""}`} id={id}>
       <header className="panel-head">

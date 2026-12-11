@@ -35,7 +35,11 @@ import {
   Tip,
 } from "./ui";
 
-function useJson<T>(fetcher: Fetcher, url: string | null, deps: unknown[] = []): { data: T | null; error: string | null } {
+function useJson<T>(
+  fetcher: Fetcher,
+  url: string | null,
+  deps: unknown[] = [],
+): { data: T | null; error: string | null } {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -92,7 +96,9 @@ export function SimpleView({
 }) {
   const openQs = detail.questions.filter((q) => q.open);
   const showReport = detail.lifecycle === "done" || detail.reportExists;
-  const { data: report } = useJson<ReportView>(fetcher, showReport ? urls.report(detail.runId) : null, [detail.lifecycle]);
+  const { data: report } = useJson<ReportView>(fetcher, showReport ? urls.report(detail.runId) : null, [
+    detail.lifecycle,
+  ]);
   const life = LIFECYCLE_TEXT[detail.lifecycle];
   return (
     <div className="simple" aria-label="Simple view">
@@ -102,7 +108,8 @@ export function SimpleView({
             <div className="eyebrow">{detail.title}</div>
             <h1 data-testid="headline">{detail.headline}</h1>
             <p className="muted">
-              {life.help} Started {formatTime(detail.startedAt)} · running for {formatMinutes(detail.clock.elapsedMinutes)}
+              {life.help} Started {formatTime(detail.startedAt)} · running for{" "}
+              {formatMinutes(detail.clock.elapsedMinutes)}
             </p>
           </div>
           <div className="hero-pct" aria-label="Percent complete">
@@ -158,7 +165,10 @@ export function SimpleView({
           </ol>
         </Panel>
 
-        <Panel title="What you asked for" help="Each acceptance criterion from the spec. Done means every task covering it was built, tested, reviewed and committed.">
+        <Panel
+          title="What you asked for"
+          help="Each acceptance criterion from the spec. Done means every task covering it was built, tested, reviewed and committed."
+        >
           {detail.criteria.length === 0 ? (
             <Empty>The spec is not written yet.</Empty>
           ) : (
@@ -224,13 +234,17 @@ export function DetailedView({
           </button>
         ))}
       </nav>
-      {tab === "Overview" && <Overview detail={detail} onResume={onResume} onStop={onStop} onCard={setCard} />}
+      {tab === "Overview" && (
+        <Overview detail={detail} onResume={onResume} onStop={onStop} onCard={setCard} />
+      )}
       {tab === "Cards" && <CardsBoard cards={detail.cards} onCard={setCard} />}
       {tab === "Timeline" && <Timeline events={events} stages={detail.stages} onCard={setCard} />}
       {tab === "Models & cost" && <Models detail={detail} />}
       {tab === "Spec & report" && <SpecReport detail={detail} fetcher={fetcher} />}
       {tab === "Logs" && <Logs detail={detail} fetcher={fetcher} />}
-      {card && <CardDrawer runId={detail.runId} cardId={card} fetcher={fetcher} onClose={() => setCard(null)} />}
+      {card && (
+        <CardDrawer runId={detail.runId} cardId={card} fetcher={fetcher} onClose={() => setCard(null)} />
+      )}
     </div>
   );
 }
@@ -242,14 +256,20 @@ function PipelineFlow({ stages }: { stages: Stage[] }) {
     <section className="panel" aria-label="Pipeline">
       <header className="panel-head">
         <h2>
-          Pipeline <Tip text="Each box is a station of the factory. Click one to see what it does and what gate it must pass." />
+          Pipeline{" "}
+          <Tip text="Each box is a station of the factory. Click one to see what it does and what gate it must pass." />
         </h2>
         <Legend />
       </header>
       <ol className="flow">
         {stages.map((s) => (
           <li key={s.id} className={`flow-node node-${s.status}`} data-stage={s.id}>
-            <button type="button" title={s.description} onClick={() => setOpen(open === s.id ? null : s.id)} aria-expanded={open === s.id}>
+            <button
+              type="button"
+              title={s.description}
+              onClick={() => setOpen(open === s.id ? null : s.id)}
+              aria-expanded={open === s.id}
+            >
               <span className="node-n">{s.n}</span>
               <span className="node-label">{s.label}</span>
               <span className="node-word">{s.word}</span>
@@ -291,7 +311,12 @@ function KpiRow({ detail }: { detail: RunDetail }) {
         sub={`${k.cards.building + k.cards.review} active · ${k.cards.queued} queued · ${k.cards.parked} parked`}
         help="Task cards from the planner. Committed = merged to the run branch."
       />
-      <Kpi label="Criteria done" testId="kpi-criteria" value={`${k.criteria.done}/${k.criteria.total}`} help="Acceptance criteria whose covering cards are all committed." />
+      <Kpi
+        label="Criteria done"
+        testId="kpi-criteria"
+        value={`${k.criteria.done}/${k.criteria.total}`}
+        help="Acceptance criteria whose covering cards are all committed."
+      />
       <Kpi
         label="Tests"
         value={k.tests.total > 0 ? `${k.tests.passing}/${k.tests.total}` : "—"}
@@ -303,13 +328,27 @@ function KpiRow({ detail }: { detail: RunDetail }) {
       <Kpi
         label="Clock"
         value={formatMinutes(c.elapsedMinutes)}
-        sub={c.windowMinutes ? `${Math.round((c.share ?? 0) * 100)}% of ${c.windowMinutes}m · ${c.phase}` : `phase: ${c.phase}`}
+        sub={
+          c.windowMinutes
+            ? `${Math.round((c.share ?? 0) * 100)}% of ${c.windowMinutes}m · ${c.phase}`
+            : `phase: ${c.phase}`
+        }
         tone={c.phase === "freeze" ? "bad" : c.phase === "focus" ? "warn" : undefined}
         help={`${PHASE_TEXT.normal} ${PHASE_TEXT.focus} ${PHASE_TEXT.freeze}`}
       />
-      <Kpi label="Model calls" value={formatNumber(k.calls)} sub={`${formatNumber(k.tokens)} tokens · ${k.r429} × 429`} help="From cost.jsonl, the router's own log." />
+      <Kpi
+        label="Model calls"
+        value={formatNumber(k.calls)}
+        sub={`${formatNumber(k.tokens)} tokens · ${k.r429} × 429`}
+        help="From cost.jsonl, the router's own log."
+      />
       <Kpi label="Cost" value={formatUsd(k.costUsd)} help="Free models only; the sum of cost.jsonl." />
-      <Kpi label="Fix loops / rollbacks" value={`${k.fixLoops} / ${k.rollbacks}`} tone={k.rollbacks > 0 ? "warn" : undefined} help="Times fix cards went back to build; deploy rollbacks." />
+      <Kpi
+        label="Fix loops / rollbacks"
+        value={`${k.fixLoops} / ${k.rollbacks}`}
+        tone={k.rollbacks > 0 ? "warn" : undefined}
+        help="Times fix cards went back to build; deploy rollbacks."
+      />
     </div>
   );
 }
@@ -375,7 +414,10 @@ function Overview({
         </dl>
       </Panel>
 
-      <Panel title="Run clock" help="At 70% of the window the queue focuses on failing sealed tests; at 90% it freezes and ships.">
+      <Panel
+        title="Run clock"
+        help="At 70% of the window the queue focuses on failing sealed tests; at 90% it freezes and ships."
+      >
         {c.windowMinutes ? (
           <>
             <Progress
@@ -397,14 +439,18 @@ function Overview({
         )}
       </Panel>
 
-      <Panel title="Questions" help="The factory asks a human only for a spec conflict, a card that ran the whole ladder, or a missing secret.">
+      <Panel
+        title="Questions"
+        help="The factory asks a human only for a spec conflict, a card that ran the whole ladder, or a missing secret."
+      >
         {detail.questions.length === 0 ? (
           <Empty>No questions asked.</Empty>
         ) : (
           <ul className="list">
             {detail.questions.map((q) => (
               <li key={q.id}>
-                <Pill tone={q.open ? "warn" : "ok"}>{q.open ? "open" : "answered"}</Pill> <strong>{q.id}</strong> [{q.reason}] {q.text}
+                <Pill tone={q.open ? "warn" : "ok"}>{q.open ? "open" : "answered"}</Pill>{" "}
+                <strong>{q.id}</strong> [{q.reason}] {q.text}
                 {q.answer && <div className="muted">→ {q.answer}</div>}
               </li>
             ))}
@@ -412,14 +458,18 @@ function Overview({
         )}
       </Panel>
 
-      <Panel title="Fix loop & rollbacks" help="Failures from integration, acceptance, deploy or watch become fix cards that go back to build.">
+      <Panel
+        title="Fix loop & rollbacks"
+        help="Failures from integration, acceptance, deploy or watch become fix cards that go back to build."
+      >
         {detail.fixes.length === 0 && detail.rollbacks.length === 0 && detail.loops.length === 0 ? (
           <Empty>No fix cards or rollbacks yet.</Empty>
         ) : (
           <ul className="list">
             {detail.loops.map((l, i) => (
               <li key={`l${i}`}>
-                ↺ Loop {l.round ?? i + 1} at {formatTime(l.ts)} {l.why && <span className="muted">— {l.why}</span>}
+                ↺ Loop {l.round ?? i + 1} at {formatTime(l.ts)}{" "}
+                {l.why && <span className="muted">— {l.why}</span>}
               </li>
             ))}
             {detail.fixes.map((f) => (
@@ -427,7 +477,8 @@ function Overview({
                 <button type="button" className="link" onClick={() => onCard(f.cardId)}>
                   {f.cardId}
                 </button>{" "}
-                {f.title} <Pill tone="muted">from {f.origin.stage}</Pill> <Pill tone={CARD_STATUS_TEXT[f.status as CardStatus]?.tone ?? "muted"}>{f.status}</Pill>
+                {f.title} <Pill tone="muted">from {f.origin.stage}</Pill>{" "}
+                <Pill tone={CARD_STATUS_TEXT[f.status as CardStatus]?.tone ?? "muted"}>{f.status}</Pill>
               </li>
             ))}
             {detail.rollbacks.map((r, i) => (
@@ -439,7 +490,10 @@ function Overview({
         )}
       </Panel>
 
-      <Panel title="Services" help="Optional Coditas services (Potato login, Sunset UI) and how this run uses them.">
+      <Panel
+        title="Services"
+        help="Optional Coditas services (Potato login, Sunset UI) and how this run uses them."
+      >
         {detail.services ? (
           <dl className="kv">
             <dt>Potato</dt>
@@ -497,18 +551,30 @@ function CardsBoard({ cards, onCard }: { cards: CardRow[]; onCard: (id: string) 
             <ul aria-label={`${CARD_STATUS_TEXT[col].label} cards`}>
               {list.map((c) => (
                 <li key={c.id}>
-                  <button type="button" className={`card-tile tone-${CARD_STATUS_TEXT[c.status].tone}`} onClick={() => onCard(c.id)}>
+                  <button
+                    type="button"
+                    className={`card-tile tone-${CARD_STATUS_TEXT[c.status].tone}`}
+                    onClick={() => onCard(c.id)}
+                  >
                     <span className="card-id">
                       {c.id}
-                      {c.kind === "fix" && <Pill tone="warn">fix{c.origin ? ` · ${c.origin.stage}` : ""}</Pill>}
+                      {c.kind === "fix" && (
+                        <Pill tone="warn">fix{c.origin ? ` · ${c.origin.stage}` : ""}</Pill>
+                      )}
                     </span>
                     <span className="card-title">{c.title}</span>
                     <span className="card-meta">
                       {c.model && <span>{c.model}</span>}
                       {c.rung !== undefined && <span title={RUNGS[c.rung]}>rung {c.rung}</span>}
                       {c.attempts > 0 && <span>{c.attempts} att.</span>}
-                      {c.lastGate && <span className={c.lastGate.ok ? "ok" : "bad"}>{c.lastGate.gate} {c.lastGate.ok ? "✓" : "✗"}</span>}
-                      {c.findings.blocker + c.findings.major > 0 && <span className="bad">{c.findings.blocker + c.findings.major} findings</span>}
+                      {c.lastGate && (
+                        <span className={c.lastGate.ok ? "ok" : "bad"}>
+                          {c.lastGate.gate} {c.lastGate.ok ? "✓" : "✗"}
+                        </span>
+                      )}
+                      {c.findings.blocker + c.findings.major > 0 && (
+                        <span className="bad">{c.findings.blocker + c.findings.major} findings</span>
+                      )}
                     </span>
                   </button>
                 </li>
@@ -521,7 +587,17 @@ function CardsBoard({ cards, onCard }: { cards: CardRow[]; onCard: (id: string) 
   );
 }
 
-function CardDrawer({ runId, cardId, fetcher, onClose }: { runId: string; cardId: string; fetcher: Fetcher; onClose: () => void }) {
+function CardDrawer({
+  runId,
+  cardId,
+  fetcher,
+  onClose,
+}: {
+  runId: string;
+  cardId: string;
+  fetcher: Fetcher;
+  onClose: () => void;
+}) {
   const { data, error } = useJson<CardDetail>(fetcher, urls.card(runId, cardId));
   return (
     <aside className="drawer" role="dialog" aria-label={`Card ${cardId}`}>
@@ -538,10 +614,14 @@ function CardDrawer({ runId, cardId, fetcher, onClose }: { runId: string; cardId
       {data && (
         <div className="drawer-body">
           <p>
-            <Pill tone={CARD_STATUS_TEXT[data.row.status].tone} title={CARD_STATUS_TEXT[data.row.status].help}>
+            <Pill
+              tone={CARD_STATUS_TEXT[data.row.status].tone}
+              title={CARD_STATUS_TEXT[data.row.status].help}
+            >
               {CARD_STATUS_TEXT[data.row.status].label}
             </Pill>{" "}
-            {data.row.kind} card · {data.row.attempts} attempts · {data.row.calls} model calls · {formatNumber(data.row.tokens)} tokens
+            {data.row.kind} card · {data.row.attempts} attempts · {data.row.calls} model calls ·{" "}
+            {formatNumber(data.row.tokens)} tokens
             {data.row.commit && (
               <>
                 {" "}
@@ -552,7 +632,8 @@ function CardDrawer({ runId, cardId, fetcher, onClose }: { runId: string; cardId
           {data.row.parkedReason && <p className="form-error">Parked: {data.row.parkedReason}</p>}
           {data.row.origin && (
             <p>
-              Fix card created by <strong>{data.row.origin.stage}</strong> at {formatTime(data.row.origin.ts)} for {data.row.origin.criteria.join(", ")}
+              Fix card created by <strong>{data.row.origin.stage}</strong> at {formatTime(data.row.origin.ts)}{" "}
+              for {data.row.origin.criteria.join(", ")}
             </p>
           )}
           {data.card && (
@@ -577,8 +658,16 @@ function CardDrawer({ runId, cardId, fetcher, onClose }: { runId: string; cardId
               {data.attempts.map((a) => (
                 <li key={a.attempt} className={`attempt out-${a.outcome}`}>
                   <div>
-                    <strong>Attempt {a.attempt}</strong> {a.rung !== undefined && <span title={RUNGS[a.rung]}>· rung {a.rung}: {RUNGS[a.rung] ?? ""}</span>}{" "}
-                    {a.model && <code>{a.model}</code>} <Pill tone={a.outcome === "committed" ? "ok" : a.outcome === "running" ? "info" : "bad"}>{a.outcome}</Pill>
+                    <strong>Attempt {a.attempt}</strong>{" "}
+                    {a.rung !== undefined && (
+                      <span title={RUNGS[a.rung]}>
+                        · rung {a.rung}: {RUNGS[a.rung] ?? ""}
+                      </span>
+                    )}{" "}
+                    {a.model && <code>{a.model}</code>}{" "}
+                    <Pill tone={a.outcome === "committed" ? "ok" : a.outcome === "running" ? "info" : "bad"}>
+                      {a.outcome}
+                    </Pill>
                   </div>
                   <ul className="gates">
                     {a.gates.map((g, i) => (
@@ -600,13 +689,15 @@ function CardDrawer({ runId, cardId, fetcher, onClose }: { runId: string; cardId
             data.reviews.map((r) => (
               <div key={r.file} className="review">
                 <div>
-                  <strong>{r.reviewer}</strong> {r.model && <code>{r.model}</code>} <Pill tone={r.status === "done" ? "ok" : "bad"}>{r.status ?? "?"}</Pill>
+                  <strong>{r.reviewer}</strong> {r.model && <code>{r.model}</code>}{" "}
+                  <Pill tone={r.status === "done" ? "ok" : "bad"}>{r.status ?? "?"}</Pill>
                 </div>
                 {r.why && <p className="muted">{r.why}</p>}
                 <ul className="list">
                   {r.findings.map((f, i) => (
                     <li key={i}>
-                      <Pill tone={f.severity === "minor" ? "muted" : "bad"}>{f.severity ?? "note"}</Pill> {f.message}{" "}
+                      <Pill tone={f.severity === "minor" ? "muted" : "bad"}>{f.severity ?? "note"}</Pill>{" "}
+                      {f.message}{" "}
                       {f.file && (
                         <code>
                           {f.file}
@@ -615,7 +706,9 @@ function CardDrawer({ runId, cardId, fetcher, onClose }: { runId: string; cardId
                       )}
                     </li>
                   ))}
-                  {r.dropped.length > 0 && <li className="muted">{r.dropped.length} finding(s) dropped for lack of evidence</li>}
+                  {r.dropped.length > 0 && (
+                    <li className="muted">{r.dropped.length} finding(s) dropped for lack of evidence</li>
+                  )}
                 </ul>
               </div>
             ))
@@ -665,11 +758,29 @@ function summarize(data: unknown): string {
   return s.length > 140 ? `${s.slice(0, 137)}…` : s;
 }
 
-function Timeline({ events, stages, onCard }: { events: FactoryEvent[]; stages: Stage[]; onCard: (id: string) => void }) {
+function Timeline({
+  events,
+  stages,
+  onCard,
+}: {
+  events: FactoryEvent[];
+  stages: Stage[];
+  onCard: (id: string) => void;
+}) {
   const [station, setStation] = useState("");
   const [text, setText] = useState("");
-  const stations = useMemo(() => [...new Set([...stages.map((s) => s.word), ...events.map((e) => e.station)])], [stages, events]);
-  const shown = events.filter((e) => (station === "" || e.station === station) && (text === "" || `${e.type} ${e.cardId ?? ""}`.includes(text))).slice().reverse();
+  const stations = useMemo(
+    () => [...new Set([...stages.map((s) => s.word), ...events.map((e) => e.station)])],
+    [stages, events],
+  );
+  const shown = events
+    .filter(
+      (e) =>
+        (station === "" || e.station === station) &&
+        (text === "" || `${e.type} ${e.cardId ?? ""}`.includes(text)),
+    )
+    .slice()
+    .reverse();
   return (
     <Panel title="Event timeline" help="Every event the stations append to events.db, newest first.">
       <div className="filters">
@@ -681,7 +792,12 @@ function Timeline({ events, stages, onCard }: { events: FactoryEvent[]; stages: 
             </option>
           ))}
         </select>
-        <input aria-label="Filter by type or card" placeholder="type or card, e.g. gate.fail" value={text} onChange={(e) => setText(e.target.value)} />
+        <input
+          aria-label="Filter by type or card"
+          placeholder="type or card, e.g. gate.fail"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
         <span className="muted">{shown.length} events</span>
       </div>
       {shown.length === 0 ? (
@@ -689,7 +805,16 @@ function Timeline({ events, stages, onCard }: { events: FactoryEvent[]; stages: 
       ) : (
         <ol className="log timeline" aria-label="Events">
           {shown.map((e, i) => (
-            <li key={`${e.ts}-${i}`} className={/fail|error|rolled_back|parked|problem/.test(e.type) ? "bad" : /pass|committed|done|promoted/.test(e.type) ? "ok" : ""}>
+            <li
+              key={`${e.ts}-${i}`}
+              className={
+                /fail|error|rolled_back|parked|problem/.test(e.type)
+                  ? "bad"
+                  : /pass|committed|done|promoted/.test(e.type)
+                    ? "ok"
+                    : ""
+              }
+            >
               <time>{formatTime(e.ts)}</time> <Pill tone="muted">{e.station}</Pill>{" "}
               <span title={EVENT_HELP[e.type] ?? ""}>{e.type}</span>{" "}
               {e.cardId && (
@@ -747,7 +872,10 @@ function Models({ detail }: { detail: RunDetail }) {
   const max = Math.max(1, ...detail.usage.byModel.map((m) => m.calls));
   return (
     <div className="grid">
-      <Panel title="Models" help="Free cloud models only. Calls, tokens and 429 rate-limits come from cost.jsonl; budget left from the router's budget file.">
+      <Panel
+        title="Models"
+        help="Free cloud models only. Calls, tokens and 429 rate-limits come from cost.jsonl; budget left from the router's budget file."
+      >
         {detail.usage.byModel.length === 0 ? (
           <Empty>No model calls yet.</Empty>
         ) : (
@@ -798,7 +926,10 @@ function Models({ detail }: { detail: RunDetail }) {
 
 function SpecReport({ detail, fetcher }: { detail: RunDetail; fetcher: Fetcher }) {
   const { data: spec } = useJson<SpecView>(fetcher, urls.spec(detail.runId), [detail.kpis.cards.committed]);
-  const { data: report } = useJson<ReportView>(fetcher, urls.report(detail.runId), [detail.kpis.cards.committed, detail.lifecycle]);
+  const { data: report } = useJson<ReportView>(fetcher, urls.report(detail.runId), [
+    detail.kpis.cards.committed,
+    detail.lifecycle,
+  ]);
   return (
     <div className="grid">
       <Panel title="Problem statement">
@@ -819,7 +950,9 @@ function SpecReport({ detail, fetcher }: { detail: RunDetail; fetcher: Fetcher }
                 <td>
                   <strong>{c.id}</strong> {c.text}
                 </td>
-                <td>{c.done ? <Pill tone="ok">done</Pill> : <Pill tone="muted">{c.reason || "not done"}</Pill>}</td>
+                <td>
+                  {c.done ? <Pill tone="ok">done</Pill> : <Pill tone="muted">{c.reason || "not done"}</Pill>}
+                </td>
                 <td>{c.cards.join(", ")}</td>
               </tr>
             ))}
@@ -829,7 +962,10 @@ function SpecReport({ detail, fetcher }: { detail: RunDetail; fetcher: Fetcher }
       <Panel title="SPEC.md" className="wide">
         {spec?.exists ? <Markdown text={spec.markdown} /> : <Empty>Not written yet.</Empty>}
       </Panel>
-      <Panel title={report?.written ? "RUN_REPORT.md" : "Run report (live preview, not yet written)"} className="wide">
+      <Panel
+        title={report?.written ? "RUN_REPORT.md" : "Run report (live preview, not yet written)"}
+        className="wide"
+      >
         {report ? <Markdown text={report.markdown} /> : <Empty>Loading…</Empty>}
       </Panel>
     </div>
