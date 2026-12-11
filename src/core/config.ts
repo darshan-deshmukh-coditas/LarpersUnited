@@ -100,8 +100,41 @@ export const FactoryConfigSchema = z.strictObject({
         .prefault({}),
     })
     .prefault({}),
+  /** Ship, deploy and watch (M12, spec §2 stations 8–10, §8 Deploy). */
   release: z
-    .strictObject({ watch: z.strictObject({ enabled: z.boolean().default(true) }).prefault({}) })
+    .strictObject({
+      /**
+       * Where "deploy" goes (open question 4). `local-preview`: a second local instance of the
+       * target's own production build. `docker`: an image built with the registry secret as a
+       * BuildKit secret. `custom`: a shell command that builds and serves on `$PORT`.
+       */
+      target: z
+        .discriminatedUnion("kind", [
+          z.strictObject({ kind: z.literal("local-preview") }),
+          z.strictObject({ kind: z.literal("docker"), tag: z.string().min(1) }),
+          z.strictObject({ kind: z.literal("custom"), command: z.string().min(1) }),
+        ])
+        .default({ kind: "local-preview" }),
+      /** The preview port. It must be free before the preview starts. */
+      previewPort: z.number().int().positive().default(4400),
+      /** The health route the smoke test and the watch window poll. */
+      healthPath: z.string().startsWith("/").default("/"),
+      /** Key pages that must answer 200 on the preview. */
+      pages: z.array(z.string().startsWith("/")).default(["/"]),
+      /** Key journey files, relative to the target, run on the preview through `runHarness`. */
+      journeys: z.array(z.string().min(1)).default([]),
+      /** Seconds the preview gets to build and answer. */
+      startTimeoutSeconds: z.number().positive().default(300),
+      watch: z
+        .strictObject({
+          enabled: z.boolean().default(true),
+          /** Length of the watch window (station 10). */
+          windowSeconds: z.number().positive().default(180),
+          /** Seconds between health polls. */
+          pollSeconds: z.number().positive().default(10),
+        })
+        .prefault({}),
+    })
     .prefault({}),
 });
 export type FactoryConfig = z.infer<typeof FactoryConfigSchema>;
