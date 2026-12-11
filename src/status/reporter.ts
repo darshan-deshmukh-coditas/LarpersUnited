@@ -30,7 +30,10 @@ export interface TickOptions extends SnapshotOptions {
 export function tick(target: string, runId: string, options: TickOptions = {}): string {
   const store = RunStore.open(target, runId);
   const snapshot = buildSnapshot(target, runId, options.now ?? new Date(), options);
-  const text = renderStatus(snapshot, options.templateFile === undefined ? {} : { templateFile: options.templateFile });
+  const text = renderStatus(
+    snapshot,
+    options.templateFile === undefined ? {} : { templateFile: options.templateFile },
+  );
   store.writeText(STATUS_FILE, text);
   return text;
 }
@@ -64,7 +67,8 @@ export function startReporter(
     stop: () => {
       clearInterval(timer);
       const pidFile = path.join(store.logsDir, PID_FILE);
-      if (existsSync(pidFile) && readFileSync(pidFile, "utf8").trim() === String(process.pid)) rmSync(pidFile);
+      if (existsSync(pidFile) && readFileSync(pidFile, "utf8").trim() === String(process.pid))
+        rmSync(pidFile);
     },
   };
 }
@@ -97,7 +101,10 @@ export interface SpawnOptions {
  * Start the reporter detached for this run, unless one is already alive. `run` and `resume` call
  * this (M14 wires it). Returns the reporter's pid.
  */
-export function spawnReporter(ctx: Pick<RunContext, "store" | "config">, options: SpawnOptions = {}): number | undefined {
+export function spawnReporter(
+  ctx: Pick<RunContext, "store" | "config">,
+  options: SpawnOptions = {},
+): number | undefined {
   const alive = reporterPid(ctx.store);
   if (alive !== undefined) return alive;
   const interval = options.intervalSeconds ?? ctx.config.factory.dashboard.intervalSeconds;
@@ -126,7 +133,11 @@ function parseArgs(argv: readonly string[]): { target: string; runId: string; in
     else if (arg !== undefined) positional.push(arg);
   }
   const [target, runId] = positional;
-  if (target === undefined || runId === undefined || (intervalSeconds !== undefined && !(intervalSeconds > 0))) {
+  if (
+    target === undefined ||
+    runId === undefined ||
+    (intervalSeconds !== undefined && !(intervalSeconds > 0))
+  ) {
     throw new Error("usage: reporter <target> <runId> [--interval <seconds>]");
   }
   return { target, runId, ...(intervalSeconds === undefined ? {} : { intervalSeconds }) };

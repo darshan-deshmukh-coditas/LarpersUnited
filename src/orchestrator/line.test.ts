@@ -123,7 +123,10 @@ describe("withTeardown", () => {
 
   it("runs on a failed station, a throw, and the end of the last station, not on a loop back", async () => {
     const teardown = vi.fn(() => Promise.resolve());
-    const [a, b, c] = withTeardown(line([{ ok: true }, { ok: false }, { ok: true, next: "build" }]), teardown);
+    const [a, b, c] = withTeardown(
+      line([{ ok: true }, { ok: false }, { ok: true, next: "build" }]),
+      teardown,
+    );
     await a?.run(ctx);
     await c?.run(ctx);
     expect(teardown).not.toHaveBeenCalled();
@@ -155,11 +158,25 @@ describe("defaultLine", () => {
     const target = tmp();
     const store = RunStore.create(target);
     const events = EventLog.open(path.join(store.dir, "events.db"));
-    closers.push(() => events.close());
+    closers.push(() => {
+      events.close();
+    });
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- identity check only
     const replanStub = hooks.replan;
     const stations = defaultLine(store, events, configWith("off"));
-    expect(stations.map((s) => s.name)).toEqual(["understand", "specify", "plan", "build", "test", "review", "deploy", "watch"]);
+    expect(stations.map((s) => s.name)).toEqual([
+      "understand",
+      "specify",
+      "plan",
+      "build",
+      "test",
+      "review",
+      "deploy",
+      "watch",
+    ]);
+    /* eslint-disable @typescript-eslint/unbound-method -- identity checks only */
     expect(hooks.pack).not.toBe(stubPack);
     expect(hooks.replan).not.toBe(replanStub);
+    /* eslint-enable @typescript-eslint/unbound-method */
   });
 });

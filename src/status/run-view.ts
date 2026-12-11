@@ -12,7 +12,13 @@ import { mask } from "../context/truncate.js";
 import { RunIndex } from "../core/run-index.js";
 import { RunStore, runsDir } from "../core/run-store.js";
 import type { Card, CardState, FactoryEvent, Question, RunState, StationName } from "../core/schemas.js";
-import { RUN_REPORT_FILE, criteriaStatus, readCriteria, renderRunReport, type CriterionStatus } from "./run-report.js";
+import {
+  RUN_REPORT_FILE,
+  criteriaStatus,
+  readCriteria,
+  renderRunReport,
+  type CriterionStatus,
+} from "./run-report.js";
 import { readSnapshot, STALE_MINUTES } from "./snapshot.js";
 import { isRollback, readReviewNotes, readServices, type ReviewNote, type ServicesFile } from "./trail.js";
 
@@ -190,7 +196,8 @@ export function stageOf(event: FactoryEvent): StageId | undefined {
   if (t.startsWith("review.")) return "review";
   if ((t === "card.gate.fail" || t === "card.gate.pass") && gateName(event) === "review") return "review";
   if (t.startsWith("card.") || t.startsWith("queue.") || t.startsWith("line.")) return "build";
-  if (t.startsWith("run.") || t.startsWith("question.") || t.startsWith("model.") || t === "fix.created") return undefined;
+  if (t.startsWith("run.") || t.startsWith("question.") || t.startsWith("model.") || t === "fix.created")
+    return undefined;
   switch (event.station) {
     case "understand":
       return "preflight";
@@ -223,7 +230,9 @@ const FAIL_TYPES = new Set([
 const WARN_TYPES = new Set(["watch.problem", "deploy.rolled_back", "acceptance.gaps", "plan.rejected"]);
 
 const obj = (value: unknown): Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
 const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
 const numOr = (value: unknown): number | undefined =>
   typeof value === "number" && Number.isFinite(value) ? value : undefined;
@@ -268,7 +277,10 @@ function defaultAlive(pid: number): boolean {
   }
 }
 
-export function readProcess(runDir: string, isAlive: (pid: number) => boolean = defaultAlive): ProcessInfo | undefined {
+export function readProcess(
+  runDir: string,
+  isAlive: (pid: number) => boolean = defaultAlive,
+): ProcessInfo | undefined {
   const file = path.join(runDir, ...PROCESS_FILE.split("/"));
   if (!existsSync(file)) return undefined;
   try {
@@ -322,7 +334,8 @@ export function stageViews(state: RunState, events: FactoryEvent[], lifecycle: L
     if (list.length > 0) {
       status = "done";
       if (lastEvent && FAIL_TYPES.has(lastEvent.type)) status = "failed";
-      else if (list.some((e) => WARN_TYPES.has(e.type)) && lastEvent && WARN_TYPES.has(lastEvent.type)) status = "warn";
+      else if (list.some((e) => WARN_TYPES.has(e.type)) && lastEvent && WARN_TYPES.has(lastEvent.type))
+        status = "warn";
       if (stage.id === latest && live) status = "active";
       if (stage.id === latest && lifecycle === "failed") status = "failed";
     } else if (state.completed.includes(stage.word) || state.station === "done") {
@@ -342,7 +355,10 @@ export function stageViews(state: RunState, events: FactoryEvent[], lifecycle: L
 
 /** The current stage: the active one, else the last one with events. */
 export function currentStage(stages: StageView[]): StageView | undefined {
-  return stages.find((s) => s.status === "active") ?? [...stages].reverse().find((s) => s.events > 0 || s.status === "done");
+  return (
+    stages.find((s) => s.status === "active") ??
+    [...stages].reverse().find((s) => s.events > 0 || s.status === "done")
+  );
 }
 
 /** Progress 0–100 from stages and committed cards (never from a model). */
@@ -398,7 +414,13 @@ export interface ClockView {
   freezeAt: number;
 }
 
-export function clockOf(state: RunState, now: Date, focusAt = 0.7, freezeAt = 0.9, frozen = false): ClockView {
+export function clockOf(
+  state: RunState,
+  now: Date,
+  focusAt = 0.7,
+  freezeAt = 0.9,
+  frozen = false,
+): ClockView {
   const elapsedMinutes = Math.max(0, (now.getTime() - Date.parse(state.clock.startedAt)) / 60_000);
   const windowMinutes = state.clock.windowMinutes;
   const share = windowMinutes === undefined ? undefined : elapsedMinutes / windowMinutes;
@@ -538,7 +560,10 @@ function findingsOf(value: unknown): Finding[] {
 }
 
 /** `review/<cardId>.<reviewer>.json` envelopes (M11), for one card or all. */
-export function readReviewEnvelopes(runDir: string, cardId?: string): (ReviewEnvelopeView & { cardId: string })[] {
+export function readReviewEnvelopes(
+  runDir: string,
+  cardId?: string,
+): (ReviewEnvelopeView & { cardId: string })[] {
   const dir = path.join(runDir, "review");
   if (!existsSync(dir)) return [];
   const out: (ReviewEnvelopeView & { cardId: string })[] = [];
@@ -631,7 +656,9 @@ export function fixOrigins(events: FactoryEvent[]): Map<string, FixOrigin> {
             : event.station === "watch"
               ? "watch"
               : "unknown";
-    const criteria = Array.isArray(data.criteria) ? data.criteria.filter((c): c is string => typeof c === "string") : [];
+    const criteria = Array.isArray(data.criteria)
+      ? data.criteria.filter((c): c is string => typeof c === "string")
+      : [];
     map.set(id, { stage, ts: event.ts, criteria });
   }
   return map;
@@ -699,7 +726,9 @@ export function cardRows(
     const card = cards.get(id);
     const cs = state.cards[id] ?? { status: "queued" as const, attempts: 0 };
     const own = events.filter((e) => e.cardId === id);
-    const rungEvent = own.findLast((e) => e.type === "card.attempt" || e.type === "card.rung" || e.type === "card.committed");
+    const rungEvent = own.findLast(
+      (e) => e.type === "card.attempt" || e.type === "card.rung" || e.type === "card.committed",
+    );
     const rung = numOr(obj(rungEvent?.data).rung);
     const lastGate = own.map(gateOf).findLast((g) => g !== undefined);
     const committed = obj(own.findLast((e) => e.type === "card.committed")?.data);
@@ -708,7 +737,8 @@ export function cardRows(
     const findings = { blocker: 0, major: 0, minor: 0 };
     for (const r of reviews.filter((r) => r.cardId === id)) {
       for (const f of r.findings) {
-        if (f.severity === "blocker" || f.severity === "major" || f.severity === "minor") findings[f.severity] += 1;
+        if (f.severity === "blocker" || f.severity === "major" || f.severity === "minor")
+          findings[f.severity] += 1;
       }
     }
     const origin = origins.get(id);
@@ -847,7 +877,11 @@ export interface UsageView {
   budgetLeft?: number;
 }
 
-function usage(calls: CallRow[], key: (c: CallRow) => string, budgetLeft: Record<string, number> = {}): UsageView[] {
+function usage(
+  calls: CallRow[],
+  key: (c: CallRow) => string,
+  budgetLeft: Record<string, number> = {},
+): UsageView[] {
   const map = new Map<string, UsageView>();
   for (const c of calls) {
     const name = key(c);
@@ -995,14 +1029,17 @@ export function runDetail(store: RunStore, options: ViewOptions = {}): RunDetail
         .filter((name) => statSync(path.join(logsDir, name)).isFile())
         .map((name) => ({ name, bytes: statSync(path.join(logsDir, name)).size }))
     : [];
-  const fixes = rows.flatMap((r) => (r.origin ? [{ cardId: r.id, title: r.title, status: r.status, origin: r.origin }] : []));
+  const fixes = rows.flatMap((r) =>
+    r.origin ? [{ cardId: r.id, title: r.title, status: r.status, origin: r.origin }] : [],
+  );
   const testTrend = events.flatMap((e) => {
     const d = obj(e.data);
     const passing = numOr(d.passing);
     const total = numOr(d.total);
     if (passing === undefined || total === undefined) return [];
     if (e.type === "integration.result") return [{ ts: e.ts, passing, total, source: "integration" }];
-    if (e.type.endsWith("gate.pass") || e.type.endsWith("gate.fail")) return [{ ts: e.ts, passing, total, source: "gate" }];
+    if (e.type.endsWith("gate.pass") || e.type.endsWith("gate.fail"))
+      return [{ ts: e.ts, passing, total, source: "gate" }];
     return [];
   });
 
@@ -1016,7 +1053,11 @@ export function runDetail(store: RunStore, options: ViewOptions = {}): RunDetail
     station: state.station,
     completed: state.completed,
     lifecycle,
-    canResume: lifecycle === "failed" || lifecycle === "stopped" || lifecycle === "stalled" || (lifecycle === "waiting" && !proc?.alive),
+    canResume:
+      lifecycle === "failed" ||
+      lifecycle === "stopped" ||
+      lifecycle === "stalled" ||
+      (lifecycle === "waiting" && !proc?.alive),
     ...(proc ? { process: proc } : {}),
     headline: headlineOf(stage, state, lifecycle),
     progress: progressOf(stages, state, lifecycle),
@@ -1100,7 +1141,11 @@ export function cardDetail(store: RunStore, cardId: string): CardDetail | undefi
 }
 
 /** SPEC.md text with each criterion's done/not-done status. */
-export function specView(store: RunStore): { exists: boolean; markdown: string; criteria: CriterionStatus[] } {
+export function specView(store: RunStore): {
+  exists: boolean;
+  markdown: string;
+  criteria: CriterionStatus[];
+} {
   const file = path.join(store.dir, "SPEC.md");
   const { sources } = readSnapshot(store.target, store.runId, new Date());
   return {
@@ -1111,19 +1156,30 @@ export function specView(store: RunStore): { exists: boolean; markdown: string; 
 }
 
 /** RUN_REPORT.md as written, or a live render (computed in memory, nothing written). */
-export function reportView(store: RunStore, options: ViewOptions = {}): { written: boolean; markdown: string } {
+export function reportView(
+  store: RunStore,
+  options: ViewOptions = {},
+): { written: boolean; markdown: string } {
   const file = path.join(store.dir, RUN_REPORT_FILE);
   if (existsSync(file)) return { written: true, markdown: readFileSync(file, "utf8") };
   return {
     written: false,
-    markdown: renderRunReport(store, options.now ?? new Date(), options.team === undefined ? {} : { team: options.team }),
+    markdown: renderRunReport(
+      store,
+      options.now ?? new Date(),
+      options.team === undefined ? {} : { team: options.team },
+    ),
   };
 }
 
 const SAFE_LOG = /^[A-Za-z0-9._-]+$/;
 
 /** The tail of `logs/<name>`, masked. Undefined for a bad or missing name. */
-export function logTail(store: RunStore, name: string, maxBytes = 64 * 1024): { name: string; text: string; truncated: boolean } | undefined {
+export function logTail(
+  store: RunStore,
+  name: string,
+  maxBytes = 64 * 1024,
+): { name: string; text: string; truncated: boolean } | undefined {
   if (!SAFE_LOG.test(name) || name === "." || name === "..") return undefined;
   const file = path.join(store.dir, "logs", name);
   if (!existsSync(file) || !statSync(file).isFile()) return undefined;
@@ -1170,7 +1226,9 @@ export function listRuns(
     }
     try {
       const state = store.loadState();
-      const events = existsSync(store.eventsFile) ? readSnapshot(store.target, store.runId, now).sources.events : [];
+      const events = existsSync(store.eventsFile)
+        ? readSnapshot(store.target, store.runId, now).sources.events
+        : [];
       const proc = readProcess(store.dir, options.isAlive);
       const lifecycle = lifecycleOf(state, events, proc, now, options.staleMinutes);
       const stages = stageViews(state, events, lifecycle);
@@ -1185,7 +1243,10 @@ export function listRuns(
         progress: progressOf(stages, state, lifecycle),
         headline: headlineOf(currentStage(stages), state, lifecycle),
         openQuestions: state.questions.filter((q) => q.answer === undefined).length,
-        cards: { total: ids.length, committed: ids.filter((id) => state.cards[id]?.status === "committed").length },
+        cards: {
+          total: ids.length,
+          committed: ids.filter((id) => state.cards[id]?.status === "committed").length,
+        },
         active: proc?.alive === true,
       });
     } catch {

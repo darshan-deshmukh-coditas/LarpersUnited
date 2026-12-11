@@ -24,7 +24,7 @@ card:
 # Optional Coditas services: auto follows the credentials in .env.
 services:
   potato: auto
-  sunset: auto
+  sunset: on
 
 # Cut flags (plans README "Cut list").
 spec:

@@ -11,7 +11,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "n
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { Command, CommanderError } from "commander";
-import { config, loadConfig, setConfig } from "./core/config.js";
+import { config, loadConfig, setConfig, type Config } from "./core/config.js";
 import { DEFAULT_INDEX_FILE, RunIndex } from "./core/run-index.js";
 import { RunStore, runsDir } from "./core/run-store.js";
 import { systemClock, type Station } from "./core/station.js";
@@ -24,6 +24,7 @@ import { EventLog } from "./status/events.js";
 import { renderStatus } from "./status/render.js";
 import { spawnReporter } from "./status/reporter.js";
 import { writeRunReport } from "./status/run-report.js";
+import { startHome } from "./status/home.js";
 import { maybeStartDashboard } from "./status/server.js";
 import { buildSnapshot } from "./status/snapshot.js";
 
@@ -31,6 +32,8 @@ export const COMMANDS = ["run", "status", "answer", "resume"] as const;
 export type CommandName = (typeof COMMANDS)[number];
 
 export interface CliDeps {
+  /** Use this config instead of loading factory.config.yaml and .env (tests). */
+  config?: Config;
   /** Where `run` records runId -> target. Default `<factory>/var/runs.json`. */
   indexFile?: string;
   out?: (text: string) => void;
@@ -96,7 +99,9 @@ export function buildProgram(deps: CliDeps = {}): Command {
     .option("--target <path>", "look in this target repo instead of the run index")
     .action((runId: string | undefined, options: { target?: string }) => {
       const store = locate(index, runId, options.target);
-      out(renderStatus(buildSnapshot(store.target, store.runId, new Date(), { team: config().factory.team })));
+      out(
+        renderStatus(buildSnapshot(store.target, store.runId, new Date(), { team: config().factory.team })),
+      );
     });
 
   program
@@ -141,6 +146,16 @@ export function buildProgram(deps: CliDeps = {}): Command {
       await drive(store, stations, out, deps);
     });
 
+  program
+    .command("dashboard")
+    .description("Open the factory home screen (start runs, answer questions, resume, stop)")
+    .option("--port <port>", "port to listen on (default from config, else 4317)")
+    .action(async (options: { port?: string }) => {
+      const server = await startHome(options.port === undefined ? [] : ["--port", options.port]);
+      out(`factory dashboard on http://127.0.0.1:${String(server.port)}\n`);
+      await new Promise<never>(() => undefined);
+    });
+
   return program;
 }
 
@@ -158,7 +173,10 @@ async function drive(
       : undefined;
   let result: PipelineResult;
   try {
-    result = await runPipeline({ store, events, config: config(), clock: systemClock }, stations(store, events));
+    result = await runPipeline(
+      { store, events, config: config(), clock: systemClock },
+      stations(store, events),
+    );
     if (result.status === "failed") await deps.report?.(store).catch(() => undefined);
   } finally {
     reporter?.stop();
@@ -241,7 +259,7 @@ export async function main(argv: readonly string[], deps: CliDeps = {}): Promise
     return 1;
   }
   try {
-    setConfig(loadConfig());
+    setConfig(deps.config ?? loadConfig());
     await program.parseAsync([...argv], { from: "user" });
     return 0;
   } catch (error) {

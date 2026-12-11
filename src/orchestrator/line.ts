@@ -39,7 +39,8 @@ import { buildStationList, type LineStation } from "./stations.js";
 /** Provider keys for the OpenCode coder. OpenCode reads z.ai's key as `ZHIPU_API_KEY`. */
 export function openCodeEnv(env: Config["env"]): Record<string, string | undefined> {
   const out: Record<string, string | undefined> = { ...(env as Record<string, string | undefined>) };
-  if (out["ZHIPU_API_KEY"] === undefined && out["ZAI_API_KEY"] !== undefined) out["ZHIPU_API_KEY"] = out["ZAI_API_KEY"];
+  if (out["ZHIPU_API_KEY"] === undefined && out["ZAI_API_KEY"] !== undefined)
+    out["ZHIPU_API_KEY"] = out["ZAI_API_KEY"];
   return out;
 }
 
@@ -134,7 +135,10 @@ export function defaultLine(store: RunStore, events: EventLog, config: Config): 
   // M10: the packer builds each coder prompt (map, rules, Sunset docs, failure note).
   installPacker({ runDir: store.dir, services: { sunset: services.sunset, potato: services.potato } });
   // M07: rung 4 of the ladder re-plans (split or widen) instead of the stub that always parks.
-  registerReplanHook({ fromFailures: (f, s) => fixer().fromFailures(f, s), replan: (c, n) => fixer().replan(c, n) });
+  registerReplanHook({
+    fromFailures: (f, s) => fixer().fromFailures(f, s),
+    replan: (c, n) => fixer().replan(c, n),
+  });
   // M05: the stub the preview logs in against when Potato is `stub` (M12 `previewEnv`).
   const potato = previewPotato(services.potato, `http://localhost:${String(cfg.release.previewPort)}`);
   const stations = buildStationList(cfg, {
@@ -162,7 +166,8 @@ export function defaultLine(store: RunStore, events: EventLog, config: Config): 
     integration: { run: (ctx) => createIntegrationStation({ fixer: fixer() }).run(ctx) },
     acceptance: {
       name: "review",
-      run: (ctx) => createAcceptanceStation({ router: getRouter(), fixer: fixerDep, coderModel: coderModels() }).run(ctx),
+      run: (ctx) =>
+        createAcceptanceStation({ router: getRouter(), fixer: fixerDep, coderModel: coderModels() }).run(ctx),
     },
     mergeGate: createMergeGate({ required: ["integration", "acceptance"] }),
     deploy: {
@@ -178,14 +183,15 @@ export function defaultLine(store: RunStore, events: EventLog, config: Config): 
     fixer: fixerDep,
     report: (s) => writeRunReport(s, new Date(), { team: cfg.team }),
     // M11: card review on a family other than the coder's; `ui` adds the UI reviewer (cut-2).
-    installReviewers: ({ ui }) =>
+    installReviewers: ({ ui }) => {
       installReviewer({
         router: getRouter(),
         store,
         events,
         services: { potato: services.potato, sunset: services.sunset },
         config: { ui: { enabled: ui } },
-      }),
+      });
+    },
   });
   return withTeardown(stations, () => potato.stop());
 }

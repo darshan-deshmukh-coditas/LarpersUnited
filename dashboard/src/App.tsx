@@ -26,7 +26,12 @@ function storedMode(): Mode {
   }
 }
 
-export function App({ fetcher = defaultFetcher, poster = defaultPoster, pollMs = 4000, initialMode }: AppProps) {
+export function App({
+  fetcher = defaultFetcher,
+  poster = defaultPoster,
+  pollMs = 4000,
+  initialMode,
+}: AppProps) {
   const [runs, setRuns] = useState<RunSummary[] | null>(null);
   const [selected, setSelected] = useState<string | undefined>(undefined);
   const [detail, setDetail] = useState<RunDetail | null>(null);
@@ -65,7 +70,9 @@ export function App({ fetcher = defaultFetcher, poster = defaultPoster, pollMs =
         }
         const [d, ev] = await Promise.all([
           fetcher(urls.run(runId)) as Promise<RunDetail>,
-          fetcher(urls.events(runId, lastTs.current.run === runId ? lastTs.current.ts : undefined)) as Promise<FactoryEvent[]>,
+          fetcher(
+            urls.events(runId, lastTs.current.run === runId ? lastTs.current.ts : undefined),
+          ) as Promise<FactoryEvent[]>,
         ]);
         if (!alive) return;
         setDetail(d);
@@ -101,6 +108,17 @@ export function App({ fetcher = defaultFetcher, poster = defaultPoster, pollMs =
       refresh();
     } catch (e) {
       setNotice(`Could not resume: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  const stop = async () => {
+    if (!runId || !window.confirm("Stop this run? You can resume it later.")) return;
+    try {
+      await poster(urls.stop(runId), {});
+      setNotice("Stopped. Resume it whenever you are ready.");
+      refresh();
+    } catch (e) {
+      setNotice(`Could not stop: ${e instanceof Error ? e.message : String(e)}`);
     }
   };
 
@@ -190,14 +208,18 @@ export function App({ fetcher = defaultFetcher, poster = defaultPoster, pollMs =
 
       <main className="content">
         {runs === null && !error && <p className="empty">Loading…</p>}
-        {runs !== null && runs.length === 0 && (
-          <Welcome fetcher={fetcher} onStart={() => setShowNew(true)} />
-        )}
+        {runs !== null && runs.length === 0 && <Welcome fetcher={fetcher} onStart={() => setShowNew(true)} />}
         {detail &&
           (mode === "simple" ? (
-            <SimpleView detail={detail} fetcher={fetcher} onAnswer={() => setShowQuestions(true)} onResume={resume} />
+            <SimpleView
+              detail={detail}
+              fetcher={fetcher}
+              onAnswer={() => setShowQuestions(true)}
+              onResume={resume}
+              onStop={stop}
+            />
           ) : (
-            <DetailedView detail={detail} events={events} fetcher={fetcher} onResume={resume} />
+            <DetailedView detail={detail} events={events} fetcher={fetcher} onResume={resume} onStop={stop} />
           ))}
       </main>
 
@@ -233,8 +255,9 @@ function Welcome({ fetcher, onStart }: { fetcher: Fetcher; onStart: () => void }
     <div className="welcome">
       <h1>Welcome to the factory</h1>
       <p className="lead">
-        Describe what you want built, point the factory at your project, and it will write a spec, plan the work, build it
-        feature by feature, test and review every change, and deploy a preview. You can follow every step here.
+        Describe what you want built, point the factory at your project, and it will write a spec, plan the
+        work, build it feature by feature, test and review every change, and deploy a preview. You can follow
+        every step here.
       </p>
       <button type="button" className="primary big" onClick={onStart}>
         Start your first run
@@ -244,7 +267,15 @@ function Welcome({ fetcher, onStart }: { fetcher: Fetcher; onStart: () => void }
   );
 }
 
-function NewRunDialog({ poster, onClose, onStarted }: { poster: Poster; onClose: () => void; onStarted: (runId: string) => void }) {
+function NewRunDialog({
+  poster,
+  onClose,
+  onStarted,
+}: {
+  poster: Poster;
+  onClose: () => void;
+  onStarted: (runId: string) => void;
+}) {
   const [target, setTarget] = useState(() => {
     try {
       return localStorage.getItem("factory.lastTarget") ?? "";
@@ -284,7 +315,13 @@ function NewRunDialog({ poster, onClose, onStarted }: { poster: Poster; onClose:
 
   return (
     <div className="modal-backdrop" role="presentation" onClick={onClose}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label="Start a new run" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Start a new run"
+        onClick={(e) => e.stopPropagation()}
+      >
         <h2>Start a new run</h2>
         <form onSubmit={(e) => void submit(e)}>
           <label className="field">
@@ -300,20 +337,27 @@ function NewRunDialog({ poster, onClose, onStarted }: { poster: Poster; onClose:
           <label className="field">
             <span>What should the factory build?</span>
             <small>
-              Write it like you would for a developer: the goal, who uses it, and how you will know it works. Markdown is
-              fine.
+              Write it like you would for a developer: the goal, who uses it, and how you will know it works.
+              Markdown is fine.
             </small>
             <textarea
               aria-label="Problem statement"
               rows={12}
-              placeholder={"# Risk filters on the items page\n\nUsers should be able to filter items by risk level...\n\nDone when:\n- ..."}
+              placeholder={
+                "# Risk filters on the items page\n\nUsers should be able to filter items by risk level...\n\nDone when:\n- ..."
+              }
               value={problem}
               onChange={(e) => setProblem(e.target.value)}
             />
           </label>
           <label className="field file">
             <span>…or load a Markdown file</span>
-            <input aria-label="Load problem file" type="file" accept=".md,.markdown,.txt" onChange={(e) => void loadFile(e.target.files?.[0])} />
+            <input
+              aria-label="Load problem file"
+              type="file"
+              accept=".md,.markdown,.txt"
+              onChange={(e) => void loadFile(e.target.files?.[0])}
+            />
           </label>
           {err && (
             <p className="form-error" role="alert">
@@ -357,7 +401,13 @@ function QuestionsDialog({
   const answered = questions.filter((q) => !q.open);
   return (
     <div className="modal-backdrop" role="presentation" onClick={onClose}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label="Questions from the factory" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Questions from the factory"
+        onClick={(e) => e.stopPropagation()}
+      >
         <h2>Questions from the factory</h2>
         {open.length === 0 && <p className="empty">No open questions. The factory is working on its own.</p>}
         {open.map((q) => (
@@ -386,7 +436,17 @@ function QuestionsDialog({
   );
 }
 
-function AnswerForm({ q, runId, poster, onAnswered }: { q: QuestionView; runId: string; poster: Poster; onAnswered: () => void }) {
+function AnswerForm({
+  q,
+  runId,
+  poster,
+  onAnswered,
+}: {
+  q: QuestionView;
+  runId: string;
+  poster: Poster;
+  onAnswered: () => void;
+}) {
   const [text, setText] = useState("");
   const [state, setState] = useState<"idle" | "busy" | "done">("idle");
   const [err, setErr] = useState<string | null>(null);
@@ -404,14 +464,21 @@ function AnswerForm({ q, runId, poster, onAnswered }: { q: QuestionView; runId: 
       setErr(e2 instanceof Error ? e2.message : String(e2));
     }
   };
-  if (state === "done") return <div className="question done">Thanks — your answer was sent. Paused work resumes.</div>;
+  if (state === "done")
+    return <div className="question done">Thanks — your answer was sent. Paused work resumes.</div>;
   return (
     <form className="question" onSubmit={(e) => void submit(e)} aria-label={`Question ${q.id}`}>
       <div className="question-kind">{REASON_TITLE[q.reason]}</div>
       <p className="question-text">{q.text}</p>
       <p className="question-help">{q.help}</p>
       {q.blocks.length > 0 && <p className="question-meta">Waiting on this: {q.blocks.join(", ")}</p>}
-      <textarea aria-label={`Answer to ${q.id}`} rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="Your answer" />
+      <textarea
+        aria-label={`Answer to ${q.id}`}
+        rows={3}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="Your answer"
+      />
       {err && (
         <p className="form-error" role="alert">
           {err}

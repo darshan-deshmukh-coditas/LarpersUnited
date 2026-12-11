@@ -10,7 +10,7 @@ import { createFixer } from "../../src/agents/fixer.js";
 import { createTestAuthorStation } from "../../src/agents/test-author/station.js";
 import { emptyBaseline } from "../../src/gates/baseline-schema.js";
 import { readManifest, removeVault, runSealed, vaultDir } from "../../src/gates/sealed-tests.js";
-import { git } from "../../src/orchestrator/git.js";
+import { git, removeWorktree } from "../../src/orchestrator/git.js";
 import { createIntegrationStation } from "../../src/orchestrator/integration.js";
 import { managerFixture, type ManagerFixture } from "../support/manager-fixture.js";
 import { applyFixturePatch, fixtureSpec, fixtureSpecText } from "../support/problem-fixture.js";
@@ -103,7 +103,9 @@ describe("sealed tests run red before the build and green after (M08.T12, §9)",
     expect(red.results.length).toBeGreaterThan(0);
     expect(red.results.some((r) => r.status === "failed")).toBe(true);
     expect(red.results.every((r) => r.status !== "broken")).toBe(true);
-    await git(fx.repo.dir, ["worktree", "remove", "--force", baseCopy]).catch(() => undefined);
+    // removeWorktree unlinks node_modules first: a forced `git worktree remove` follows the junction
+    // on Windows and empties the shared fixture cache.
+    await removeWorktree({ target: fx.repo.dir, dir: baseCopy });
 
     // 3. Green after a hand-applied correct implementation, through the integration station.
     fx.store.writeText(

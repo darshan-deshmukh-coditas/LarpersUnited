@@ -21,7 +21,17 @@ import { RunStore } from "../core/run-store.js";
 import type { FactoryEvent, StationName } from "../core/schemas.js";
 import { Budgets, DEFAULT_BUDGETS_FILE } from "../router/budgets.js";
 import { DEFAULT_MODELS_FILE, loadModels } from "../router/models.js";
-import { ActionError, DEFAULT_CLI, answer, nodeLauncher, resume, startRun, type ActionDeps, type Launcher } from "./actions.js";
+import {
+  ActionError,
+  DEFAULT_CLI,
+  answer,
+  nodeLauncher,
+  resume,
+  startRun,
+  stop,
+  type ActionDeps,
+  type Launcher,
+} from "./actions.js";
 import { openReadOnly } from "./events.js";
 import { renderStatus } from "./render.js";
 import {
@@ -46,7 +56,14 @@ export const DEFAULT_PORT = 4317;
 export interface DashboardSnapshot {
   status: StatusSnapshot;
   text: string;
-  cards: { id: string; title: string; status: string; station: StationName; model?: string; attempts: number }[];
+  cards: {
+    id: string;
+    title: string;
+    status: string;
+    station: StationName;
+    model?: string;
+    attempts: number;
+  }[];
   questions: { id: string; text: string; station: StationName; askedAt: string }[];
   testTrend: { ts: string; passing: number; total: number; source: "gate" | "integration" }[];
   cost: {
@@ -85,17 +102,24 @@ export interface ServerOptions {
   focusAt?: number;
   freezeAt?: number;
   isAlive?: (pid: number) => boolean;
+  /** Ends a run process tree (default: taskkill /T on Windows). */
+  killer?: (pid: number) => void;
   now?: () => Date;
 }
 
 /** Requests left today per provider, from `models.yaml` and the router's budget file. */
-export function budgetLeft(modelsFile = DEFAULT_MODELS_FILE, budgetsFile = DEFAULT_BUDGETS_FILE): Record<string, number> {
+export function budgetLeft(
+  modelsFile = DEFAULT_MODELS_FILE,
+  budgetsFile = DEFAULT_BUDGETS_FILE,
+): Record<string, number> {
   try {
     const registry = loadModels(modelsFile);
     const budgets = new Budgets(new Map([...registry.providers].map(([name, p]) => [name, p])), {
       ...(existsSync(budgetsFile) ? { file: budgetsFile } : {}),
     });
-    return Object.fromEntries([...registry.providers.keys()].map((name) => [name, budgets.remainingRpd(name)]));
+    return Object.fromEntries(
+      [...registry.providers.keys()].map((name) => [name, budgets.remainingRpd(name)]),
+    );
   } catch {
     return {};
   }
@@ -142,12 +166,21 @@ export function dashboardSnapshot(options: RunOptions): DashboardSnapshot {
       ...(card.model === undefined ? {} : { model: card.model }),
       attempts: card.attempts,
     })),
-    questions: openQuestions(state).map((q) => ({ id: q.id, text: q.text, station: q.station, askedAt: q.askedAt })),
+    questions: openQuestions(state).map((q) => ({
+      id: q.id,
+      text: q.text,
+      station: q.station,
+      askedAt: q.askedAt,
+    })),
     testTrend: events.flatMap((e) => {
       const run = testRun(e);
       return run ? [{ ts: e.ts, ...run }] : [];
     }),
-    cost: { totalUsd: cost.total.costUsd, byModel: cost.byModel.map(toRow), byStation: cost.byStation.map(toRow) },
+    cost: {
+      totalUsd: cost.total.costUsd,
+      byModel: cost.byModel.map(toRow),
+      byStation: cost.byStation.map(toRow),
+    },
   };
 }
 
@@ -244,7 +277,10 @@ function extraRuns(options: ServerOptions): { target: string; runId: string }[] 
 
 /** The run a request is about: `?run=<id>` (index, then the server's target), else the default. */
 function resolveRun(options: ServerOptions, requested: string | null): RunStore | undefined {
-  const id = requested ?? options.runId ?? listRuns(options.indexFile, extraRuns(options), viewOptions(options)).find((r) => !r.missing)?.runId;
+  const id =
+    requested ??
+    options.runId ??
+    listRuns(options.indexFile, extraRuns(options), viewOptions(options)).find((r) => !r.missing)?.runId;
   if (!id) return undefined;
   if (options.runId === id && options.target !== undefined) return tryOpen(options.target, id);
   let entry: { target: string } | undefined;
@@ -318,9 +354,14 @@ export function checkWriteRequest(req: IncomingMessage): string | undefined {
   return undefined;
 }
 
-async function handlePost(req: IncomingMessage, res: ServerResponse, url: URL, options: ServerOptions): Promise<void> {
+async function handlePost(
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
+  options: ServerOptions,
+): Promise<void> {
   const isRunsRoute = url.pathname === "/api/runs";
-  const match = /^\/api\/runs\/([A-Za-z0-9._-]+)\/(answer|resume)$/.exec(url.pathname);
+  const match = /^\/api\/runs\/([A-Za-z0-9._-]+)\/(answer|resume|stop)$/.exec(url.pathname);
   if (!isRunsRoute && !match) {
     res.setHeader("allow", "GET, HEAD");
     sendJson(res, 405, { error: "no write action here" });
@@ -336,13 +377,16 @@ async function handlePost(req: IncomingMessage, res: ServerResponse, url: URL, o
     ...(options.indexFile === undefined ? {} : { indexFile: options.indexFile }),
     ...(options.windowMinutes === undefined ? {} : { windowMinutes: options.windowMinutes }),
     ...(options.isAlive === undefined ? {} : { isAlive: options.isAlive }),
+    ...(options.killer === undefined ? {} : { killer: options.killer }),
     ...(options.now === undefined ? {} : { now: options.now }),
   };
   const body = await readBody(req);
   // Build hooks are process-global, so each run gets its own process, and only one runs at a time.
   const busy = listRuns(options.indexFile, extraRuns(options), viewOptions(options)).find((r) => r.active);
   if (isRunsRoute && busy) {
-    sendJson(res, 409, { error: `A run is already in progress (${busy.runId}). Wait for it to finish, or open it to follow along.` });
+    sendJson(res, 409, {
+      error: `A run is already in progress (${busy.runId}). Wait for it to finish, or open it to follow along.`,
+    });
     return;
   }
   if (isRunsRoute) {
@@ -359,9 +403,15 @@ async function handlePost(req: IncomingMessage, res: ServerResponse, url: URL, o
     sendJson(res, 200, answer(store, body));
     return;
   }
+  if (action === "stop") {
+    sendJson(res, 202, stop(store, deps));
+    return;
+  }
   const detail = runDetail(store, viewOptions(options));
   if (busy && busy.runId !== store.runId) {
-    sendJson(res, 409, { error: `Another run is in progress (${busy.runId}); resume this one when it finishes.` });
+    sendJson(res, 409, {
+      error: `Another run is in progress (${busy.runId}); resume this one when it finishes.`,
+    });
     return;
   }
   if (detail.lifecycle === "running" || detail.lifecycle === "done") {
@@ -378,7 +428,11 @@ function handleGet(res: ServerResponse, url: URL, options: ServerOptions, distDi
     return;
   }
   if (p === "/api/health") {
-    sendJson(res, 200, { ok: true, factoryBuilt: existsSync(DEFAULT_CLI), defaultRun: options.runId ?? null });
+    sendJson(res, 200, {
+      ok: true,
+      factoryBuilt: existsSync(DEFAULT_CLI),
+      defaultRun: options.runId ?? null,
+    });
     return;
   }
   if (p === "/api/runs") {
@@ -410,7 +464,11 @@ function handleGet(res: ServerResponse, url: URL, options: ServerOptions, distDi
       sendJson(res, 200, modelRows(scoped));
       return;
     case "/api/run":
-      sendJson(res, 200, runDetail(store, { ...view, budgetLeft: budgetLeft(options.modelsFile, options.budgetsFile) }));
+      sendJson(
+        res,
+        200,
+        runDetail(store, { ...view, budgetLeft: budgetLeft(options.modelsFile, options.budgetsFile) }),
+      );
       return;
     case "/api/spec":
       sendJson(res, 200, specView(store));
@@ -517,7 +575,9 @@ export async function maybeStartDashboard(
       team: ctx.config.factory.team,
       focusAt: ctx.config.factory.run.focusAt,
       freezeAt: ctx.config.factory.run.freezeAt,
-      ...(ctx.config.factory.run.windowMinutes === undefined ? {} : { windowMinutes: ctx.config.factory.run.windowMinutes }),
+      ...(ctx.config.factory.run.windowMinutes === undefined
+        ? {}
+        : { windowMinutes: ctx.config.factory.run.windowMinutes }),
       ...options,
     });
   } catch (error) {

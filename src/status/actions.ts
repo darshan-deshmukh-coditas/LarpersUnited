@@ -8,7 +8,7 @@
  * run that is exactly `factory run` minus the setup done here, and it returns the run id at once.
  * The process's pid goes to `logs/process.json`, its output to `logs/factory.log`.
  */
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
@@ -46,7 +46,10 @@ export type Launcher = (request: LaunchRequest) => { pid: number | undefined; co
 export function nodeLauncher(cli = DEFAULT_CLI): Launcher {
   return (request) => {
     if (!existsSync(cli)) {
-      throw new ActionError(503, `The factory is not built (${cli} is missing). Run "npm run build" in the factory folder first.`);
+      throw new ActionError(
+        503,
+        `The factory is not built (${cli} is missing). Run "npm run build" in the factory folder first.`,
+      );
     }
     const args = [cli, "resume", request.runId, "--target", request.target];
     mkdirSync(path.dirname(request.logFile), { recursive: true });
@@ -82,7 +85,22 @@ export interface ActionDeps {
   launcher: Launcher;
   windowMinutes?: number;
   isAlive?: (pid: number) => boolean;
+  /** Ends a run process and its children. Injected in tests. */
+  killer?: (pid: number) => void;
   now?: () => Date;
+}
+
+/** Kill a process tree: `taskkill /T /F` on Windows (OpenCode children too), SIGTERM elsewhere. */
+export function killTree(pid: number): void {
+  if (process.platform === "win32") {
+    spawnSync("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+    return;
+  }
+  try {
+    process.kill(-pid, "SIGTERM");
+  } catch {
+    process.kill(pid, "SIGTERM");
+  }
 }
 
 function isGitRepo(dir: string): boolean {
@@ -102,7 +120,10 @@ function launch(store: RunStore, mode: "start" | "resume", deps: ActionDeps): { 
 }
 
 /** `factory run <target> --problem <file>` from the dashboard. */
-export function startRun(input: unknown, deps: ActionDeps): { runId: string; target: string; pid: number | undefined } {
+export function startRun(
+  input: unknown,
+  deps: ActionDeps,
+): { runId: string; target: string; pid: number | undefined } {
   const parsed = StartRunSchema.safeParse(input);
   if (!parsed.success) throw new ActionError(400, parsed.error.issues.map((i) => i.message).join("; "));
   const targetDir = path.resolve(parsed.data.target);
@@ -110,15 +131,16 @@ export function startRun(input: unknown, deps: ActionDeps): { runId: string; tar
     throw new ActionError(400, `That folder does not exist: ${targetDir}`);
   }
   if (!isGitRepo(targetDir)) throw new ActionError(400, `That folder is not a git repository: ${targetDir}`);
-  const store = RunStore.create(
-    realpathSync.native(targetDir),
-    {
-      ...(deps.windowMinutes === undefined ? {} : { windowMinutes: deps.windowMinutes }),
-      ...(deps.now ? { now: deps.now() } : {}),
-    },
-  );
+  const store = RunStore.create(realpathSync.native(targetDir), {
+    ...(deps.windowMinutes === undefined ? {} : { windowMinutes: deps.windowMinutes }),
+    ...(deps.now ? { now: deps.now() } : {}),
+  });
   store.writeText("PROBLEM.md", `${parsed.data.problem}\n`);
-  new RunIndex(deps.indexFile).record({ runId: store.runId, target: store.target, startedAt: store.loadState().startedAt });
+  new RunIndex(deps.indexFile).record({
+    runId: store.runId,
+    target: store.target,
+    startedAt: store.loadState().startedAt,
+  });
   const { pid } = launch(store, "start", deps);
   return { runId: store.runId, target: store.target, pid };
 }
@@ -129,7 +151,8 @@ export function answer(store: RunStore, input: unknown): { questionId: string; r
   if (!parsed.success) throw new ActionError(400, parsed.error.issues.map((i) => i.message).join("; "));
   const question = store.loadState().questions.find((q) => q.id === parsed.data.questionId);
   if (!question) throw new ActionError(404, `No question ${parsed.data.questionId} in run ${store.runId}`);
-  if (question.answer !== undefined) throw new ActionError(409, `Question ${question.id} is already answered`);
+  if (question.answer !== undefined)
+    throw new ActionError(409, `Question ${question.id} is already answered`);
   const events = EventLog.open(store.eventsFile);
   try {
     const { requeued } = answerQuestion({ store, events }, question.id, parsed.data.text);
@@ -140,12 +163,26 @@ export function answer(store: RunStore, input: unknown): { questionId: string; r
 }
 
 /** `factory resume <runId>`: refused while the run's process is alive or the run is done. */
-export function resume(store: RunStore, input: unknown, deps: ActionDeps): { runId: string; pid: number | undefined } {
+export function resume(
+  store: RunStore,
+  input: unknown,
+  deps: ActionDeps,
+): { runId: string; pid: number | undefined } {
   const parsed = ResumeSchema.safeParse(input ?? {});
   if (!parsed.success) throw new ActionError(400, "resume takes no fields");
-  if (store.loadState().station === "done") throw new ActionError(409, `Run ${store.runId} is already finished`);
+  if (store.loadState().station === "done")
+    throw new ActionError(409, `Run ${store.runId} is already finished`);
   const proc = readProcess(store.dir, deps.isAlive);
-  if (proc?.alive) throw new ActionError(409, `Run ${store.runId} is already running (pid ${String(proc.pid)})`);
+  if (proc?.alive)
+    throw new ActionError(409, `Run ${store.runId} is already running (pid ${String(proc.pid)})`);
   const { pid } = launch(store, "resume", deps);
   return { runId: store.runId, pid };
+}
+
+/** Stop a run the dashboard started: kills its process; the run can be resumed later. */
+export function stop(store: RunStore, deps: ActionDeps): { runId: string; pid: number } {
+  const proc = readProcess(store.dir, deps.isAlive);
+  if (!proc?.alive) throw new ActionError(409, `Run ${store.runId} has no running process to stop`);
+  (deps.killer ?? killTree)(proc.pid);
+  return { runId: store.runId, pid: proc.pid };
 }

@@ -22,10 +22,15 @@ describe("ask (M14.T11)", () => {
       expect(ask(fx.ctx, { case: c, text: `q ${c}`, blocks: [] }).reason).toBeDefined();
     }
     for (const bad of ["d", "", "A", "x"]) {
+      // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- set in beforeEach
       expect(() => ask(fx!.ctx, { case: bad as "a", text: "q", blocks: [] })).toThrow(QuestionCaseError);
     }
     const state = fx.store.loadState();
-    expect(state.questions.map((q) => q.reason)).toEqual(["spec-conflict", "ladder-exhausted", "missing-secret"]);
+    expect(state.questions.map((q) => q.reason)).toEqual([
+      "spec-conflict",
+      "ladder-exhausted",
+      "missing-secret",
+    ]);
     expect(fx.events.countBy()["question.asked"]).toBe(3);
   });
 });
@@ -65,7 +70,11 @@ describe("a question pauses only its cards (M14.T12)", () => {
 
   it("answerQuestion keeps a card paused while another open question still blocks it", async () => {
     fx = await lineFixture();
-    const queue = new CardQueue({ store: fx.store, events: fx.events, runCard: () => Promise.reject(new Error("x")) });
+    const queue = new CardQueue({
+      store: fx.store,
+      events: fx.events,
+      runCard: () => Promise.reject(new Error("x")),
+    });
     queue.add(mkCard("B"));
     const q1 = ask(fx.ctx, { case: "a", text: "one", blocks: ["B"] });
     ask(fx.ctx, { case: "b", text: "two", blocks: ["B"] });

@@ -212,13 +212,20 @@ export function createPreflightStation(deps: PreflightDeps): PreflightStation {
       store.writeText(SERVICES_FILE, `${JSON.stringify(services, null, 2)}\n`);
       store.writeText(
         REPORT_FILE,
-        [`# Run report · ${store.runId}`, "", "## Services", "", ...services.notes.map((n) => `- ${n}`), ""].join(
-          "\n",
-        ),
+        [
+          `# Run report · ${store.runId}`,
+          "",
+          "## Services",
+          "",
+          ...services.notes.map((n) => `- ${n}`),
+          "",
+        ].join("\n"),
       );
       step("services", { potato: services.potato, sunset: services.sunset });
       if (services.missing.length > 0) {
-        return stop(`missing secret: ${services.missing.join(", ")} (set them in .env or turn the service off)`);
+        return stop(
+          `missing secret: ${services.missing.join(", ")} (set them in .env or turn the service off)`,
+        );
       }
 
       // 2. Anthropic assert, before any model call
@@ -251,11 +258,9 @@ export function createPreflightStation(deps: PreflightDeps): PreflightStation {
 
       // 6. Potato client_credentials, only when full
       if (services.potato === "full") {
-        const potato = await (deps.potato ??
-          ((config: Config, mode: PotatoMode) => checkPotatoCredentials(config.env, { mode })))(
-          ctx.config,
-          services.potato,
-        );
+        const potato = await (
+          deps.potato ?? ((config: Config, mode: PotatoMode) => checkPotatoCredentials(config.env, { mode }))
+        )(ctx.config, services.potato);
         step("potato", { ok: potato.ok, environment: potato.environment });
         if (!potato.ok) return stop(`Potato credentials: ${potato.error ?? "check failed"}`);
       }

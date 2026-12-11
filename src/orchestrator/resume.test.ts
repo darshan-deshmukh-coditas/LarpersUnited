@@ -35,7 +35,12 @@ describe("resume (M14.T17)", () => {
       outcome: (card) => (card.id === "B" ? "throw" : "committed"),
       onBuild: async (card) => {
         if (card.id !== "B") return;
-        const wt = await createWorktree({ target: f.store.target, runId: f.store.runId, cardId: "B", root: wtRoot });
+        const wt = await createWorktree({
+          target: f.store.target,
+          runId: f.store.runId,
+          cardId: "B",
+          root: wtRoot,
+        });
         writeFileSync(path.join(wt.dir, "half-done.ts"), "export const x = 1;\n");
         f.store.updateState((s) => ({
           ...s,
@@ -43,7 +48,9 @@ describe("resume (M14.T17)", () => {
         }));
       },
     });
-    await expect(runPipeline(f.ctx, buildStationList(f.config.factory, first.deps))).rejects.toThrow(/killed/);
+    await expect(runPipeline(f.ctx, buildStationList(f.config.factory, first.deps))).rejects.toThrow(
+      /killed/,
+    );
     expect(f.store.loadState().cards["B"]?.status).toBe("building");
     expect(f.store.loadState().cards["A"]?.status).toBe("committed");
 
@@ -61,7 +68,9 @@ describe("resume (M14.T17)", () => {
     expect(second.built).toEqual(["B"]); // A is not built again
     expect(second.calls).not.toContain("preflight");
     expect(f.store.loadState().station).toBe("done");
-    const log = (await git(f.store.target, ["log", "--format=%s", `factory/${f.store.runId}`])).trim().split("\n");
+    const log = (await git(f.store.target, ["log", "--format=%s", `factory/${f.store.runId}`]))
+      .trim()
+      .split("\n");
     expect(log.slice(0, 2)).toEqual(["B", "A"]);
   });
 });

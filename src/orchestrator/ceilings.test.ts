@@ -11,9 +11,13 @@ describe("card ceilings (M14.T13)", () => {
     expect(attemptShare(limits)).toEqual({ tokens: 25_000, minutes: 5 });
     const base = { rung: 1, attemptTokens: 1000, attemptMinutes: 1, totalTokens: 1000, totalMinutes: 1 };
     expect(cardVerdict(base, limits)).toEqual({ action: "continue" });
-    expect(cardVerdict({ ...base, attemptTokens: 30_000, totalTokens: 30_000 }, limits).action).toBe("next-rung");
+    expect(cardVerdict({ ...base, attemptTokens: 30_000, totalTokens: 30_000 }, limits).action).toBe(
+      "next-rung",
+    );
     expect(cardVerdict({ ...base, attemptMinutes: 6, totalMinutes: 6 }, limits).action).toBe("next-rung");
-    expect(cardVerdict({ ...base, rung: 4, attemptMinutes: 6, totalMinutes: 16 }, limits).action).toBe("park");
+    expect(cardVerdict({ ...base, rung: 4, attemptMinutes: 6, totalMinutes: 16 }, limits).action).toBe(
+      "park",
+    );
     expect(cardVerdict({ ...base, totalTokens: 100_000 }, limits).action).toBe("park");
     expect(cardVerdict({ ...base, totalMinutes: 21 }, limits).action).toBe("park");
   });

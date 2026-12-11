@@ -36,7 +36,15 @@ describe("dashboard run views (read-only)", () => {
         why: "standards review found 1 blocker/major finding(s).",
         evidence: { files: ["src/C02.ts"] },
         payload: {
-          findings: [{ reviewer: "standards", severity: "major", message: "Use the shared baseApi.", file: "src/C02.ts", line: 4 }],
+          findings: [
+            {
+              reviewer: "standards",
+              severity: "major",
+              message: "Use the shared baseApi.",
+              file: "src/C02.ts",
+              line: 4,
+            },
+          ],
           dropped: [],
         },
       }),
@@ -116,9 +124,15 @@ describe("dashboard run views (read-only)", () => {
     };
     expect(spec.exists).toBe(true);
     expect(spec.criteria.map((c) => c.id)).toEqual(["AC-1", "AC-2", "AC-3", "AC-4"]);
-    expect(spec.criteria.find((c) => c.id === "AC-2")).toMatchObject({ done: false, reason: "C02 is building; C04 is queued" });
+    expect(spec.criteria.find((c) => c.id === "AC-2")).toMatchObject({
+      done: false,
+      reason: "C02 is building; C04 is queued",
+    });
 
-    const report = (await (await fetch(`${base}/api/report`)).json()) as { written: boolean; markdown: string };
+    const report = (await (await fetch(`${base}/api/report`)).json()) as {
+      written: boolean;
+      markdown: string;
+    };
     expect(report.written).toBe(false);
     expect(report.markdown).toMatch(/^# Run report/);
     expect(existsSync(path.join(run.store.dir, "RUN_REPORT.md"))).toBe(false);
@@ -140,6 +154,7 @@ describe("dashboard actions: start, answer, resume", () => {
   let repo: string;
   const launched: LaunchRequest[] = [];
   const alive = new Set<number>();
+  const killed: number[] = [];
   const indexFile = (): string => path.join(other.target, "runs.json");
   const post = (route: string, body: unknown, headers: Record<string, string> = {}) =>
     fetch(`${url}${route}`, {
@@ -168,7 +183,11 @@ describe("dashboard actions: start, answer, resume", () => {
     ];
     state.cards.C04 = { status: "paused", attempts: 0 };
     writeFileSync(statePath, JSON.stringify(state));
-    new RunIndex(indexFile()).record({ runId: other.runId, target: other.target, startedAt: at(0).toISOString() });
+    new RunIndex(indexFile()).record({
+      runId: other.runId,
+      target: other.target,
+      startedAt: at(0).toISOString(),
+    });
     repo = mkdtempSync(path.join(os.tmpdir(), "factory-home-"));
     execFileSync("git", ["init", "-q"], { cwd: repo });
     home = await startDashboard({
@@ -184,6 +203,10 @@ describe("dashboard actions: start, answer, resume", () => {
         return { pid, command: `fake ${request.mode}` };
       },
       isAlive: (pid) => alive.has(pid),
+      killer: (pid) => {
+        killed.push(pid);
+        alive.delete(pid);
+      },
     });
     url = `http://127.0.0.1:${String(home.port)}`;
   });
@@ -202,8 +225,14 @@ describe("dashboard actions: start, answer, resume", () => {
   });
 
   it("refuses cross-origin, non-local Host and non-JSON writes", async () => {
-    expect((await post("/api/runs", { target: repo, problem: "x" }, { origin: "http://evil.example" })).status).toBe(403);
-    const text = await fetch(`${url}/api/runs`, { method: "POST", headers: { "content-type": "text/plain" }, body: "{}" });
+    expect(
+      (await post("/api/runs", { target: repo, problem: "x" }, { origin: "http://evil.example" })).status,
+    ).toBe(403);
+    const text = await fetch(`${url}/api/runs`, {
+      method: "POST",
+      headers: { "content-type": "text/plain" },
+      body: "{}",
+    });
     expect(text.status).toBe(403);
     const badHost = await new Promise<number>((resolve, reject) => {
       const req = request(
@@ -228,7 +257,9 @@ describe("dashboard actions: start, answer, resume", () => {
 
   it("validates a new run: problem required, target must be an existing git repo", async () => {
     expect((await post("/api/runs", { target: repo, problem: "  " })).status).toBe(400);
-    expect((await post("/api/runs", { target: path.join(repo, "missing"), problem: "Add a page" })).status).toBe(400);
+    expect(
+      (await post("/api/runs", { target: path.join(repo, "missing"), problem: "Add a page" })).status,
+    ).toBe(400);
     const plain = mkdtempSync(path.join(os.tmpdir(), "factory-plain-"));
     try {
       expect((await post("/api/runs", { target: plain, problem: "Add a page" })).status).toBe(400);
@@ -240,7 +271,10 @@ describe("dashboard actions: start, answer, resume", () => {
   });
 
   it("POST /api/runs creates the run like `factory run`, records it and launches the pipeline", async () => {
-    const res = await post("/api/runs", { target: repo, problem: "# Risk filters\n\nAdd a risk filter to the items page." });
+    const res = await post("/api/runs", {
+      target: repo,
+      problem: "# Risk filters\n\nAdd a risk filter to the items page.",
+    });
     expect(res.status).toBe(201);
     const { runId } = (await res.json()) as { runId: string };
     expect(launched.at(-1)).toMatchObject({ runId, mode: "start" });
@@ -248,7 +282,10 @@ describe("dashboard actions: start, answer, resume", () => {
     expect(readFileSync(path.join(store.dir, "PROBLEM.md"), "utf8")).toMatch(/Add a risk filter/);
     expect(new RunIndex(indexFile()).find(runId)).toBeDefined();
     const runs = (await (await fetch(`${url}/api/runs`)).json()) as RunSummary[];
-    expect(runs.find((r) => r.runId === runId)).toMatchObject({ title: "Risk filters", lifecycle: "running" });
+    expect(runs.find((r) => r.runId === runId)).toMatchObject({
+      title: "Risk filters",
+      lifecycle: "running",
+    });
     // Already running: resume is refused, and so is a second run (build hooks are process-global).
     expect((await post(`/api/runs/${runId}/resume`, {})).status).toBe(409);
     const second = await post("/api/runs", { target: repo, problem: "Another thing" });
@@ -261,8 +298,13 @@ describe("dashboard actions: start, answer, resume", () => {
 
   it("POST /api/runs/:id/answer answers through answerQuestion and re-queues blocked cards", async () => {
     expect((await post(`/api/runs/${other.runId}/answer`, { questionId: "q-1", text: "" })).status).toBe(400);
-    expect((await post(`/api/runs/${other.runId}/answer`, { questionId: "q-404", text: "yes" })).status).toBe(404);
-    const res = await post(`/api/runs/${other.runId}/answer`, { questionId: "q-1", text: "Skip C03 for now." });
+    expect((await post(`/api/runs/${other.runId}/answer`, { questionId: "q-404", text: "yes" })).status).toBe(
+      404,
+    );
+    const res = await post(`/api/runs/${other.runId}/answer`, {
+      questionId: "q-1",
+      text: "Skip C03 for now.",
+    });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ questionId: "q-1", requeued: ["C04"] });
     const state = other.store.loadState();
@@ -270,7 +312,9 @@ describe("dashboard actions: start, answer, resume", () => {
     expect(state.cards.C04?.status).toBe("queued");
     const events = (await (await fetch(`${url}/api/events?run=${other.runId}`)).json()) as { type: string }[];
     expect(events.at(-1)?.type).toBe("question.answered");
-    expect((await post(`/api/runs/${other.runId}/answer`, { questionId: "q-1", text: "again" })).status).toBe(409);
+    expect((await post(`/api/runs/${other.runId}/answer`, { questionId: "q-1", text: "again" })).status).toBe(
+      409,
+    );
   });
 
   it("POST /api/runs/:id/resume relaunches a stalled run once", async () => {
@@ -282,5 +326,16 @@ describe("dashboard actions: start, answer, resume", () => {
     expect(launched.at(-1)).toMatchObject({ runId: other.runId, mode: "resume", target: other.target });
     expect((await post(`/api/runs/${other.runId}/resume`, {})).status).toBe(409);
     expect((await post("/api/runs/unknown-run/resume", {})).status).toBe(404);
+  });
+
+  it("POST /api/runs/:id/stop kills the live run process, then refuses a second stop", async () => {
+    const proc = JSON.parse(readFileSync(path.join(other.store.dir, "logs", "process.json"), "utf8")) as {
+      pid: number;
+    };
+    alive.add(proc.pid);
+    const res = await post(`/api/runs/${other.runId}/stop`, {});
+    expect(res.status).toBe(202);
+    expect(killed).toContain(proc.pid);
+    expect((await post(`/api/runs/${other.runId}/stop`, {})).status).toBe(409);
   });
 });

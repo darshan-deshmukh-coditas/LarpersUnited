@@ -5,7 +5,17 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    ignores: ["node_modules/", "dist/", "coverage/", "var/", ".factory/", "test/fixtures/", "dashboard/"],
+    ignores: [
+      "node_modules/",
+      "dist/",
+      "coverage/",
+      "var/",
+      ".factory/",
+      "test/fixtures/",
+      "dashboard/",
+      ".claude/",
+      "demo/",
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,

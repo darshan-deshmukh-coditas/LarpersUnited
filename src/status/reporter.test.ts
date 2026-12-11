@@ -10,7 +10,7 @@ import { readEvents } from "./trail.js";
 import { STATUS_FILE, tick } from "./reporter.js";
 
 const SHAPE =
-  /^# status · team .+ · \d\d:\d\d\ntask:      .+\nstation:   (understand|specify|plan|build|test|review|deploy|watch)\ntests:     .+\ncommits:   \d+ so far\ncost:      \$\d+\.\d\d so far\nstuck on:  .+\n/;
+  /^# status · team .+ · \d\d:\d\d\ntask: {6}.+\nstation: {3}(understand|specify|plan|build|test|review|deploy|watch)\ntests: {5}.+\ncommits: {3}\d+ so far\ncost: {6}\$\d+\.\d\d so far\nstuck on: {2}.+\n/;
 
 const HOOKS = pathToFileURL(path.join(REPO_ROOT, "test", "support", "ts-hooks.mjs")).href;
 const children: ChildProcess[] = [];
@@ -51,8 +51,8 @@ describe("M13.T09 a status block in the exact shape, every interval", () => {
     children.push(child);
     let stdout = "";
     let stderr = "";
-    child.stdout?.on("data", (chunk: Buffer) => (stdout += chunk.toString()));
-    child.stderr?.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
+    child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString()));
+    child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
 
     const file = path.join(run.store.dir, STATUS_FILE);
     const seen: number[] = [];

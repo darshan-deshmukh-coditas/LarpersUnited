@@ -47,7 +47,9 @@ export async function resetInterruptedCards(
       ...s,
       cards: Object.fromEntries(
         Object.entries(s.cards).map(([id, card]) =>
-          card.status === "building" || card.status === "review" ? [id, { ...card, status: "queued" }] : [id, card],
+          card.status === "building" || card.status === "review"
+            ? [id, { ...card, status: "queued" }]
+            : [id, card],
         ),
       ),
     }));

@@ -175,7 +175,7 @@ export class CardQueue {
     const parallel = o.parallel ?? false;
     const perPool = parallel ? Math.max(1, o.concurrency ?? 2) : 1;
     const poolOf = o.poolOf ?? (() => CODER_POOL);
-    const phaseNow = o.phase ?? (() => "normal" as Phase);
+    const phaseNow = o.phase ?? (() => "normal");
     const failing = o.failingCriteria ?? (() => new Set<string>());
     const pollMs = o.pollMs ?? 1000;
     const answerWaitMs = o.answerWaitMs ?? 60 * 60_000;
@@ -208,7 +208,10 @@ export class CardQueue {
             if (last) {
               for (const other of this.all()) {
                 if (!other.dependsOn.includes(card.id)) continue;
-                const repointed = { ...other, dependsOn: other.dependsOn.map((d) => (d === card.id ? last.id : d)) };
+                const repointed = {
+                  ...other,
+                  dependsOn: other.dependsOn.map((d) => (d === card.id ? last.id : d)),
+                };
                 this.cards.set(other.id, repointed);
                 o.store.writeCard(repointed);
               }
@@ -227,7 +230,7 @@ export class CardQueue {
     for (;;) {
       if (failure !== undefined) {
         await Promise.allSettled([...running.values()].map((r) => r.done));
-        throw failure;
+        throw failure instanceof Error ? failure : new Error("queue task failed", { cause: failure });
       }
       const current = phaseNow();
       if (current === "freeze" && !result.froze) {

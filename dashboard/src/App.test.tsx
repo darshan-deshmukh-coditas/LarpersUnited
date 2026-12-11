@@ -52,7 +52,15 @@ const detail: RunDetail = {
   progress: 42,
   stage: "build",
   stages,
-  clock: { startedAt: "2026-12-11T10:00:00Z", elapsedMinutes: 75, windowMinutes: 100, share: 0.75, phase: "focus", focusAt: 0.7, freezeAt: 0.9 },
+  clock: {
+    startedAt: "2026-12-11T10:00:00Z",
+    elapsedMinutes: 75,
+    windowMinutes: 100,
+    share: 0.75,
+    phase: "focus",
+    focusAt: 0.7,
+    freezeAt: 0.9,
+  },
   kpis: {
     cards: { queued: 1, building: 1, review: 0, committed: 1, parked: 1, paused: 0, total: 4 },
     criteria: { done: 1, total: 2 },
@@ -68,7 +76,13 @@ const detail: RunDetail = {
   },
   criteria: [
     { id: "AC-1", text: "The items API accepts a risk filter.", done: true, reason: "", cards: ["C01"] },
-    { id: "AC-2", text: "Active filters show as chips.", done: false, reason: "C02 is building", cards: ["C02"] },
+    {
+      id: "AC-2",
+      text: "Active filters show as chips.",
+      done: false,
+      reason: "C02 is building",
+      cards: ["C02"],
+    },
   ],
   cards: [
     {
@@ -113,14 +127,47 @@ const detail: RunDetail = {
     },
   ],
   rollbacks: [],
-  fixes: [{ cardId: "F01", title: "Fix chips", status: "queued", origin: { stage: "integration", ts: "2026-12-11T10:20:00Z", criteria: ["AC-2"] } }],
+  fixes: [
+    {
+      cardId: "F01",
+      title: "Fix chips",
+      status: "queued",
+      origin: { stage: "integration", ts: "2026-12-11T10:20:00Z", criteria: ["AC-2"] },
+    },
+  ],
   loops: [{ ts: "2026-12-11T10:20:00Z", round: 1, why: "integration failures" }],
   services: { potato: "stub", sunset: "off" },
   preview: { url: "http://127.0.0.1:5000", promoted: false, rolledBack: false },
   usage: {
-    byModel: [{ name: "m2@p2", provider: "p2", calls: 2, tokensIn: 3000, tokensOut: 500, minutes: 2, r429: 1, failures: 0, costUsd: 0, budgetLeft: 88 }],
-    byStation: [{ name: "build", calls: 2, tokensIn: 3000, tokensOut: 500, minutes: 2, r429: 1, failures: 0, costUsd: 0 }],
-    byProvider: [{ name: "p2", calls: 2, tokensIn: 3000, tokensOut: 500, minutes: 2, r429: 1, failures: 0, costUsd: 0 }],
+    byModel: [
+      {
+        name: "m2@p2",
+        provider: "p2",
+        calls: 2,
+        tokensIn: 3000,
+        tokensOut: 500,
+        minutes: 2,
+        r429: 1,
+        failures: 0,
+        costUsd: 0,
+        budgetLeft: 88,
+      },
+    ],
+    byStation: [
+      {
+        name: "build",
+        calls: 2,
+        tokensIn: 3000,
+        tokensOut: 500,
+        minutes: 2,
+        r429: 1,
+        failures: 0,
+        costUsd: 0,
+      },
+    ],
+    byProvider: [
+      { name: "p2", calls: 2, tokensIn: 3000, tokensOut: 500, minutes: 2, r429: 1, failures: 0, costUsd: 0 },
+    ],
   },
   minutesPerStation: { build: 7 },
   testTrend: [{ ts: "2026-12-11T10:09:00Z", passing: 14, total: 16, source: "integration" }],
@@ -130,8 +177,21 @@ const detail: RunDetail = {
 };
 
 const events: FactoryEvent[] = [
-  { ts: "2026-12-11T10:10:00Z", runId: "r1", station: "build", cardId: "C02", type: "card.gate.fail", data: { gate: "lint" } },
-  { ts: "2026-12-11T10:12:00Z", runId: "r1", station: "test", type: "integration.result", data: { passing: 14, total: 16 } },
+  {
+    ts: "2026-12-11T10:10:00Z",
+    runId: "r1",
+    station: "build",
+    cardId: "C02",
+    type: "card.gate.fail",
+    data: { gate: "lint" },
+  },
+  {
+    ts: "2026-12-11T10:12:00Z",
+    runId: "r1",
+    station: "test",
+    type: "integration.result",
+    data: { passing: 14, total: 16 },
+  },
 ];
 
 function makeFetcher(runs: RunSummary[] = [run]) {
@@ -145,10 +205,28 @@ function makeFetcher(runs: RunSummary[] = [run]) {
     if (url.startsWith("/api/cards/C02")) {
       return {
         row: detail.cards[0],
-        attempts: [{ attempt: 2, rung: 2, model: "m2@p2", gates: [{ ts: "x", gate: "lint", ok: false, headline: "2 errors" }], outcome: "running" }],
+        attempts: [
+          {
+            attempt: 2,
+            rung: 2,
+            model: "m2@p2",
+            gates: [{ ts: "x", gate: "lint", ok: false, headline: "2 errors" }],
+            outcome: "running",
+          },
+        ],
         gates: [],
         events: [],
-        reviews: [{ file: "review/C02.standards.json", reviewer: "standards", status: "failed", findings: [{ severity: "major", message: "Use the shared baseApi.", file: "src/C02.ts", line: 4 }], dropped: [] }],
+        reviews: [
+          {
+            file: "review/C02.standards.json",
+            reviewer: "standards",
+            status: "failed",
+            findings: [
+              { severity: "major", message: "Use the shared baseApi.", file: "src/C02.ts", line: 4 },
+            ],
+            dropped: [],
+          },
+        ],
         envelopes: [],
         calls: [],
         notes: [],
@@ -166,11 +244,15 @@ describe("dashboard: simple mode (default)", () => {
   it("shows plain-language progress, criteria, preview link and a question banner", async () => {
     render(<App fetcher={makeFetcher()} poster={vi.fn()} pollMs={60_000} />);
     expect((await screen.findByTestId("headline")).textContent).toBe("Building feature 3 of 4");
-    expect(screen.getByRole("progressbar", { name: "Run progress" }).getAttribute("aria-valuenow")).toBe("42");
+    expect(screen.getByRole("progressbar", { name: "Run progress" }).getAttribute("aria-valuenow")).toBe(
+      "42",
+    );
     expect(screen.getByText("Writing the specification")).toBeTruthy();
     const criteria = screen.getByRole("list", { name: "Acceptance criteria" });
     expect(within(criteria).getByText("The items API accepts a risk filter.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: /Open the preview app/ }).getAttribute("href")).toBe("http://127.0.0.1:5000");
+    expect(screen.getByRole("link", { name: /Open the preview app/ }).getAttribute("href")).toBe(
+      "http://127.0.0.1:5000",
+    );
     expect(screen.getByRole("button", { name: "Questions for you: 1" })).toBeTruthy();
     expect(screen.getByText(/The factory has a question for you/)).toBeTruthy();
   });
@@ -193,9 +275,13 @@ describe("dashboard: actions", () => {
     expect(within(dialog).getByRole("alert").textContent).toMatch(/folder/);
     expect(poster).not.toHaveBeenCalled();
     fireEvent.change(within(dialog).getByLabelText("Project folder"), { target: { value: "C:/repo" } });
-    fireEvent.change(within(dialog).getByLabelText("Problem statement"), { target: { value: "Add risk filters" } });
+    fireEvent.change(within(dialog).getByLabelText("Problem statement"), {
+      target: { value: "Add risk filters" },
+    });
     fireEvent.click(within(dialog).getByRole("button", { name: "Start the run" }));
-    await waitFor(() => expect(poster).toHaveBeenCalledWith("/api/runs", { target: "C:/repo", problem: "Add risk filters" }));
+    await waitFor(() =>
+      expect(poster).toHaveBeenCalledWith("/api/runs", { target: "C:/repo", problem: "Add risk filters" }),
+    );
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Start a new run" })).toBeNull());
     expect(screen.getByText(/Run r2 started/)).toBeTruthy();
   });
@@ -210,7 +296,9 @@ describe("dashboard: actions", () => {
     expect(within(dialog).getByText("A task is stuck")).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText("Answer to q-1"), { target: { value: "Skip it" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Send answer" }));
-    await waitFor(() => expect(poster).toHaveBeenCalledWith("/api/runs/r1/answer", { questionId: "q-1", text: "Skip it" }));
+    await waitFor(() =>
+      expect(poster).toHaveBeenCalledWith("/api/runs/r1/answer", { questionId: "q-1", text: "Skip it" }),
+    );
     expect(await within(dialog).findByText(/your answer was sent/)).toBeTruthy();
   });
 });

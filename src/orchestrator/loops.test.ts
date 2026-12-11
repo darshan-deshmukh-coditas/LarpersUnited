@@ -26,7 +26,16 @@ describe("failure loop (M14.T10)", () => {
       cards: [mkCard("C-1", { criteria: ["AC-1", "AC-2"] })],
       integration: (round) =>
         round === 1
-          ? { failures: [{ source: "sealed", test: "AC-2 filters by q", message: "expected 1 item", criteria: ["AC-2"] }] }
+          ? {
+              failures: [
+                {
+                  source: "sealed",
+                  test: "AC-2 filters by q",
+                  message: "expected 1 item",
+                  criteria: ["AC-2"],
+                },
+              ],
+            }
           : { failures: [] },
     });
     const result = await runPipeline(fx.ctx, buildStationList(fx.config.factory, line.deps));
@@ -65,7 +74,9 @@ describe("failure loop (M14.T10)", () => {
   it("stops looping after run.maxFixLoops and ships what is green", async () => {
     fx = await lineFixture({ factory: { run: { maxFixLoops: 1 } } });
     const line = fakeLine({
-      integration: () => ({ failures: [{ source: "sealed", test: "AC-5", message: "x", criteria: ["AC-5"] }] }),
+      integration: () => ({
+        failures: [{ source: "sealed", test: "AC-5", message: "x", criteria: ["AC-5"] }],
+      }),
     });
     const result = await runPipeline(fx.ctx, buildStationList(fx.config.factory, line.deps));
     expect(result).toEqual({ status: "done" });
@@ -79,7 +90,10 @@ describe("parked card (M14.T16)", () => {
   it("is never merged, the run finishes green, and its criteria are 'not done'", async () => {
     fx = await lineFixture();
     const line = fakeLine({
-      cards: [mkCard("C-1", { criteria: ["AC-1"], priority: 2 }), mkCard("C-2", { criteria: ["AC-2"], priority: 1 })],
+      cards: [
+        mkCard("C-1", { criteria: ["AC-1"], priority: 2 }),
+        mkCard("C-2", { criteria: ["AC-2"], priority: 1 }),
+      ],
       outcome: (card) => (card.id === "C-2" ? "parked" : "committed"),
     });
     const result = await runPipeline(fx.ctx, buildStationList(fx.config.factory, line.deps));

@@ -105,9 +105,12 @@ export async function checkSunsetCss(dir: string, files: readonly string[]): Pro
   const targets = files.filter((file) => isCssFile(file) && existsSync(path.join(dir, file)));
   if (targets.length === 0) return [];
 
+  // The built-in scanner always runs: semgrep can return an empty result on Windows (path
+  // filters), which must not pass a file the scanner would fail. Semgrep hits are added on top.
+  const builtIn = targets.flatMap((file) => scanCss(file, readFileSync(path.join(dir, file), "utf8")));
   const output = await semgrep(dir, targets);
   if (output?.results !== undefined) {
-    return output.results.map((hit) => {
+    const extra = output.results.map((hit) => {
       const file = hit.path.split(path.sep).join("/");
       const lines = readFileSync(path.join(dir, file), "utf8").split(/\r?\n/);
       return {
@@ -118,6 +121,8 @@ export async function checkSunsetCss(dir: string, files: readonly string[]): Pro
         lineHash: hashLine(lines[hit.start.line - 1] ?? ""),
       };
     });
+    const seen = new Set(builtIn.map((v) => `${v.file}:${String(v.line)}:${v.ruleId}`));
+    return [...builtIn, ...extra.filter((v) => !seen.has(`${v.file}:${String(v.line)}:${v.ruleId}`))];
   }
-  return targets.flatMap((file) => scanCss(file, readFileSync(path.join(dir, file), "utf8")));
+  return builtIn;
 }

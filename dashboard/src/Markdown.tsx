@@ -58,7 +58,13 @@ export function Markdown({ text, className }: { text: string; className?: string
       const level = Math.min(6, (h[1] ?? "#").length + 1);
       const content = inline(h[2] ?? "", k);
       blocks.push(
-        level === 2 ? <h2 key={k}>{content}</h2> : level === 3 ? <h3 key={k}>{content}</h3> : <h4 key={k}>{content}</h4>,
+        level === 2 ? (
+          <h2 key={k}>{content}</h2>
+        ) : level === 3 ? (
+          <h3 key={k}>{content}</h3>
+        ) : (
+          <h4 key={k}>{content}</h4>
+        ),
       );
       i++;
       continue;
@@ -67,7 +73,8 @@ export function Markdown({ text, className }: { text: string; className?: string
       const head = splitRow(line);
       i += 2;
       const rows: string[][] = [];
-      while (i < lines.length && (lines[i] ?? "").trim().startsWith("|")) rows.push(splitRow(lines[i++] ?? ""));
+      while (i < lines.length && (lines[i] ?? "").trim().startsWith("|"))
+        rows.push(splitRow(lines[i++] ?? ""));
       blocks.push(
         <div key={k} className="table-wrap">
           <table className="md-table">
@@ -98,7 +105,11 @@ export function Markdown({ text, className }: { text: string; className?: string
       while (i < lines.length && /^\s*([-*]|\d+\.)\s+/.test(lines[i] ?? "")) {
         items.push((lines[i] ?? "").replace(/^\s*([-*]|\d+\.)\s+/, ""));
         i++;
-        while (i < lines.length && /^\s{2,}\S/.test(lines[i] ?? "") && !/^\s*([-*]|\d+\.)\s+/.test(lines[i] ?? "")) {
+        while (
+          i < lines.length &&
+          /^\s{2,}\S/.test(lines[i] ?? "") &&
+          !/^\s*([-*]|\d+\.)\s+/.test(lines[i] ?? "")
+        ) {
           items[items.length - 1] += ` ${(lines[i] ?? "").trim()}`;
           i++;
         }

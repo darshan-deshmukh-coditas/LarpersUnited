@@ -123,8 +123,12 @@ function currentTask(state: RunState, cards: SnapshotSources["cards"]): StatusSn
   const total = ids.length;
   if (total === 0) return { index: 0, total: 0, title: "no cards yet" };
   const title = (id: string): string => cards.get(id)?.title ?? id;
-  const done = ids.filter((id) => state.cards[id]?.status === "committed" || state.cards[id]?.status === "parked");
-  const active = ids.find((id) => state.cards[id]?.status === "building" || state.cards[id]?.status === "review");
+  const done = ids.filter(
+    (id) => state.cards[id]?.status === "committed" || state.cards[id]?.status === "parked",
+  );
+  const active = ids.find(
+    (id) => state.cards[id]?.status === "building" || state.cards[id]?.status === "review",
+  );
   if (active) return { index: Math.min(total, done.length + 1), total, title: title(active) };
   const last = done.at(-1);
   if (last && done.length === total) return { index: total, total, title: title(last) };
@@ -151,7 +155,9 @@ export function readSnapshot(
     : toStationWord(state.station === "done" ? "done" : state.station);
 
   const lastTest = events.findLast((event) => testRun(event) !== undefined);
-  const tests = lastTest ? (testRun(lastTest) ?? { passing: 0, total: 0, source: "none" as const }) : { passing: 0, total: 0, source: "none" as const };
+  const tests = lastTest
+    ? (testRun(lastTest) ?? { passing: 0, total: 0, source: "none" as const })
+    : { passing: 0, total: 0, source: "none" as const };
 
   const lastIntegration = events.findLast((event) => event.type === "integration.result");
   const integration = lastIntegration?.data as { sealed?: unknown; regression?: unknown } | undefined;

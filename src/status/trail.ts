@@ -6,7 +6,13 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { CardSchema, STATION_NAMES, type Card, type FactoryEvent, type StationName } from "../core/schemas.js";
+import {
+  CardSchema,
+  STATION_NAMES,
+  type Card,
+  type FactoryEvent,
+  type StationName,
+} from "../core/schemas.js";
 import { NOTES_FILE } from "../agents/reviewers/fix-cards.js";
 import { openReadOnly } from "./events.js";
 

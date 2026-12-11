@@ -1,4 +1,4 @@
-// M01.T13, M01.T14: the CLI has exactly four commands, and a no-op run finishes.
+// M01.T13, M01.T14: the CLI has exactly five commands (four + dashboard), and a no-op run finishes.
 import { readFileSync, realpathSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -47,12 +47,12 @@ afterAll(async () => {
   await fs.rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
-describe("M01.T13 exactly four commands", () => {
-  it("exposes run, status, answer and resume and nothing else", () => {
+describe("M01.T13 exactly five commands", () => {
+  it("exposes run, status, answer, resume and dashboard and nothing else", () => {
     const names = buildProgram(deps())
       .commands.map((command) => command.name())
       .sort();
-    expect(names).toEqual(["answer", "resume", "run", "status"]);
+    expect(names).toEqual(["answer", "dashboard", "resume", "run", "status"]);
   });
 
   for (const other of ["deploy", "edit", "help", "exec"]) {
