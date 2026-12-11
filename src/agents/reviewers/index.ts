@@ -8,3 +8,6 @@
 export * from "./evidence.js";
 export * from "./select.js";
 export * from "./types.js";
+export * from "./runner.js";
+export * from "./standards.js";
+export * from "./tests.js";

@@ -33,7 +33,8 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M11.T05, M11.T06, M11.T07 and M11.T14 pass.
 
 ### M11.04 Standards and test reviewers
-- [ ] Status
+- [x] Status
+  - Note: standards rules come straight from M09's `rulesFor` (`src/rules/load.ts`), not M10's port, so M10's rename of `rules-port.ts` doesn't touch M11. Default packs: coditas, backend, frontend. Shared bits (output schema, per-file patch split, `runReviewer`) are in `runner.ts`. No S-tier trimmed prompt variants yet: the prompts are short; add `reviewer-*.s.md` if a tier-S review model is added.
 - **Files:** `src/agents/prompts/reviewer-standards.md`, `src/agents/prompts/reviewer-tests.md`, `src/agents/reviewers/standards.ts`, `src/agents/reviewers/tests.ts`, `src/agents/reviewers/prompts.test.ts`
 - **Tests:** M11.T08 (standards part)
 - **Steps:**
