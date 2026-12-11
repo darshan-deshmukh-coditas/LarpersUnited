@@ -279,11 +279,7 @@ Outside the line: the CLI binary (`BINARY_DEPS` in `src/cli.ts`) spawns the M13 
 
 **Known gaps** (the code, as of this integration):
 
-- `hooks.replan` is not wired: `registerReplanHook` (M07) is only called in tests, so rung 4 of the ladder parks instead of splitting the card or widening the tier.
-- The planner still reads M07's `repoView` (a `git ls-files` listing), not M10's repo map; the map is only built in preflight and used by the packer.
 - The merge gate is given `required: ["integration", "acceptance"]`, so the per-card gate names (`run-checks`, Sunset lint, …) are not required run-wide; nothing writes them to `state.gates` (`recordCheck` is only used by tests).
-- With `services.potato: stub`, `defaultLine` passes no `potatoStub` settings to the deploy station, so the preview deploy raises a missing-secret question.
-- `rules/coditas/JOURNEYS.md` (M09) has no "Key journeys" section, so M12's `keyJourneys` adds nothing from it; only `release.journeys` in config feeds the smoke journeys.
 
 ---
 

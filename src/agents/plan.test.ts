@@ -98,6 +98,8 @@ describe("plan station (M07.05, M07.08)", () => {
 
   it("M07.T11 rejects a plan whose depth card outranks the slice (and re-plans)", async () => {
     const f = await setup();
+    const route = "- GET /api/items → `server/app.ts`";
+    f.store.writeText("map.md", `## Routes\n\n${route}\n`);
     f.llm.script(
       "a1",
       json({ cards: [slice(), depth({ priority: 500 })] }),
@@ -105,6 +107,9 @@ describe("plan station (M07.05, M07.08)", () => {
       OK_CHECK,
     );
     expect((await station(f).run(f.ctx)).ok).toBe(true);
+    for (const call of f.llm.requestsFor("a1").slice(0, 2)) {
+      expect(JSON.stringify(call.body["messages"])).toContain(route);
+    }
     expect(JSON.stringify(f.llm.requestsFor("a1")[1]?.body["messages"])).toContain(
       "thin slice must have a higher priority",
     );

@@ -1,6 +1,6 @@
 /**
  * The repo view the planner reads (M07.05): `git ls-files` plus the first 20 lines of each module's
- * index file. M10's repo map exists (`src/context/repo-map.ts`) but the planner is not switched to it yet.
+ * index file. The planner uses it alongside the symbol map and to validate proposed file paths.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";

@@ -6,7 +6,7 @@
  * writes and nothing calls a model. The pipeline stages and their plain-language descriptions are
  * the factory's own (docs/FACTORY_GUIDE.md §2), so the screen can explain the line as it runs.
  */
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { mask } from "../context/truncate.js";
 import { RunIndex } from "../core/run-index.js";
@@ -1023,12 +1023,7 @@ export function runDetail(store: RunStore, options: ViewOptions = {}): RunDetail
   const frozen = events.some((e) => e.type === "line.freeze" || e.type === "queue.freeze");
   const services = readServices(store.dir);
   const preview = previewOf(events);
-  const logsDir = path.join(store.dir, "logs");
-  const logs = existsSync(logsDir)
-    ? readdirSync(logsDir)
-        .filter((name) => statSync(path.join(logsDir, name)).isFile())
-        .map((name) => ({ name, bytes: statSync(path.join(logsDir, name)).size }))
-    : [];
+  const logs = listLogs(store);
   const fixes = rows.flatMap((r) =>
     r.origin ? [{ cardId: r.id, title: r.title, status: r.status, origin: r.origin }] : [],
   );
@@ -1173,6 +1168,24 @@ export function reportView(
 }
 
 const SAFE_LOG = /^[A-Za-z0-9._-]+$/;
+const PROMPT_SNAPSHOT = /^[A-Za-z0-9._-]+-\d+\.json$/;
+
+function listLogs(store: RunStore): RunDetail["logs"] {
+  const dir = path.join(store.dir, "logs");
+  if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) return [];
+  const files = (folder: string, prefix: string, pattern: RegExp) =>
+    readdirSync(folder, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && pattern.test(entry.name))
+      .flatMap(({ name }) => {
+        const info = lstatSync(path.join(folder, name), { throwIfNoEntry: false });
+        return info?.isFile() ? [{ name: prefix + name, bytes: info.size }] : [];
+      });
+  const logs = files(dir, "", SAFE_LOG);
+  const prompts = path.join(dir, "prompts");
+  if (lstatSync(prompts, { throwIfNoEntry: false })?.isDirectory())
+    logs.push(...files(prompts, "prompts/", PROMPT_SNAPSHOT));
+  return logs;
+}
 
 /** The tail of `logs/<name>`, masked. Undefined for a bad or missing name. */
 export function logTail(
@@ -1180,13 +1193,11 @@ export function logTail(
   name: string,
   maxBytes = 64 * 1024,
 ): { name: string; text: string; truncated: boolean } | undefined {
-  if (!SAFE_LOG.test(name) || name === "." || name === "..") return undefined;
-  const file = path.join(store.dir, "logs", name);
-  if (!existsSync(file) || !statSync(file).isFile()) return undefined;
-  const buffer = readFileSync(file);
+  if (!listLogs(store).some((log) => log.name === name)) return undefined;
+  const buffer = Buffer.from(mask(readFileSync(path.join(store.dir, "logs", name), "utf8")));
   const truncated = buffer.length > maxBytes;
   const text = buffer.subarray(Math.max(0, buffer.length - maxBytes)).toString("utf8");
-  return { name, text: mask(text), truncated };
+  return { name, text, truncated };
 }
 
 /** Every run the factory knows: the run index plus any extra (target, runId) pairs. */

@@ -6,9 +6,10 @@
  * come first) and fills in what is mechanical (the setup card, the sign-in rule ids). The plan checker
  * runs after that, and one failure goes back to the planner once.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import { truncate } from "../context/truncate.js";
 import { CardSchema, type Card } from "../core/schemas.js";
 import { resolveServices, type Services } from "../core/services.js";
 import type { RunContext, Station, StationResult } from "../core/station.js";
@@ -48,6 +49,7 @@ export const PlanOutputSchema = z.object({ cards: z.array(PlannedCardSchema).min
 
 export interface PlanOptions {
   services: Pick<Services, "potato" | "sunset">;
+  repoMap?: string;
   sunset?: SunsetPlanInfo | undefined;
   /** Problems from the last attempt, for the one re-plan. */
   problems?: readonly PlanProblem[];
@@ -276,6 +278,7 @@ export async function planCards(
         content: [
           section("SPEC", renderSpecMd(spec)),
           section("REPO VIEW", renderRepoView(view)),
+          ...(options.repoMap ? [section("REPO MAP", options.repoMap)] : []),
           ...(sunsetOn ? [section("COMPONENT INDEX", options.sunset?.indexText ?? "")] : []),
           ...(options.problems && options.problems.length > 0
             ? [
@@ -392,6 +395,11 @@ export function createPlanStation(deps: PlanStationDeps): Station {
 
       const services = resolveServices(ctx.config);
       const view = repoView(ctx.store.target);
+      // Runs created before preflight saved map.md can still resume from their file listing.
+      const mapFile = path.join(ctx.store.dir, "map.md");
+      const repoMap = existsSync(mapFile)
+        ? truncate(readFileSync(mapFile, "utf8"), { dir: path.join(ctx.store.dir, "logs"), head: 120 }).text
+        : undefined;
       const sunset = services.sunset === "on" ? (deps.sunset ?? loadSunsetInfo)(ctx.store.target) : undefined;
       const checkOptions: CheckOptions = {
         budgetTokens: Math.floor(deps.router.poolContext("code-S") * CARD_BUDGET_SHARE),
@@ -410,6 +418,7 @@ export function createPlanStation(deps: PlanStationDeps): Station {
           const planned = await planCards(agent, spec, view, {
             services,
             sunset,
+            ...(repoMap === undefined ? {} : { repoMap }),
             ...(attempt === 2 ? { problems } : {}),
           });
           cards = planned.cards;

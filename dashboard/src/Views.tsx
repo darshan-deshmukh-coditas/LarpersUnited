@@ -1036,16 +1036,17 @@ function SpecReport({ detail, fetcher }: { detail: RunDetail; fetcher: Fetcher }
 }
 
 function Logs({ detail, fetcher }: { detail: RunDetail; fetcher: Fetcher }) {
-  const [name, setName] = useState<string | null>(detail.logs[0]?.name ?? null);
-  const { data } = useJson<LogView>(fetcher, name ? urls.log(detail.runId, name) : null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const log = detail.logs.find((entry) => entry.name === selected) ?? detail.logs[0];
+  const { data } = useJson<LogView>(fetcher, log ? urls.log(detail.runId, log.name) : null, [log?.bytes]);
   return (
-    <Panel title="Logs" help="Files in the run's logs/ folder (secrets masked).">
+    <Panel title="Logs" help="Run logs and coder prompts for each attempt. Secrets are masked.">
       {detail.logs.length === 0 ? (
         <Empty>No logs yet.</Empty>
       ) : (
         <>
           <div className="filters">
-            <select aria-label="Log file" value={name ?? ""} onChange={(e) => setName(e.target.value)}>
+            <select aria-label="Log file" value={log?.name ?? ""} onChange={(e) => setSelected(e.target.value)}>
               {detail.logs.map((l) => (
                 <option key={l.name} value={l.name}>
                   {l.name} ({formatNumber(l.bytes)} B)
@@ -1053,6 +1054,7 @@ function Logs({ detail, fetcher }: { detail: RunDetail; fetcher: Fetcher }) {
               ))}
             </select>
           </div>
+          {data?.truncated && <p>Showing the last 64 KiB.</p>}
           <pre className="logview">{data?.text ?? ""}</pre>
         </>
       )}

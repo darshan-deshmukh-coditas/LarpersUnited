@@ -94,6 +94,21 @@ describe("M10.T04 module summaries", () => {
     expect(md).toContain("GET /api/users/:id");
   });
 
+  it("stops between modules when the next call would start below the budget threshold", async () => {
+    const { router } = makeRouter(llm);
+    for (const name of ["pa", "pb", "pc"]) {
+      router.registry.provider(name).rpd = 5;
+    }
+    const budgets = new Budgets(router.registry.providers);
+    for (const name of ["pa", "pb", "pc"]) {
+      for (let i = 0; i < 4; i++) budgets.spend(name);
+    }
+    const fixture = makeRouter(llm, { registry: router.registry, budgets });
+    const summaries = await summarizeModules(MAP, { router: fixture.router, cacheDir });
+    expect(llm.requests).toHaveLength(1);
+    expect(Object.keys(summaries)).toEqual([MAP.modules[0]?.dir]);
+  });
+
   it("renderMapMd puts each summary under its module", () => {
     const md = renderMapMd(MAP, { "apps/backend/src/modules/users": "Users summary." });
     expect(md.indexOf("Users summary.")).toBeGreaterThan(md.indexOf("## users"));

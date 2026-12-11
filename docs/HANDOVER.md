@@ -1,4 +1,18 @@
-# Handover — 2026-12-11 evening
+# Factory handover
+
+## December 12 update
+
+PRs #17 and #18 are on `main` at `7a7655f`. The dashboard command and Stop button, slow test project, and fixture cache changes are already on that branch. The local work below builds on that commit.
+
+- Preflight saves the M10 repository map in the run folder. The planner reads it on both planning attempts. Older runs can resume with their existing file listing.
+- Detailed mode's Logs tab includes masked coder prompt snapshots from `logs/prompts/`, named by card and attempt.
+- Release smoke tests pick up a target's optional `journeys/login.spec.ts` and `journeys/primary-flow.spec.ts`. Additional journeys can be listed in `release.journeys`.
+- A dashboard rehearsal in Edge launched the real factory CLI against a scratch Git target. Preflight asked about missing Sunset registry credentials. The answer submitted through the UI was still present after reload. Answering a question saves the response. A stopped run requires Resume after the underlying problem is resolved.
+- The status timing check, the M07.T09 envelope check in `src/agents/spec.test.ts`, and the integration suite including M08.T10 passed locally.
+
+The open production wiring work is the UI reviewer's screenshot and gate inputs, integration login tests, and recording per-card gate results for the merge gate. A provider-backed build and deployment rehearsal still needs credentials.
+
+## December 11 handover (historical)
 
 Branch: `integrate-real-modules` (from `main` @ c534893, after merging PRs #12–#16). **All work below is uncommitted** until the next session commits it (step 1 of the plan).
 

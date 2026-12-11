@@ -20,7 +20,8 @@ describe("dashboard run views (read-only)", () => {
 
   beforeAll(async () => {
     run = await sampleRun();
-    mkdirSync(path.join(run.store.dir, "logs"), { recursive: true });
+    mkdirSync(path.join(run.store.logsDir, "prompts"), { recursive: true });
+    writeFileSync(path.join(run.store.logsDir, "prompts", "C02-1.json"), '{"text":"Bearer example-token"}');
     writeFileSync(
       path.join(run.store.dir, "logs", "services.json"),
       JSON.stringify({ potato: "stub", sunset: "off", notes: ["sunset registry offline"] }),
@@ -139,6 +140,11 @@ describe("dashboard run views (read-only)", () => {
 
     const log = (await (await fetch(`${base}/api/logs/services.json`)).json()) as { text: string };
     expect(log.text).toMatch(/potato/);
+    const detail = (await (await fetch(`${base}/api/run`)).json()) as RunDetail;
+    const name = "prompts/C02-1.json";
+    expect(detail.logs.map((entry) => entry.name)).toContain(name);
+    const prompt = await fetch(`${base}/api/logs/${encodeURIComponent(name)}`);
+    expect(await prompt.json()).toMatchObject({ name, text: '{"text":"Bearer ***"}' });
     expect((await fetch(`${base}/api/logs/..%2Fstate.json`)).status).toBe(404);
 
     const runs = (await (await fetch(`${base}/api/runs`)).json()) as RunSummary[];

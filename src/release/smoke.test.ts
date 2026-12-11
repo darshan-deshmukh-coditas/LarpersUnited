@@ -1,10 +1,11 @@
 // M12.T09: the smoke test reports each check by name (spec §2 station 9).
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startHealthServer, type HealthServer } from "../../test/support/health-server.js";
 import { keyJourneys, smoke } from "./smoke.js";
+import { JOURNEYS_MD } from "./deploy.js";
 
 let server: HealthServer;
 let dir: string;
@@ -75,7 +76,15 @@ describe("M12.T09 smoke", () => {
   });
 });
 
-describe("key journeys (JOURNEYS.md is a stub until M09)", () => {
+describe("release key journeys", () => {
+  it("picks up the target's primary flow from the shipped rules", () => {
+    const folder = path.join(dir, "journeys");
+    mkdirSync(folder);
+    const journey = path.join(folder, "primary-flow.spec.ts");
+    writeFileSync(journey, "");
+    expect(keyJourneys(dir, [], JOURNEYS_MD)).toEqual([journey]);
+  });
+
   it("takes configured journeys plus the files JOURNEYS.md lists under Key journeys, keeping only files that exist", () => {
     writeFileSync(path.join(dir, "a.spec.ts"), "");
     writeFileSync(path.join(dir, "b.spec.ts"), "");

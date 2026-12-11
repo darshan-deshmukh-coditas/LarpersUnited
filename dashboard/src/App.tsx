@@ -409,7 +409,7 @@ function QuestionsDialog({
         onClick={(e) => e.stopPropagation()}
       >
         <h2>Questions from the factory</h2>
-        {open.length === 0 && <p className="empty">No open questions. The factory is working on its own.</p>}
+        {open.length === 0 && <p className="empty">No open questions.</p>}
         {open.map((q) => (
           <AnswerForm key={q.id} q={q} runId={runId} poster={poster} onAnswered={onAnswered} />
         ))}
@@ -464,8 +464,7 @@ function AnswerForm({
       setErr(e2 instanceof Error ? e2.message : String(e2));
     }
   };
-  if (state === "done")
-    return <div className="question done">Thanks — your answer was sent. Paused work resumes.</div>;
+  if (state === "done") return <div className="question done">Your answer was saved.</div>;
   return (
     <form className="question" onSubmit={(e) => void submit(e)} aria-label={`Question ${q.id}`}>
       <div className="question-kind">{REASON_TITLE[q.reason]}</div>

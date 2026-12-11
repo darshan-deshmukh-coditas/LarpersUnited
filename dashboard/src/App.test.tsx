@@ -299,7 +299,7 @@ describe("dashboard: actions", () => {
     await waitFor(() =>
       expect(poster).toHaveBeenCalledWith("/api/runs/r1/answer", { questionId: "q-1", text: "Skip it" }),
     );
-    expect(await within(dialog).findByText(/your answer was sent/)).toBeTruthy();
+    expect(await within(dialog).findByText("Your answer was saved.")).toBeTruthy();
   });
 });
 

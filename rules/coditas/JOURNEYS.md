@@ -2,6 +2,17 @@
 
 <!-- Hand-written from spec §7b [S9]. -->
 
+## Key journeys
+
+The release smoke test runs these journeys when the target provides them. Each file exports a default harness journey or an async journey function.
+
+- `journeys/login.spec.ts` exercises the application's sign-in flow.
+- `journeys/primary-flow.spec.ts` exercises the main task a user completes in the application.
+
+Projects can list additional paths in `release.journeys`.
+
+## Rule
+
 ---
 id: JOURNEY-01
 layers: [page, form, overlay, table]
