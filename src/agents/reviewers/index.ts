@@ -1,14 +1,22 @@
 /**
- * Reviewers (M11, spec §2 stations 5 and 7): card review after the code gates, and the acceptance
- * review of the final diff. Built so far: types, the evidence filter, reviewer selection and the
- * family pick (M11.01–M11.03). `reviewCard` and `acceptanceStation` come in M11.06 and M11.09.
+ * Reviewers (M11, spec §2 stations 5 and 7).
  *
- * Standards rule cards come from M10's `src/context/rules-port.ts` (`rulesFor`), which M09 fills.
+ * - Card review (station 5): `reviewCard` runs the standards, tests, security and (cut-2) UI
+ *   reviewers in parallel on a family other than the coder's, filters their evidence and merges the
+ *   verdict; `installReviewer` registers it as M03's `hooks.review`.
+ * - Findings become fix cards through M07's fixer (`findingsToFixCards`); minors go to run notes.
+ * - Acceptance (station 7): `createAcceptanceStation` checks SPEC.md against the final diff.
+ *
+ * Rule cards come from M09 (`src/rules/load.ts`).
  */
+export * from "./acceptance.js";
 export * from "./evidence.js";
-export * from "./select.js";
-export * from "./types.js";
+export * from "./fix-cards.js";
+export * from "./review-card.js";
 export * from "./runner.js";
+export * from "./security.js";
+export * from "./select.js";
 export * from "./standards.js";
 export * from "./tests.js";
-export * from "./security.js";
+export * from "./types.js";
+export * from "./ui.js";

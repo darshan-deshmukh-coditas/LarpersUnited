@@ -22,7 +22,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 
 ### M11.03 Reviewer selection and family pick
 - [x] Status
-  - Note: `pickReviewerModel` backs off 5 s doubling to 60 s, for 10 min at most, then throws `NoReviewerModel`. Pools: review-M (standards, security, tests), vision (ui), think-L (acceptance). Not yet exported from `src/agents/index.ts`; that waits for `reviewCard` (M11.06).
+  - Note: `pickReviewerModel` backs off 5 s doubling to 60 s, for 10 min at most, then throws `NoReviewerModel`. Pools: review-M (standards, security, tests), vision (ui), think-L (acceptance).
 - **Files:** `src/agents/reviewers/select.ts`, `src/agents/reviewers/index.ts`, tests
 - **Tests:** M11.T05, M11.T06, M11.T07, M11.T14
 - **Steps:**
@@ -55,7 +55,8 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M11.T09 passes.
 
 ### M11.06 `reviewCard` and the M03 hook
-- [ ] Status
+- [x] Status
+  - Note: `reviewCard(card, diff, coderModel, deps)` lives in `review-card.ts`; `installReviewer(deps)` registers it. Gate/harness output comes from `deps.gates(card)` (the hook context has none). A reviewer that cannot run throws rather than costing the coder an attempt. M11.T10 is tested at the hook (rejection with file:line findings as the note, envelopes written); the ladder side (no commit on rejection) is M03.T18's existing test. `test/support/fake-llm.ts` gained an optional `responder` so parallel reviewers on one model get their own answers.
 - **Files:** `src/agents/reviewers/index.ts`, `src/agents/reviewers/index.test.ts`, `src/agents/reviewers/hook.test.ts`
 - **Tests:** M11.T04, M11.T10
 - **Steps:**
@@ -66,14 +67,16 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M11.T04 and M11.T10 pass.
 
 ### M11.07 Findings become fix cards
-- [ ] Status
+- [x] Status
+  - Note: `findingsToFixCards(findings, { fixer, spec, store, cardId, criteria })`. The reviewed card's criteria go on each failure; minors go to `review/notes.jsonl` only.
 - **Files:** `src/agents/reviewers/fix-cards.ts`, `src/agents/reviewers/fix-cards.test.ts`
 - **Tests:** M11.T11
 - **Steps:** Send blockers and majors to `fixer.fromFailures`. Append minors to `<run>/review/notes.jsonl` for the run report (M13).
 - **Done when:** M11.T11 passes.
 
 ### M11.08 (cut-2) UI vision reviewer
-- [ ] Status
+- [x] Status
+  - Note: `reviewUi` with `UiVerdictCache` (in memory, keyed by a hash of the card's UI files); plug it into `reviewCard` through `deps.ui`. With `sunset: off` the prompt is `reviewer-ui.plain.md`: four questions (AuthSplit dropped), no Sunset or `UI-*` ids. Five questions from spec §7d "UI reviewer (vision model)".
 - **Files:** `src/agents/prompts/reviewer-ui.md`, `src/agents/reviewers/ui.ts`, `src/agents/reviewers/ui.test.ts`
 - **Tests:** M11.T08 (UI part), M11.T12, M11.T13
 - **Steps:**
@@ -84,7 +87,8 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M11.T12 and M11.T13 pass, plus the UI cases of M11.T08.
 
 ### M11.09 Acceptance station
-- [ ] Status
+- [x] Status
+  - Note: `createAcceptanceStation({ router, fixer, coderModel, readDiff?, readReport? })`. Default diff is baseline commit -> run branch; default report is the latest `integration.*` events (integration writes no report file). Gaps on unknown criteria are dropped; pass = no gaps left. Blocked (no other family) gives `ok: false` with a `blocked` envelope.
 - **Files:** `src/agents/prompts/reviewer-acceptance.md`, `src/agents/reviewers/acceptance.ts`, `src/agents/reviewers/acceptance.test.ts`
 - **Tests:** M11.T15, M11.T16
 - **Steps:**
