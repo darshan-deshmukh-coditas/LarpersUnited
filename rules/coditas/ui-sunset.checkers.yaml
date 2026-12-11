@@ -1,0 +1,133 @@
+# UI-SUNSET: which bullet of the pinned package's agents/rules.md is which rule, and who checks it.
+# Hand-written from spec §7d "Rule card UI-SUNSET" (UI-01 to UI-21). `scripts/gen-ui-sunset.ts` reads it.
+#
+#   match:    bullets of rules.md that make up the rule (substring, or ^start). Keeps the id when the
+#             package rewords a bullet; a bullet nobody names becomes a new reviewer-only rule.
+#   rule:     the text, for a rule that is not in rules.md (marked source: docs-site in the card).
+#   kind/checker: the checkers (names the registry test knows). No checker means "reviewer only".
+#   layers:   default page, form, overlay, table.
+
+UI-01:
+  match: ["Never copy Sunset source"]
+  kind: lint
+  checker: [sunset/no-foreign-ui-imports, S-3]
+
+UI-02:
+  rule: >-
+    Import styles.css and base.css once, at the app entry. Default theme only: no lime, outfit or violet theme
+    files. New screens never set data-sunset-base="off".
+  where: spec §7d, Setup facts (CSS)
+  kind: gate
+  checker: [sunset-setup, S-5]
+  layers: [page]
+
+UI-03:
+  match: ["Everything must be inside SunsetProvider", "No SunsetProvider"]
+  kind: lint
+  checker: [sunset/require-provider, sunset-console, S-1, S-6]
+
+UI-04:
+  match: ["cannot be restyled"]
+  kind: lint
+  checker: [sunset/no-seal-bypass, run-checks, S-2]
+
+UI-05:
+  match: ["Use layout props"]
+  kind: semgrep
+  checker: [sunset-css/no-data-slot, reviewer]
+
+UI-06:
+  rule: >-
+    No raw colours and no arbitrary values. Status colours only through var(--sunset-status-success|warning|info)
+    (with -foreground, -subtle, -subtle-foreground) and --sunset-destructive.
+  where: spec §7d, styling policy
+  kind: lint
+  checker: [sunset/no-raw-color, sunset/no-arbitrary-values]
+
+UI-07:
+  match: ["Never set or override any"]
+  kind: lint
+  checker: [sunset/no-token-override, sunset-css/no-token-override]
+
+UI-08:
+  match: ["Gaps between blocks", "Cards in a GridItem"]
+  kind: lint
+  checker: [sunset/no-own-gap, sunset/card-size, sunset-css/no-own-gap, sunset-css/card-size]
+
+UI-09:
+  match: ["^Dialog (centred) to confirm"]
+  layers: [overlay, form]
+
+UI-10:
+  match: ["^Never a drawer on a drawer", "^Never a dialog on a dialog", "^A dialog on a drawer is allowed"]
+  kind: lint
+  checker: [sunset/overlay-stacking]
+  layers: [overlay]
+
+UI-11:
+  match: ["Picture icons use"]
+  kind: lint
+  checker: [sunset/icon-weight, sunset/no-foreign-ui-imports]
+
+UI-12:
+  match: ["Setting a value without its handler"]
+  kind: lint
+  checker: [sunset/controlled-pair]
+  layers: [form, overlay]
+
+UI-13:
+  match: ["Putting a control inside a trigger"]
+  kind: lint
+  checker: [sunset/trigger-child]
+  layers: [form, overlay]
+
+UI-14:
+  match: ["Sunset inside your own modal"]
+  layers: [overlay]
+
+UI-15:
+  rule: >-
+    A Next.js App Router page imports per-component entry points (@coditas-ai/sunset-ui/button), never the
+    main entry. Applies only if the codebase is Next.js.
+  where: spec §7d, Entry points
+  layers: [page]
+
+UI-16:
+  rule: >-
+    Every field has a label, every icon-only button an aria-label, every image alt (AvatarImage too), every
+    Dialog, Sheet, Drawer and AlertDialog a title. Headings go in order (CardTitle is an h3, so set level).
+  where: spec §7d, Accessibility
+  kind: harness
+  checker: [axe, S-7]
+
+UI-17:
+  rule: Status is shown in words, not only colour.
+  where: spec §7d, Accessibility
+
+UI-18:
+  rule: The provider sets contrast="aa", so field outlines and text on brand blue meet WCAG 2.2 AA.
+  where: spec §7d, Setup facts (Contrast)
+  kind: gate
+  checker: [sunset-setup, axe]
+  layers: [page]
+
+UI-19:
+  rule: >-
+    @coditas-ai/sunset-ui is pinned to an exact version (no ^ or ~). The committed .npmrc has the scope line
+    and no token.
+  where: spec §7d, Versioning and Registry
+  kind: gate
+  checker: [sunset-setup, gitleaks]
+  layers: [page]
+
+UI-20:
+  rule: Unit tests that open a dialog, menu or select wrap in SunsetProvider.
+  where: spec §7d, Testing
+  layers: [test]
+
+UI-21:
+  rule: The sign-in page is built from AuthSplit (agents/templates/auth-split.md).
+  where: spec §7d, Templates and Sign-in page
+  kind: harness
+  checker: [S-8, reviewer]
+  layers: [page, auth]

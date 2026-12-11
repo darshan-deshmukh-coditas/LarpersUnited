@@ -18,6 +18,6 @@
     "outDir": "dist",
     "rootDir": "."
   },
-  "include": ["src", "scripts", "test", "vitest.config.ts"],
+  "include": ["src", "scripts", "test", "rules", "vitest.config.ts"],
   "exclude": ["node_modules", "dist", "var", "test/fixtures", "dashboard"]
 }

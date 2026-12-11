@@ -1,0 +1,22 @@
+# Rule id -> checker, for the cards generated from frontend-standards (M09.03).
+# A rule not listed here has no checker but a reviewer ("reviewer only" in REGISTRY.md).
+# `superseded-by`: the Coditas-wide UI-SUNSET rule wins on new screens, so the coder never gets
+# this card (open question 8, spec §7d).
+FE-API-02:
+  kind: semgrep
+  checker: codisoc/rtk-tags
+FE-PERM-01:
+  kind: test
+  checker: codisoc/permission-keys
+FE-FORM-03:
+  superseded-by: UI-01
+FE-STYLE-01:
+  superseded-by: UI-06
+FE-STYLE-02:
+  superseded-by: UI-01
+FE-TEST-01:
+  kind: gate
+  checker: tests-required
+FE-DONE-01:
+  kind: gate
+  checker: [run-checks, codisoc/prettier]

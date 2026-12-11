@@ -1,0 +1,14 @@
+rules:
+  - id: codisoc-zod-strict
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      A Zod request schema must end in `.strict()`, so unknown keys are rejected (spec §7e). Keep it on every
+      `z.object` of a `*.type.ts` file.
+    paths:
+      include: ["**/*.type.ts"]
+    patterns:
+      - pattern: z.object({ ... })
+      - pattern-not-inside: z.object({ ... }).strict()
+    metadata:
+      checker: codisoc/zod-strict
