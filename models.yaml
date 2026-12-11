@@ -154,7 +154,15 @@ pools:
       "moonshotai/kimi-k3.1-pro@nvidia",
       "nvidia/nemotron-3-ultra-550b-a55b:free@openrouter",
     ]
-  think-M: ["moonshotai/kimi-k3.1-pro@nvidia", "z-ai/glm-5.3-flash@nvidia", gemini-3.8-flash@google]
+  think-M:
+    [
+      "moonshotai/kimi-k3.1-pro@nvidia",
+      "z-ai/glm-5.3-flash@nvidia",
+      gemini-3.8-flash@google,
+      "openai/gpt-oss-120b@groq",
+      "nvidia/nemotron-3-ultra-550b-a55b:free@openrouter",
+      "mistralai/mistral-large-4-1t-a52b@nvidia",
+    ]
   code-S:
     [
       deepseek-v4.1-flash-free@opencode-zen,
@@ -162,6 +170,7 @@ pools:
       "moonshotai/kimi-k3.1-pro@nvidia",
       "openai/gpt-oss-120b@groq",
       glm-4.7-flash@zai,
+      glm-4.5-flash@zai,
     ]
   review-M:
     [
