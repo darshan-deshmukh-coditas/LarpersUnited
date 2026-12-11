@@ -1,4 +1,4 @@
-import { Link } from "@coditas-ai/sunset-ui/button";
+import { Link } from "@coditas-ai/sunset-ui";
 import { useSyncExternalStore } from "react";
 import { AboutPage } from "./AboutPage.js";
 import { HomePage } from "./HomePage.js";

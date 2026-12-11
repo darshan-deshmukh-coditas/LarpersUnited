@@ -1,13 +1,15 @@
-import { Button } from "@coditas-ai/sunset-ui/button";
 import {
+  Button,
   Dialog,
   DialogClose,
   DialogContent,
   DialogFooter,
   DialogTitle,
   DialogTrigger,
-} from "@coditas-ai/sunset-ui/dialog";
-import { Page, PageHeader, Section } from "@coditas-ai/sunset-ui/page";
+  Page,
+  PageHeader,
+  Section,
+} from "@coditas-ai/sunset-ui";
 
 export function HomePage() {
   return (
@@ -16,12 +18,16 @@ export function HomePage() {
       <Section title="Actions">
         <p>Create a project to get started.</p>
         <Dialog>
-          <DialogTrigger>New project</DialogTrigger>
+          <DialogTrigger>
+            <Button variant="secondary">New project</Button>
+          </DialogTrigger>
           <DialogContent>
             <DialogTitle>New project</DialogTitle>
             <p>Name it and confirm.</p>
             <DialogFooter>
-              <DialogClose>Cancel</DialogClose>
+              <DialogClose>
+                <Button variant="secondary">Cancel</Button>
+              </DialogClose>
               <Button>Create</Button>
             </DialogFooter>
           </DialogContent>
