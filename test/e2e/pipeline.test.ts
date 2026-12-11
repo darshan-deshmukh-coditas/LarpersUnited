@@ -255,6 +255,7 @@ describe("end to end with the fake LLM (M14.T18, M14.T19)", () => {
 
     const out: string[] = [];
     const code = await main(["run", repo.dir, "--problem", path.join(E2E, "small-feature.md")], {
+      config: testConfig,
       indexFile: path.join(scratch, "runs.json"),
       out: (t) => out.push(t),
       err: (t) => out.push(t),

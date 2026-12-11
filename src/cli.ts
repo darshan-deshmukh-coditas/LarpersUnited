@@ -11,7 +11,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "n
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { Command, CommanderError } from "commander";
-import { config, loadConfig, setConfig } from "./core/config.js";
+import { config, loadConfig, setConfig, type Config } from "./core/config.js";
 import { DEFAULT_INDEX_FILE, RunIndex } from "./core/run-index.js";
 import { RunStore, runsDir } from "./core/run-store.js";
 import { systemClock, type Station } from "./core/station.js";
@@ -32,6 +32,8 @@ export const COMMANDS = ["run", "status", "answer", "resume"] as const;
 export type CommandName = (typeof COMMANDS)[number];
 
 export interface CliDeps {
+  /** Use this config instead of loading factory.config.yaml and .env (tests). */
+  config?: Config;
   /** Where `run` records runId -> target. Default `<factory>/var/runs.json`. */
   indexFile?: string;
   out?: (text: string) => void;
@@ -257,7 +259,7 @@ export async function main(argv: readonly string[], deps: CliDeps = {}): Promise
     return 1;
   }
   try {
-    setConfig(loadConfig());
+    setConfig(deps.config ?? loadConfig());
     await program.parseAsync([...argv], { from: "user" });
     return 0;
   } catch (error) {
