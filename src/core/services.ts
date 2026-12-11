@@ -11,7 +11,21 @@
  * - **sunset** `on`: registry account set; Sunset rules, gates, screen checks and docs run. `off`: none
  *   of them run, and UI follows the codebase's own component kit.
  */
+import { readFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import type { Config, EnvVar } from "./config.js";
+
+/** Does the user-level npm config (~/.npmrc) already hold a Sunset registry token? */
+export function userNpmrcHasSunsetToken(
+  file = process.env.NPM_CONFIG_USERCONFIG ?? path.join(os.homedir(), ".npmrc"),
+): boolean {
+  try {
+    return /\/\/npm\.therixai\.com\/:_authToken=\S+/.test(readFileSync(file, "utf8"));
+  } catch {
+    return false;
+  }
+}
 
 export const POTATO_VARS = [
   "POTATO_CLIENT_ID",
@@ -42,7 +56,10 @@ export interface Services {
 const unset = (config: Config, names: readonly EnvVar[]): EnvVar[] =>
   names.filter((name) => config.env[name] === undefined);
 
-export function resolveServices(config: Config): Services {
+export function resolveServices(
+  config: Config,
+  hasUserToken: () => boolean = userNpmrcHasSunsetToken,
+): Services {
   const { potato: wantPotato, sunset: wantSunset } = config.factory.services;
   const missing: EnvVar[] = [];
   const notes: string[] = [];
@@ -74,11 +91,14 @@ export function resolveServices(config: Config): Services {
     notes.push("Sunset UI: off (set in factory.config.yaml). UI follows the codebase's own component kit.");
   } else if (wantSunset === "on") {
     sunset = "on";
-    missing.push(...noSunset);
+    const tokenInNpmrc = noSunset.length > 0 && hasUserToken();
+    if (!tokenInNpmrc) missing.push(...noSunset);
     notes.push(
       noSunset.length === 0
         ? "Sunset UI: on (registry account set)."
-        : `Sunset UI: on, but the registry account is missing (${noSunset.join(", ")}).`,
+        : tokenInNpmrc
+          ? "Sunset UI: on (registry token found in ~/.npmrc)."
+          : `Sunset UI: on, but the registry account is missing (${noSunset.join(", ")}).`,
     );
   } else if (noSunset.length === 0) {
     sunset = "on";

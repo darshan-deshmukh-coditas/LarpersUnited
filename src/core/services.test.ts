@@ -57,9 +57,14 @@ describe("resolveServices", () => {
   });
 
   it("sunset: on without the account reports what is missing, so preflight can stop", () => {
-    const result = resolveServices(config({}, { sunset: "on" }));
+    const result = resolveServices(config({}, { sunset: "on" }), () => false);
     expect(result.sunset).toBe("on");
     expect(result.missing).toEqual(["NPM_THERIXAI_USERNAME", "NPM_THERIXAI_PASSWORD"]);
+  });
+
+  it("sunset: on accepts a registry token already in ~/.npmrc", () => {
+    const result = resolveServices(config({}, { sunset: "on" }), () => true);
+    expect(result).toMatchObject({ sunset: "on", missing: [] });
   });
 
   it("rejects an unknown mode", () => {
