@@ -3,7 +3,8 @@
 Do these one at a time, in order. Each task: write its tests first (red), implement, run `npm run check`, tick it.
 
 ### M14.01 End-to-end test scaffold (red first)
-- [ ] Status
+- [x] Status
+  Note: the feature is the items-filter fixture (it already has a SPEC.md and a correct patch from M08). The fake LLM gained a `respond` hook so one server replays every station by system prompt.
 - **Files:** `test/e2e/pipeline.test.ts`, `test/fixtures/e2e/small-feature.md`, `test/fixtures/e2e/script.json` (recorded fake-LLM answers per station)
 - **Tests:** M14.T18, M14.T19
 - **Steps:**
@@ -13,7 +14,8 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** the test runs and fails at the first missing station, not at setup.
 
 ### M14.02 Run config and cut flags
-- [ ] Status
+- [x] Status
+  Note: `queue.parallel` is now a boolean (off by default, cut-4) plus `queue.concurrency` and `queue.answerWaitMinutes`; `run` gained `focusAt`, `freezeAt` and `maxFixLoops`. Typecheck/lint not run on request (run at the end of all modules).
 - **Files:** `factory.config.yaml`, `src/core/config.ts` (run section)
 - **Steps:**
   1. Add the run window, ceilings per card and per run, and the cut flags: `spec.council`, `reviewers.ui.enabled`, `dashboard.enabled`, `queue.parallel`, `harness.lighthouse`, `release.watch.enabled`.
@@ -21,7 +23,8 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** the config loads, and an unknown flag fails with a clear message.
 
 ### M14.03 Preflight station
-- [ ] Status
+- [x] Status
+  Note: the Anthropic assert runs before the probes, so a forbidden endpoint is refused before any model call (T02). `buildRepoMap`/`writeAgentsMd` are STUB(M10).
 - **Files:** `src/orchestrator/preflight.ts`, `src/orchestrator/preflight.test.ts`
 - **Tests:** M14.T01, M14.T02, M14.T03, M14.T04
 - **Steps:**
@@ -30,7 +33,8 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M14.T01–T04 pass.
 
 ### M14.04 Questions
-- [ ] Status
+- [x] Status
+  Note: M07's spec station already writes case (a) questions in the same shape (no blocked cards: the assumption is followed); the ladder's park step asks case (b) through the queue's `onParked`.
 - **Files:** `src/orchestrator/questions.ts`, `src/orchestrator/questions.test.ts`
 - **Tests:** M14.T11, M14.T12
 - **Steps:**
@@ -40,7 +44,8 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M14.T11 and M14.T12 pass.
 
 ### M14.05 Card queue
-- [ ] Status
+- [x] Status
+  Note: a small per-pool limiter replaces `p-queue` (no new dependency). M11 `hooks.review` is STUB(M11); M10 `hooks.pack` is still M03's stub.
 - **Files:** `src/orchestrator/queue.ts`, `src/orchestrator/queue.test.ts`
 - **Tests:** M14.T06, M14.T07, M14.T08, M14.T09
 - **Steps:**
@@ -51,14 +56,15 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M14.T06–T09 pass.
 
 ### M14.06 (cut-4) Parallel cards
-- [ ] Status
+- [x] Status
 - **Files:** `src/orchestrator/queue.ts`
 - **Tests:** M14.T07 (parallel case)
 - **Steps:** When `queue.parallel` is on, raise concurrency to the pool budget for cards that `canRunTogether` allows. Leave it off by default until the rehearsal proves it safe.
 - **Done when:** the parallel case of M14.T07 passes.
 
 ### M14.07 Ceilings and run clock
-- [ ] Status
+- [x] Status
+  Note: M03's ladder already parks a card over its whole budget; M14 passes the per-rung time share as the session timeout so a slow attempt moves up a rung.
 - **Files:** `src/orchestrator/ceilings.ts`, `src/orchestrator/clock.ts`, tests
 - **Tests:** M14.T13, M14.T14, M14.T15
 - **Steps:**
@@ -70,7 +76,8 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M14.T13–T15 pass.
 
 ### M14.08 Station list and failure loops
-- [ ] Status
+- [x] Status
+  Note: steps sharing an [S4] word are grouped into one station per word (M01's state machine tracks stations by name). Merge gate, deploy, watch are STUB(M12); `writeRunReport` is STUB(M13).
 - **Files:** `src/orchestrator/stations.ts`, `src/orchestrator/loops.test.ts`, `src/orchestrator/stations.test.ts`
 - **Tests:** M14.T05, M14.T10, M14.T16
 - **Steps:**
@@ -80,7 +87,8 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M14.T05, M14.T10 and M14.T16 pass.
 
 ### M14.09 `run`, `resume` and the reporter
-- [ ] Status
+- [x] Status
+  Note: the `factory` binary uses `defaultLine` (`src/orchestrator/line.ts`); `buildProgram` without deps keeps the no-op stations for M01's tests. The reporter and dashboard are STUB(M13).
 - **Files:** `src/cli.ts`, `src/orchestrator/resume.test.ts`
 - **Tests:** M14.T17, M14.T18, M14.T19
 - **Steps:**
@@ -90,6 +98,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 
 ### M14.10 Swap in the organizer's model list
 - [ ] Status
+  Waiting for the organizer's list. `test/live/preflight.live.test.ts` (T20) is written; run `npm run test:live` once `models.yaml` is swapped.
 - **Files:** `models.yaml`
 - **Tests:** M14.T20
 - **Steps:**

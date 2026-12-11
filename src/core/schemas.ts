@@ -76,11 +76,13 @@ export const QuestionSchema = z.object({
   askedAt: isoTime,
   answer: z.string().optional(),
   answeredAt: isoTime.optional(),
+  /** Cards paused until this is answered (M14 `ask`); every other card keeps going. */
+  blocks: z.array(nonEmpty).optional(),
 });
 export type Question = z.infer<typeof QuestionSchema>;
 
 export const CardStateSchema = z.object({
-  status: z.enum(["queued", "building", "review", "committed", "parked"]),
+  status: z.enum(["queued", "building", "review", "committed", "parked", "paused"]),
   attempts: z.number().int().nonnegative(),
   startCommit: z.string().optional(),
   model: z.string().optional(),
