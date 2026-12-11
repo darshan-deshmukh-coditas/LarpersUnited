@@ -107,3 +107,14 @@ The old run (`20261211-154158-b9fcaa`) was a dead end: answering the ladder ques
 ## 22:25 — preflight refused the test provider
 
 The fresh run crashed in preflight: `probeModels` re-checks every provider against the Anthropic ban and refused `claude-cli`. Test-mode models are now skipped by that check and by the probe (`src/router/probe.ts`). Resumed.
+
+## 22:24 — spec questions
+
+Two drafts disagreed: one kept only the problem path as AC-1, the other invented four criteria plus API routes. Answered: use PROBLEM.md acceptance criteria word for word, no new routes, one user story. Resumed.
+
+## 22:30 — second fresh run got a file path as its problem
+
+- **What happened:** run `20261211-164736-66892c` wrote a spec whose only criterion was the path `...\\demo\\01-item-count\\PROBLEM.md`. The Haiku coders correctly reported "blocked" (no behaviour defined), and C-01 parked.
+- **Root cause:** `POST /api/runs` stores the `problem` field as the problem text. I sent a file path; the dashboard UI sends the text, so the UI was fine.
+- **Fix:** `src/status/actions.ts` now reads the file when `problem` is a single line naming an existing `.md` file. The running home server still has the old code: restart it (`node dist/status/home.js`) to pick it up.
+- **Run now:** **`20261211-165816-0dae36`**. It was started, stopped at understand, given the real `PROBLEM.md` text, then resumed.
