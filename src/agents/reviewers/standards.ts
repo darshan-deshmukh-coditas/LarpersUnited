@@ -1,17 +1,15 @@
 /**
  * The standards reviewer (M11.04, spec §2 station 5): the diff plus only the rule cards for the
- * card's layers, from M09's `rulesFor`.
+ * card's layers, from M09's `rulesFor` through M10's `rulesForLayers` (same rules the coder saw).
  */
 import type { Card } from "../../core/schemas.js";
 import type { Diff } from "../../orchestrator/git.js";
-import { rulesFor } from "../../rules/load.js";
-import { LAYERS, type Layer, type Pack, type RuleCard } from "../../rules/types.js";
+import { rulesForLayers } from "../../context/rules.js";
+import type { Pack, RuleCard } from "../../rules/types.js";
 import { section } from "../prompts.js";
 import { cardBrief, reviewerSystem, type ReviewerPrompt } from "./runner.js";
 
 export const DEFAULT_PACKS: readonly Pack[] = ["coditas", "backend", "frontend"];
-
-const isLayer = (value: string): value is Layer => (LAYERS as readonly string[]).includes(value);
 
 export interface StandardsInput {
   card: Card;
@@ -24,9 +22,8 @@ export interface StandardsInput {
 
 /** The rule cards the standards reviewer sees for this card. */
 export function standardsRules(input: Pick<StandardsInput, "card" | "packs" | "rules">): RuleCard[] {
-  const layers = input.card.layers.filter(isLayer);
   const packs = input.packs ?? DEFAULT_PACKS;
-  return input.rules === undefined ? rulesFor(layers, packs) : rulesFor(layers, packs, input.rules);
+  return rulesForLayers(input.card.layers, packs, input.rules === undefined ? {} : { rules: input.rules });
 }
 
 const renderRule = (card: RuleCard): string => `- ${card.id} [${card.layers.join(", ")}]: ${card.rule}`;
