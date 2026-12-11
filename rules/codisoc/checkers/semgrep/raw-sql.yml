@@ -1,0 +1,17 @@
+rules:
+  - id: codisoc-raw-sql
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      Raw SQL is built from strings. Pass values through `replacements` or `bind`, and keep raw SQL in a repo
+      (backend-standards, conventions; spec §7e).
+    patterns:
+      - pattern-either:
+          - pattern: $DB.query(`...${$X}...`, ...)
+          - pattern: $DB.query($A + $B, ...)
+      - pattern-not: |
+          $DB.query($Q, { ..., replacements: $R, ... })
+      - pattern-not: |
+          $DB.query($Q, { ..., bind: $R, ... })
+    metadata:
+      checker: codisoc/raw-sql

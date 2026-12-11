@@ -57,5 +57,12 @@ registerBuiltinGates();
 export { gates, register, runGates } from "./gate.js";
 export type { Gate, GateInput, GateResult, GateRun, NamedGateResult } from "./gate.js";
 export { sunsetLintGate, lintFiles } from "./sunset-lint.js";
+export {
+  captureCodisocBaseline,
+  codisocGate,
+  isCodisocTarget,
+  registerCodisocBaseline,
+  registerCodisocGate,
+} from "./codisoc.js";
 export { sunsetSetupGate, checkSunsetSetup, readPinnedVersion, type SetupResult } from "./sunset-setup.js";
 export { captureSunsetBaseline, registerSunsetBaseline } from "./sunset-baseline.js";

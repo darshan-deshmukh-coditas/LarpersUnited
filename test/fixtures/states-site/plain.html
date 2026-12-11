@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8" /><title>Items</title></head>
+  <body>
+    <main>
+      <h1>Items</h1>
+      <div id="out"></div>
+      <script>
+        const out = document.getElementById("out");
+        out.textContent = "Loading items…";
+        fetch("/api/items")
+          .then((res) => { if (!res.ok) throw new Error(String(res.status)); return res.json(); })
+          .then((items) => (out.textContent = items.length === 0 ? "No items yet." : items.length + " items"))
+          .catch(() => (out.textContent = "Could not load items."));
+      </script>
+    </main>
+  </body>
+</html>
