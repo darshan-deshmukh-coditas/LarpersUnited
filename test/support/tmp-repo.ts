@@ -77,7 +77,11 @@ export async function cachedNodeModules(fixtureDir: string): Promise<string> {
   const cacheRoot = path.join(REPO_ROOT, "var", "cache", "fixture-deps");
   const target = path.join(cacheRoot, `${path.basename(fixtureDir)}-${hash}`);
   const modules = path.join(target, "node_modules");
-  if (existsSync(modules)) return modules;
+  // `npm ci` writes node_modules/.package-lock.json last: without it the cache is partial or was
+  // emptied through a link, so throw it away and install again.
+  if (existsSync(path.join(modules, ".package-lock.json"))) return modules;
+  if (existsSync(target))
+    await fs.rm(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 
   await fs.mkdir(cacheRoot, { recursive: true });
   const staging = await fs.mkdtemp(path.join(cacheRoot, ".staging-"));
@@ -94,7 +98,7 @@ export async function cachedNodeModules(fixtureDir: string): Promise<string> {
     try {
       await fs.rename(staging, target);
     } catch (error) {
-      if (!existsSync(modules)) throw error; // someone else won the race; otherwise a real failure
+      if (!existsSync(path.join(modules, ".package-lock.json"))) throw error; // someone else won the race; otherwise a real failure
     }
   } finally {
     await fs.rm(staging, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });

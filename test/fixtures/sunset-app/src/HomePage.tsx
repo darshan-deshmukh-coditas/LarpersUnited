@@ -18,16 +18,12 @@ export function HomePage() {
       <Section title="Actions">
         <p>Create a project to get started.</p>
         <Dialog>
-          <DialogTrigger>
-            <Button variant="secondary">New project</Button>
-          </DialogTrigger>
+          <DialogTrigger>New project</DialogTrigger>
           <DialogContent>
             <DialogTitle>New project</DialogTitle>
             <p>Name it and confirm.</p>
             <DialogFooter>
-              <DialogClose>
-                <Button variant="secondary">Cancel</Button>
-              </DialogClose>
+              <DialogClose>Cancel</DialogClose>
               <Button>Create</Button>
             </DialogFooter>
           </DialogContent>
