@@ -1,0 +1,16 @@
+/* Fake base.css: fonts and colours for plain content inside the provider. */
+.sunset-root {
+  font-family:
+    "Sunset Inter",
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    Arial,
+    sans-serif;
+  color: #111111;
+  background: #ffffff;
+}
+.sunset-root[data-sunset-theme="dark"] {
+  color: #f1f1f1;
+  background: #121212;
+}

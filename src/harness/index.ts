@@ -37,3 +37,19 @@ export { LOGIN_DEFAULTS, resolveLoginTarget, startLoginStub, type LoginTarget } 
 export { startPotatoStub, type PotatoStub } from "./potato-stub/index.js";
 export { bundleSecretCheck, checkBundleSecret, registerBundleSecretCheck } from "./bundle-secret.js";
 export { checkPotatoCredentials, potatoEnvironment, type PotatoCheckResult } from "./potato-check.js";
+export {
+  attachSunsetConsole,
+  registerSunsetConsole,
+  SUNSET_MARKER,
+  type ConsoleHit,
+} from "./sunset-console.js";
+export {
+  createSunsetScreens,
+  registerSunsetScreens,
+  screenEntries,
+  sunsetScreens,
+  type ScreenResult,
+  type ScreensData,
+  type SunsetScreensOptions,
+} from "./sunset-screens.js";
+export { registerSunset, type RegisterSunsetOptions } from "./sunset.js";

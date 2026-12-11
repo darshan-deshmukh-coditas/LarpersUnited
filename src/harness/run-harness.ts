@@ -19,7 +19,7 @@ import { pageSlug, pageUrl, runCheckOnPage } from "./context.js";
 import { crawlerCheck } from "./crawler.js";
 import { keyboardCheck } from "./keyboard.js";
 import { runPerf } from "./perf.js";
-import { registeredChecks, type Check, type CheckFinding } from "./registry.js";
+import { registeredChecks, registeredJourneyListeners, type Check, type CheckFinding } from "./registry.js";
 import {
   buildSection,
   findingKey,
@@ -317,6 +317,7 @@ async function runJourney(
     trackMouse: journey.keyboard === true,
   });
   const found: CheckFinding[] = [];
+  const attached = registeredJourneyListeners().map((listener) => listener.attach(session.page));
   try {
     try {
       await journey.run(session.page, {
@@ -333,6 +334,7 @@ async function runJourney(
     // Let a request the last step started finish before the listeners are read.
     await session.page.waitForTimeout(250);
     for (const issue of session.issues) found.push({ rule: issue.rule, message: issue.message });
+    for (const listener of attached) found.push(...listener.findings());
     if (journey.keyboard === true && session.mouseClicks() > 0) {
       found.push({
         rule: "journey-used-mouse",

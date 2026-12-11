@@ -3,7 +3,7 @@
 Do these one at a time, in order. Each task: write its tests first (red), implement, run `npm run check`, tick it.
 
 ### M06.01 Fixtures: fake Sunset and the Sunset sample app
-- [ ] Status
+- [x] Status
 - **Files:**
   - `test/fixtures/fake-sunset/`: per-component entry points; an `eslint` export that re-exports the rule names from §7d with simple implementations; `tokens.json`; `styles.css`/`base.css`; a `SunsetProvider` that throws when an overlay opens without it and logs `[sunset-ui] … dropped` for `className`.
   - `test/fixtures/sunset-app/`
@@ -15,7 +15,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** `sunset-app` starts its dev server and renders its page and Dialog.
 
 ### M06.02 Setup check
-- [ ] Status
+- [x] Status
 - **Files:** `src/gates/sunset-setup.ts`, `src/gates/sunset-setup.test.ts`
 - **Tests:** M06.T08, M06.T09, M06.T10, M06.T11
 - **Steps:**
@@ -26,7 +26,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M06.T08–T11 pass.
 
 ### M06.03 Sunset lint gate
-- [ ] Status
+- [x] Status
 - **Files:** `src/gates/eslint-sunset.config.mjs`, `src/gates/sunset-lint.ts`, `test/m06/sunset-lint.test.ts`
 - **Tests:** M06.T01, M06.T02, M06.T03, M06.T04, M06.T07
 - **Steps:**
@@ -37,7 +37,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M06.T01–T04 and M06.T07 pass. T01 also needs the existing typecheck gate from M03 to fail.
 
 ### M06.04 CSS semgrep check
-- [ ] Status
+- [x] Status
 - **Files:** `src/gates/semgrep/sunset-css.yaml`, `src/gates/sunset-lint.ts` (add the CSS pass), `test/m06/sunset-css.test.ts`
 - **Tests:** M06.T05
 - **Steps:**
@@ -46,7 +46,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M06.T05 passes.
 
 ### M06.05 Lint and setup baselines
-- [ ] Status
+- [x] Status
 - **Files:** `src/gates/sunset-baseline.ts`, `test/m06/sunset-lint.test.ts`
 - **Tests:** M06.T06
 - **Steps:**
@@ -55,7 +55,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M06.T06 passes.
 
 ### M06.06 Console check (S-2)
-- [ ] Status
+- [x] Status
 - **Files:** `src/harness/sunset-console.ts`, `test/m06/sunset-console.test.ts`
 - **Tests:** M06.T12
 - **Steps:**
@@ -65,7 +65,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M06.T12 passes.
 
 ### M06.07 Screen checks S-1, S-3, S-5, S-6
-- [ ] Status
+- [x] Status
 - **Files:** `src/harness/sunset-screens.ts`, `test/m06/sunset-screens.test.ts`
 - **Tests:** M06.T13, M06.T14, M06.T16, M06.T17
 - **Steps:**
@@ -76,7 +76,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M06.T13, T14, T16 and T17 pass.
 
 ### M06.08 Screen checks S-4, S-7, S-8
-- [ ] Status
+- [x] Status
 - **Files:** `src/harness/sunset-screens.ts`, `src/harness/sunset-screens.test.ts`, `test/m06/sunset-screens.test.ts`
 - **Tests:** M06.T15, M06.T18, M06.T19
 - **Steps:**
@@ -86,7 +86,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M06.T15, T18 and T19 pass.
 
 ### M06.09 Screen baseline and the clean-page pass
-- [ ] Status
+- [x] Status
 - **Files:** `src/harness/sunset-screens.ts`, `test/m06/sunset-screens.test.ts`
 - **Tests:** M06.T20, M06.T21
 - **Steps:**
@@ -104,6 +104,8 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
   2. Re-run the key cases.
   3. Update `fake-sunset` if any rule name or token differs, and note it here.
 - **Done when:** M06.T22 passes live.
+- **Status note:** the test is written (`test/live/sunset-checks.live.test.ts`) and skips until `NPM_THERIXAI_USERNAME`/`PASSWORD` are in `.env`. Not yet run against the real package.
+- **Already checked against the docs (read 11 Dec, signed in, v0.18.0):** the nine error and three warning rule names, the `sunset/*` config snippet, the `tokens.json` shape (`font.inter.$value[0]` = "Sunset Inter") and the dark attribute (`data-sunset-theme`) match `fake-sunset`. The docs also say Dialog and Sheet open as a bottom Drawer on phones, so `drawerOnPhone: true` can be switched on for S-4 once the pinned package confirms it.
 
 ### Fallback notes (services off)
 
