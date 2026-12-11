@@ -1,0 +1,63 @@
+/* Fake component chrome: every rule is scoped to .sunset-root, like the real one. */
+.sunset-root .sn-button {
+  font: inherit;
+  padding: 8px 16px;
+  min-height: 40px;
+  border: 1px solid #1d3d6b;
+  border-radius: 6px;
+  background: #1d3d6b;
+  color: #ffffff;
+  cursor: pointer;
+}
+.sunset-root .sn-button[data-variant="secondary"] {
+  background: #ffffff;
+  color: #1d3d6b;
+}
+.sunset-root .sn-button[data-full-width="true"] {
+  width: 100%;
+}
+.sunset-root .sn-link {
+  color: #1d3d6b;
+}
+.sunset-root .sn-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+}
+.sunset-root .sn-dialog {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(480px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 16px;
+  border: 1px solid #333333;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #111111;
+}
+.sunset-root .sn-dialog-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}
+.sunset-root .sn-page {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 16px;
+}
+.sunset-root .sn-section {
+  margin-top: 12px;
+}
+.sunset-root[data-sunset-theme="dark"] .sn-button {
+  background: #9cc2ff;
+  color: #0b1b33;
+  border-color: #9cc2ff;
+}
+.sunset-root[data-sunset-theme="dark"] .sn-link {
+  color: #9cc2ff;
+}

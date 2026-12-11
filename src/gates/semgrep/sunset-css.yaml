@@ -1,0 +1,32 @@
+# Sunset checks for changed .css files (M06.04, spec §7d). ESLint only reads .jsx/.tsx, so the
+# rules it cannot see run here. `sunset-css.ts` runs this file with semgrep when semgrep is on
+# PATH and falls back to a built-in scanner with the same four rules when it is not.
+rules:
+  - id: sunset-css/no-token-override
+    languages: [generic]
+    severity: ERROR
+    message: "Never set a --sunset-* or --sn-* variable (UI-07). Read tokens with var(...)."
+    pattern-regex: '--(?:sunset|sn)-[\w-]+\s*:'
+    paths:
+      include: ["*.css", "*.scss"]
+  - id: sunset-css/no-own-gap
+    languages: [generic]
+    severity: ERROR
+    message: "No own gap: blocks are 12px apart (UI-08)."
+    pattern-regex: '(?<![\w-])(?:row-|column-)?gap\s*:'
+    paths:
+      include: ["*.css", "*.scss"]
+  - id: sunset-css/card-size
+    languages: [generic]
+    severity: ERROR
+    message: "No card heights or widths (UI-08)."
+    pattern-regex: '[^{}]*[Cc]ard[^{}]*\{[^{}]*?(?:min-|max-)?(?:width|height)\s*:'
+    paths:
+      include: ["*.css", "*.scss"]
+  - id: sunset-css/no-data-slot
+    languages: [generic]
+    severity: ERROR
+    message: "Never target Sunset's data-slot attributes or internal structure (UI-05)."
+    pattern-regex: '\[data-slot'
+    paths:
+      include: ["*.css", "*.scss"]

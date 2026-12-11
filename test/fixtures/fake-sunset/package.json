@@ -1,0 +1,37 @@
+{
+  "name": "@coditas-ai/sunset-ui",
+  "version": "0.18.0",
+  "description": "Test double for the private Sunset UI package (M06). Same entry points, rule names and tokens.json shape as far as the docs show; not the real library.",
+  "type": "module",
+  "private": true,
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    },
+    "./button": {
+      "types": "./index.d.ts",
+      "default": "./button.js"
+    },
+    "./dialog": {
+      "types": "./index.d.ts",
+      "default": "./dialog.js"
+    },
+    "./page": {
+      "types": "./index.d.ts",
+      "default": "./page.js"
+    },
+    "./eslint": "./eslint.js",
+    "./styles.css": "./styles.css",
+    "./base.css": "./base.css",
+    "./tokens.json": "./tokens.json",
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "recharts": "^3.8.0"
+  }
+}

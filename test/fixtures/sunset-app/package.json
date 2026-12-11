@@ -1,0 +1,30 @@
+{
+  "name": "sunset-app",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Target app for the Sunset checks (M06): Sunset set up as spec 7d says, one page and one Dialog.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint . --max-warnings 0"
+  },
+  "dependencies": {
+    "@coditas-ai/sunset-ui": "0.18.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "recharts": "3.8.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "eslint": "9.39.5",
+    "globals": "17.15.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0",
+    "vite": "8.4.2"
+  }
+}

@@ -48,7 +48,17 @@ export interface Check {
 export const BUILT_IN_CHECKS = ["console", "screenshots", "crawler", "keyboard", "axe"] as const;
 const RESERVED = new Set<string>([...BUILT_IN_CHECKS, "perf", "journeys"]);
 
+/**
+ * Something that listens to a page for a whole journey (M06's `sunset-console`). `attach` runs
+ * before the journey starts; `findings` is read after its last step.
+ */
+export interface JourneyListener {
+  name: string;
+  attach(page: Page): { findings(): CheckFinding[] };
+}
+
 const registered = new Map<string, Check>();
+const listeners = new Map<string, JourneyListener>();
 
 /** Add a check. Returns a function that removes it again. */
 function register(check: Check): () => void {
@@ -65,7 +75,21 @@ function register(check: Check): () => void {
   };
 }
 
-export const harness = { register };
+/** Listen to every journey. Returns a function that removes the listener again. */
+function listen(listener: JourneyListener): () => void {
+  if (listeners.has(listener.name))
+    throw new Error(`A journey listener named "${listener.name}" is already registered.`);
+  listeners.set(listener.name, listener);
+  return () => {
+    if (listeners.get(listener.name) === listener) listeners.delete(listener.name);
+  };
+}
+
+export const harness = { register, listen };
+
+export function registeredJourneyListeners(): JourneyListener[] {
+  return [...listeners.values()];
+}
 
 export function registeredChecks(): Check[] {
   return [...registered.values()];
@@ -74,4 +98,5 @@ export function registeredChecks(): Check[] {
 /** Remove every registered check (tests). */
 export function resetRegistry(): void {
   registered.clear();
+  listeners.clear();
 }
