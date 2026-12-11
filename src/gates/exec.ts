@@ -16,13 +16,18 @@ export interface ExecResult {
   timedOut: boolean;
 }
 
-export async function exec(command: string, cwd: string, timeoutMs = 10 * 60_000): Promise<ExecResult> {
+export async function exec(
+  command: string,
+  cwd: string,
+  timeoutMs = 10 * 60_000,
+  env: Record<string, string> = {},
+): Promise<ExecResult> {
   const started = Date.now();
   const child = spawn(command, {
     cwd,
     shell: true,
     windowsHide: true,
-    env: { ...process.env, CI: "1", FORCE_COLOR: "0", NO_COLOR: "1" },
+    env: { ...process.env, CI: "1", FORCE_COLOR: "0", NO_COLOR: "1", ...env },
   });
   let output = "";
   child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString("utf8")));

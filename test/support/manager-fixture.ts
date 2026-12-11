@@ -8,7 +8,7 @@ import { UsageLog } from "../../src/router/usage.js";
 import { EventLog } from "../../src/status/events.js";
 import { FakeLlm } from "./fake-llm.js";
 import { REPO_ROOT } from "./paths.js";
-import { makeRouter, type Fixture } from "./router-fixture.js";
+import { distinctAuthorRegistry, makeRouter, type Fixture } from "./router-fixture.js";
 import { tmpRepo, type TmpRepo } from "./tmp-repo.js";
 
 export interface ManagerFixture extends Fixture {
@@ -26,17 +26,24 @@ export const problemText = (name: string): string =>
   readFileSync(path.join(REPO_ROOT, "test", "fixtures", "problems", `${name}.md`), "utf8");
 
 export interface ManagerOptions {
+  /** `code-S` is one family and `think-M` has another, so the sealed test author can be picked. */
+  distinctAuthor?: boolean;
+  /** `link` installs the sample app's cached node_modules so tests can run in the repo. Default `none`. */
+  deps?: "link" | "none";
   council?: boolean;
   services?: { potato?: "auto" | "stub" | "off"; sunset?: "auto" | "on" | "off" };
 }
 
 export async function managerFixture(options: ManagerOptions = {}): Promise<ManagerFixture> {
-  const repo = await tmpRepo("sample-app", { deps: "none" });
+  const repo = await tmpRepo("sample-app", { deps: options.deps ?? "none" });
   const store = RunStore.create(repo.dir);
   const events = EventLog.open(store.eventsFile);
   const usage = new UsageLog(store, events);
   const llm = await new FakeLlm().start();
-  const routerFixture = makeRouter(llm, { log: usage });
+  const routerFixture = makeRouter(llm, {
+    log: usage,
+    ...(options.distinctAuthor ? { registry: distinctAuthorRegistry(llm.baseUrl) } : {}),
+  });
   const base = loadConfig({ envFile: "missing.env", configFile: "missing.yaml", env: {} });
   const config: Config = {
     ...base,

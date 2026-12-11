@@ -1,0 +1,65 @@
+diff --git a/server/app.ts b/server/app.ts
+index 30b8bf2..2a5e564 100644
+--- a/server/app.ts
++++ b/server/app.ts
+@@ -13,8 +13,10 @@ export const ITEMS: readonly Item[] = [
+ 
+ export function createApp(staticDir?: string): express.Express {
+   const app = express();
+-  app.get("/api/items", (_req, res) => {
+-    res.json({ items: ITEMS });
++  app.get("/api/items", (req, res) => {
++    const q = typeof req.query.q === "string" ? req.query.q.trim().toLowerCase() : "";
++    const items = q === "" ? ITEMS : ITEMS.filter((item) => item.name.toLowerCase().includes(q));
++    res.json({ items });
+   });
+   if (staticDir) app.use(express.static(staticDir));
+   return app;
+diff --git a/src/ItemsPage.tsx b/src/ItemsPage.tsx
+index 7ea30e8..5b5db38 100644
+--- a/src/ItemsPage.tsx
++++ b/src/ItemsPage.tsx
+@@ -10,11 +10,12 @@ type Status = "loading" | "ready" | "error";
+ export function ItemsPage() {
+   const [items, setItems] = useState<Item[]>([]);
+   const [status, setStatus] = useState<Status>("loading");
++  const [query, setQuery] = useState("");
+ 
+-  const load = useCallback(async () => {
++  const load = useCallback(async (q: string) => {
+     setStatus("loading");
+     try {
+-      const res = await fetch("/api/items");
++      const res = await fetch(q === "" ? "/api/items" : `/api/items?q=${encodeURIComponent(q)}`);
+       if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
+       const body = (await res.json()) as { items: Item[] };
+       setItems(body.items);
+@@ -25,18 +26,24 @@ export function ItemsPage() {
+   }, []);
+ 
+   useEffect(() => {
+-    void load();
+-  }, [load]);
++    void load(query);
++  }, [load, query]);
+ 
+   return (
+     <main>
+       <h1>Items</h1>
+-      <button type="button" onClick={() => void load()}>
++      <button type="button" onClick={() => void load(query)}>
+         Reload
+       </button>
++      <label>
++        Search items
++        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} />
++      </label>
+       {status === "loading" && <p>Loading…</p>}
+       {status === "error" && <p role="alert">Could not load items.</p>}
+-      {status === "ready" && items.length === 0 && <p>No items yet.</p>}
++      {status === "ready" && items.length === 0 && (
++        <p>{query === "" ? "No items yet." : "No items match"}</p>
++      )}
+       <ul>
+         {items.map((item) => (
+           <li key={item.id}>{item.name}</li>

@@ -1,3 +1,7 @@
+/** A registry where `code-S` is family fam1 only and `think-M` also has fam2, so a test author can be picked. */
+export const distinctAuthorRegistry = (baseUrl: string): ModelRegistry =>
+  fixtureRegistry(baseUrl, { "code-S": ["a1@pa"], "think-M": ["a1@pa", "b1@pb"] });
+
 /** A router wired to a fake LLM server, for the M02 tests. */
 import { Budgets } from "../../src/router/budgets.js";
 import { parseModels, type ModelRegistry } from "../../src/router/models.js";
@@ -31,7 +35,10 @@ const caps = { tools: true, vision: true, toolChoice: true, jsonMode: true };
 const limits = { rpm: 1000, rpd: 100000, tpm: 10_000_000, maxPromptTokens: 1_000_000 };
 
 /** Registry with providers pa, pb, pc (the thinking pools) and pf (fast), all at `baseUrl`. */
-export function fixtureRegistry(baseUrl: string): ModelRegistry {
+export function fixtureRegistry(
+  baseUrl: string,
+  poolOverrides: Record<string, string[]> = {},
+): ModelRegistry {
   const pool = ["a1@pa", "b1@pb", "c1@pc"];
   return parseModels({
     providers: {
@@ -53,6 +60,7 @@ export function fixtureRegistry(baseUrl: string): ModelRegistry {
       "review-M": pool,
       vision: pool,
       fast: ["f1@pf"],
+      ...poolOverrides,
     },
   });
 }
