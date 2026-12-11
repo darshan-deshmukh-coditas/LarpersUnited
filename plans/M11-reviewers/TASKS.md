@@ -3,14 +3,15 @@
 Do these one at a time, in order. Each task: write its tests first (red), implement, run `npm run check`, tick it.
 
 ### M11.01 Verdict and finding types
-- [ ] Status
+- [x] Status
 - **Files:** `src/agents/reviewers/types.ts`, `src/agents/reviewers/types.test.ts`
 - **Tests:** M11.T01
 - **Steps:** Write the Zod schemas for `Finding` and `Verdict`, and the `ReviewerName` type. Import `Card` and `Envelope` from M01.
 - **Done when:** M11.T01 passes.
 
 ### M11.02 Evidence filter
-- [ ] Status
+- [x] Status
+  - Note: "hunk" is the diff's added lines (`ChangedFile.added`); a line within 3 of any added line counts. Deleted files never count as evidence.
 - **Files:** `src/agents/reviewers/evidence.ts`, `src/agents/reviewers/evidence.test.ts`
 - **Tests:** M11.T02, M11.T03
 - **Steps:**
@@ -20,7 +21,8 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M11.T02 and M11.T03 pass.
 
 ### M11.03 Reviewer selection and family pick
-- [ ] Status
+- [x] Status
+  - Note: `pickReviewerModel` backs off 5 s doubling to 60 s, for 10 min at most, then throws `NoReviewerModel`. Pools: review-M (standards, security, tests), vision (ui), think-L (acceptance). Not yet exported from `src/agents/index.ts`; that waits for `reviewCard` (M11.06).
 - **Files:** `src/agents/reviewers/select.ts`, `src/agents/reviewers/index.ts`, tests
 - **Tests:** M11.T05, M11.T06, M11.T07, M11.T14
 - **Steps:**
