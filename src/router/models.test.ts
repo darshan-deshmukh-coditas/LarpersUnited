@@ -19,10 +19,10 @@ describe("loadModels (M02.T01)", () => {
   it("exposes providers, families and caps", () => {
     expect(registry.provider("groq").tpm).toBe(8000);
     expect(registry.provider("google").keyEnv).toBe("GEMINI_API_KEY");
-    expect(registry.family("gpt-oss-120b")).toBe("gpt-oss");
-    expect(registry.family("kimi-k3.1-pro@nvidia")).toBe("kimi");
+    expect(registry.family("openai/gpt-oss-120b")).toBe("gpt-oss");
+    expect(registry.family("moonshotai/kimi-k3.1-pro@nvidia")).toBe("kimi");
     expect(registry.model("gemini-3.8-flash").caps.vision).toBe(true);
-    expect(registry.model("gemma-4@google").caps.tools).toBe(false);
+    expect(registry.model("gemma-4-31b-it@google").caps.tools).toBe(false);
     expect(registry.rules.on_429).toBe("next-in-pool");
   });
 

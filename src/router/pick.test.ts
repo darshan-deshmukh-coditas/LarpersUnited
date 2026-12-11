@@ -19,7 +19,7 @@ function setup(): { registry: ModelRegistry; budgets: Budgets; spendAll: (provid
 describe("pick", () => {
   it("returns the first model with budget left, and skips an exhausted provider (M02.T05)", () => {
     const { registry, budgets, spendAll } = setup();
-    expect(pick(registry, budgets, "think-M")?.ref).toBe("kimi-k3.1-pro@nvidia");
+    expect(pick(registry, budgets, "think-M")?.ref).toBe("moonshotai/kimi-k3.1-pro@nvidia");
     spendAll("nvidia");
     expect(pick(registry, budgets, "think-M")?.ref).toBe("gemini-3.8-flash@google");
     spendAll("google");
@@ -28,7 +28,7 @@ describe("pick", () => {
 
   it("never returns a banned family, and returns null when only that family has budget (M02.T06)", () => {
     const { registry, budgets, spendAll } = setup();
-    expect(pick(registry, budgets, "think-M", { notFamily: "kimi" })?.ref).toBe("glm-5.3-flash@nvidia");
+    expect(pick(registry, budgets, "think-M", { notFamily: "kimi" })?.ref).toBe("z-ai/glm-5.3-flash@nvidia");
     expect(pick(registry, budgets, "think-M", { notFamily: ["kimi", "glm"] })?.ref).toBe(
       "gemini-3.8-flash@google",
     );
@@ -40,7 +40,7 @@ describe("pick", () => {
 
   it("returns only models whose caps include every need (M02.T07)", () => {
     const { registry, budgets } = setup();
-    expect(pick(registry, budgets, "fast", { needs: ["tools"] })?.ref).toBe("gpt-oss-20b@groq");
+    expect(pick(registry, budgets, "fast", { needs: ["tools"] })?.ref).toBe("openai/gpt-oss-20b@groq");
     expect(pick(registry, budgets, "think-L", { needs: ["vision"] })?.ref).toBe("gemini-4-hydrogen@google");
     expect(pick(registry, budgets, "code-S", { needs: ["vision"] })).toBeNull();
   });
