@@ -1,0 +1,57 @@
+# Rehearsal and test log
+
+A running record of every test run, live run, problem and fix, so we can come back to each one later. Newest entries go at the bottom of each section. Secrets are never written here: env names only.
+
+## 2026-12-11 — test suite
+
+| When | What ran | Result | Problem found | Fix |
+|---|---|---|---|---|
+| 19:41 | `src/status` + `src/cli.status.test.ts` | 35/35 | — | — |
+| 19:43 | `src/status/server.actions.test.ts` (new Stop route) | 10/10 | — | Stop action + button added |
+| 19:50 | `integration.test.ts -t T10` alone | pass | M08.T10 failed earlier only under load | none needed |
+| 19:52 | `src/agents/plan.test.ts` | 16/16 | M07.T09 failed earlier only under load | none needed |
+| 19:55 | `eslint .` | 19 errors | lint took 15+ min: ESLint scanned `.claude/worktrees` | ignore `.claude/` and `demo/`; lint ≈ 1 min; fixed all errors |
+| 19:58 | `prettier --check` | ~30 files | unformatted files | `prettier --write` |
+| 20:05 | full fast project | 651 pass, 2 fail (13 min) | M01.T13 expected 4 CLI commands; 2 unformatted files | test updated for `dashboard` command; formatted |
+| 20:20 | full slow project (new) | 166 pass, 14 fail (15 min) | shared fixture `node_modules` cache emptied | see "cache wipe" below |
+| 20:30 | router tests | 4 fail | old model ids in tests after `models.yaml` fix | tests use namespaced ids |
+| 20:52 | full fast | 654 pass, 1 fail (8 min) | preflight test read the real `~/.npmrc` token | test points `NPM_CONFIG_USERCONFIG` at a missing file |
+| 21:03 | full slow | 173 pass, 7 fail (12 min) | semgrep (newly installed) returned empty CSS results; e2e read the real `.env` | CSS gate always runs built-in scanner; `main()` takes an injected config |
+| 21:10 | e2e alone + CLI tests | 1/1, 12/12 | — | merged as PR #18 |
+
+### Root causes worth remembering
+
+- **Cache wipe.** `test/m08/red-green.test.ts` linked `node_modules` into a git worktree and removed it with `git worktree remove --force`. On Windows that follows the junction and deletes the shared cache in `var/cache/fixture-deps/`; every later test then fails with "Cannot find package". Fixed by using `removeWorktree` (unlinks first) and by making the cache check `node_modules/.package-lock.json` and reinstall when it is missing.
+- **Sunset fixture nested buttons.** Sunset 0.18.0's `DialogTrigger`/`DialogClose` render their own `Button`; the fixture wrapped another `Button` inside, so Playwright found two "New project" buttons.
+- **semgrep on Windows** returned `results: []` for the CSS rules; the gate trusted it and passed bad CSS.
+- **`.env` leaking into tests.** `factory run` called `setConfig(loadConfig())`, overwriting a test's config; harmless until a real `.env` existed.
+
+## 2026-12-11 — doctor probe
+
+| When | Result | Problem | Fix |
+|---|---|---|---|
+| 20:22 | 30 ok, 14 warn, 4 fail | most models 404: ids in `models.yaml` lacked provider namespaces | real ids from each provider's `/models` list (`moonshotai/kimi-k3.1-pro`, `openai/gpt-oss-120b`, ...) |
+| 20:25 | code-S unhealthy | OpenCode Zen free limit, z.ai overloaded, GLM timeout | added Kimi@nvidia and gpt-oss-120b@groq to code-S |
+| 20:27 | services FAIL | Sunset `on` wanted `NPM_THERIXAI_*`; token is in `~/.npmrc` | `sunset: on` accepts a `~/.npmrc` token |
+| 20:40 | 29 ok, 0 fail — ready | gitleaks/semgrep installed by the user | — |
+
+## 2026-12-11 — rehearsal run `20261211-154158-b9fcaa`
+
+Target: `C:\Users\Coditas-Admin\Desktop\factory-rehearsal\sample-app` (fresh git copy of `test/fixtures/sample-app`). Problem: `demo/01-item-count/PROBLEM.md`. Started from the dashboard at 21:12.
+
+| When | Station | What happened | Fix / action |
+|---|---|---|---|
+| 21:12 | understand | stopped: "no healthy tool-calling model in pool(s): think-M" (Gemini down, Kimi/GLM down at that moment) | think-M 3 → 6 models; answered the question and resumed from the dashboard |
+| 21:15 | understand | stopped: "registry 401" — `npm-login.sh` needs username/password; we only have a `~/.npmrc` token | preflight skips the login when `~/.npmrc` has the token |
+| 21:19 | understand → specify | preflight passed | — |
+| 21:22 | specify | stopped: "No model available in pool think-L": both spec drafts were written (Nemotron@openrouter, Kimi@nvidia), the judge call failed (Kimi HTTP 503 queue limit, Nemotron 60 s timeout) | think-L 3 → 6 models (gpt-oss-120b@groq, Mistral Large@nvidia, GLM@nvidia); resumed |
+
+Model responses seen in this run (`cost.jsonl`): Mistral Large ok in 20 s; gemma-4@google server error; GLM-5.3@nvidia 60 s timeout; Kimi@nvidia ok once (42 s, 1273 tokens out) and 503 twice; Nemotron Ultra@openrouter ok once (24 s) then a 60 s timeout.
+
+**Lesson:** free providers fail often and unpredictably. Every pool needs 5–6 models across 3+ providers.
+
+## Dashboard notes from the rehearsal
+
+- The questions dialog does not close on Escape.
+- Preflight shows "Done" even when it stopped the run.
+- Only one run can be active at a time; the target design is many runs on one kanban board.

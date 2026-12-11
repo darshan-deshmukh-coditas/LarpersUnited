@@ -153,6 +153,9 @@ pools:
       gemini-4-hydrogen@google,
       "moonshotai/kimi-k3.1-pro@nvidia",
       "nvidia/nemotron-3-ultra-550b-a55b:free@openrouter",
+      "openai/gpt-oss-120b@groq",
+      "mistralai/mistral-large-4-1t-a52b@nvidia",
+      "z-ai/glm-5.3-flash@nvidia",
     ]
   think-M:
     [
