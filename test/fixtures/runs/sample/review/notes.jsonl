@@ -1,0 +1,1 @@
+{"cardId":"C01","reviewer":"standards","severity":"minor","message":"Prefer a named export for the route handler.","file":"src/C01.ts","line":3}

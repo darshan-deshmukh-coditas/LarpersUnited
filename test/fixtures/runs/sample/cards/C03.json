@@ -1,0 +1,14 @@
+{
+  "id": "C03",
+  "title": "Filter chips UI",
+  "kind": "build",
+  "criteria": ["AC-3"],
+  "layers": ["api"],
+  "allowedFiles": ["src/C03.ts"],
+  "targetSymbols": [],
+  "ruleIds": [],
+  "testCommand": "npm test",
+  "dependsOn": [],
+  "priority": 1,
+  "contextTier": "S"
+}

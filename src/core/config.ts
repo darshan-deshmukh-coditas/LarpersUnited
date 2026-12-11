@@ -69,7 +69,17 @@ export const FactoryConfigSchema = z.strictObject({
   reviewers: z
     .strictObject({ ui: z.strictObject({ enabled: z.boolean().default(true) }).prefault({}) })
     .prefault({}),
-  dashboard: z.strictObject({ enabled: z.boolean().default(true) }).prefault({}),
+  /** The status block's team name (§6 "# status · team <name>"). */
+  team: z.string().min(1).default("LarpersUnited"),
+  /** cut-3: `enabled: false` starts no dashboard server; `status.md` is still written (M13). */
+  dashboard: z
+    .strictObject({
+      enabled: z.boolean().default(true),
+      port: z.number().int().positive().default(4317),
+      /** Seconds between status blocks from the reporter process (§6: every 3 minutes). */
+      intervalSeconds: z.number().positive().default(180),
+    })
+    .prefault({}),
   /**
    * Coditas services the day may not provide (spec �0 "Optional Coditas services").
    * `auto` follows the credentials in `.env`; see `resolveServices`.
