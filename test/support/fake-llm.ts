@@ -45,6 +45,8 @@ export class FakeLlm {
   readonly requests: RecordedRequest[] = [];
   /** Answers a model whose script is empty. */
   fallback: FakeReply = { content: "ok" };
+  /** Answers by request content before any script (parallel callers on one model). Undefined: fall through. */
+  responder: ((model: string, body: Record<string, unknown>) => FakeReply | undefined) | undefined;
 
   private readonly scripts = new Map<string, FakeReply[]>();
   private readonly open = new Set<ServerResponse>();
@@ -108,7 +110,7 @@ export class FakeLlm {
       send(res, 404, { error: { message: "not found" } });
       return;
     }
-    const reply = this.scripts.get(model)?.shift() ?? this.fallback;
+    const reply = this.responder?.(model, body) ?? this.scripts.get(model)?.shift() ?? this.fallback;
     if (reply.delayMs) await this.sleep(reply.delayMs);
 
     switch (reply.fault) {
