@@ -99,7 +99,19 @@ export const RunStateSchema = z.object({
   /** Stations that have ended, in order. Resume skips these. */
   completed: z.array(StationNameSchema).default([]),
   cards: z.record(z.string(), CardStateSchema),
-  gates: z.record(z.string(), z.object({ ok: z.boolean(), at: isoTime, log: z.string().optional() })),
+  /**
+   * The latest result of each check this run. `tests` is how many tests the check ran, for checks
+   * that run tests; the merge gate (M12) fails a test-running check that reports 0 ("green because deleted").
+   */
+  gates: z.record(
+    z.string(),
+    z.object({
+      ok: z.boolean(),
+      at: isoTime,
+      log: z.string().optional(),
+      tests: z.number().int().nonnegative().optional(),
+    }),
+  ),
   questions: z.array(QuestionSchema),
   clock: z.object({ windowMinutes: z.number().positive().optional(), startedAt: isoTime }),
 });
