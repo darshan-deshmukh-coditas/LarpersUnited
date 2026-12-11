@@ -48,6 +48,12 @@ const HAIKU: ModelEntry = {
   context: 1_000_000,
   caps,
 };
+const CODER: ModelEntry = {
+  ...HAIKU,
+  ref: "claude-haiku-5-5@claude-coder",
+  provider: "claude-coder",
+  family: "claude-coder",
+};
 const SONNET: ModelEntry = { ...HAIKU, ref: "claude-sonnet-5-5@claude-cli", id: "claude-sonnet-5-5" };
 
 /** Put Haiku first in every non-coder pool, and Sonnet second in think-L. Mutates `registry`. */
@@ -62,13 +68,17 @@ export function addClaudeTestModels(registry: ModelRegistry): void {
     maxPromptTokens: 900_000,
   };
   (registry.providers as Map<string, Provider>).set(provider.name, provider);
+  (registry.providers as Map<string, Provider>).set("claude-coder", { ...provider, name: "claude-coder" });
   const models = registry.models as Map<string, ModelEntry>;
   models.set(HAIKU.ref, HAIKU);
   models.set(SONNET.ref, SONNET);
+  models.set(CODER.ref, CODER);
   const pools = registry.pools as Map<string, readonly ModelEntry[]>;
   for (const [name, entries] of pools) {
-    if (name === "code-S") continue; // coders run through OpenCode, not this router path
-    pools.set(name, name === "think-L" ? [HAIKU, SONNET, ...entries] : [HAIKU, ...entries]);
+    // The Haiku coder gets its own family so the Haiku reviewer and test author may still run
+    // (a test-only shortcut around the family rule; the happy path is what we are checking).
+    if (name === "code-S") pools.set(name, [CODER, ...entries]);
+    else pools.set(name, name === "think-L" ? [HAIKU, SONNET, ...entries] : [HAIKU, ...entries]);
   }
 }
 
@@ -199,4 +209,91 @@ export async function claudeCliChat(
   } finally {
     if (existsSync(dir)) rmSync(dir, { recursive: true, force: true });
   }
+}
+
+/** TEST-ONLY coder: Haiku via `claude -p` with file and npm tools, working in the card's worktree. */
+export async function runClaudeCoder(options: {
+  worktree: string;
+  model: string;
+  prompt: string;
+  timeoutMs: number;
+  env: Readonly<Record<string, string | undefined>>;
+}): Promise<{
+  exitCode: number | null;
+  transcript: string;
+  toolCalls: number;
+  timedOut: boolean;
+  ms: number;
+}> {
+  const started = Date.now();
+  const cap = Number(options.env["FACTORY_TEST_CLAUDE_MAX_USD"] ?? "1");
+  const spend = readSpend();
+  if (spend.exhausted !== undefined || spend.usd >= cap) {
+    return {
+      exitCode: 1,
+      transcript: `Claude test off: ${spend.exhausted ?? "cap reached"}`,
+      toolCalls: 0,
+      timedOut: false,
+      ms: 0,
+    };
+  }
+  const args = [
+    "-p",
+    "--model",
+    options.model,
+    "--output-format",
+    "json",
+    "--no-session-persistence",
+    "--setting-sources",
+    "",
+    "--permission-mode",
+    "acceptEdits",
+    "--allowedTools",
+    "Read,Edit,Write,Glob,Grep,Bash(npm *),Bash(npx *),Bash(node *),Bash(git status),Bash(git diff *)",
+    "--max-budget-usd",
+    Math.max(0.01, cap - spend.usd).toFixed(2),
+  ];
+  let timedOut = false;
+  const { code, out } = await new Promise<{ code: number | null; out: string }>((resolve) => {
+    const child = spawn("claude", args, { cwd: options.worktree, windowsHide: true });
+    let buf = "";
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill();
+    }, options.timeoutMs);
+    child.stdout.on("data", (d: Buffer) => (buf += d.toString()));
+    child.stderr.on("data", (d: Buffer) => (buf += d.toString()));
+    child.on("error", (e) => {
+      clearTimeout(timer);
+      resolve({ code: 1, out: `[spawn error] ${e.message}` });
+    });
+    child.on("close", (c) => {
+      clearTimeout(timer);
+      resolve({ code: c, out: buf });
+    });
+    child.stdin.end(options.prompt);
+  });
+  let transcript = out;
+  let toolCalls = 0;
+  let exitCode = code;
+  try {
+    const parsed = JSON.parse(out) as {
+      result?: string;
+      is_error?: boolean;
+      total_cost_usd?: number;
+      num_turns?: number;
+    };
+    const now = readSpend();
+    writeSpend({ ...now, usd: now.usd + (parsed.total_cost_usd ?? 0), calls: now.calls + 1 });
+    transcript = parsed.result ?? "";
+    toolCalls = Math.max(0, (parsed.num_turns ?? 1) - 1);
+    if (parsed.is_error === true) {
+      exitCode = 1;
+      if (/limit|quota|credit|budget|usage/i.test(transcript))
+        writeSpend({ ...readSpend(), exhausted: transcript.slice(0, 200) });
+    } else exitCode = 0;
+  } catch {
+    // keep the raw output as the transcript
+  }
+  return { exitCode, transcript, toolCalls, timedOut, ms: Date.now() - started };
 }

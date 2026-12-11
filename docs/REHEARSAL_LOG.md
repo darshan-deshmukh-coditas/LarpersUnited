@@ -77,3 +77,7 @@ The free providers stopped the run more often than the factory's own logic did. 
 - **Before the demo:** set `FACTORY_TEST_CLAUDE=` (empty) and delete `var/claude-test-spend.json`.
 
 Known test breakage to fix: `src/router/pick.test.ts` M02.T05/T06 still expect the old 3-model think-M pool.
+
+## 21:55 — Haiku coder
+
+Plan passed on Haiku (4 cards). The build started on the free OpenCode coders; per the user ("use Haiku wherever it fails; happy-flow test"), a test-only Haiku coder was added (`runClaudeCoder`, `claude -p` in the card worktree, first in code-S, family `claude-coder`). Run stopped and resumed on it. Claude spend so far: ~$0.01 over 6 calls.
