@@ -1,0 +1,2 @@
+gitleaks: 1 possible secret(s) added
+src/routes/users.ts:5 generic-api-key (Detected a Generic API Key)

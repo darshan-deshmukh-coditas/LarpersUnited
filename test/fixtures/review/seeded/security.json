@@ -1,0 +1,24 @@
+{
+  "findings": [
+    {
+      "ruleId": "NO-SECRETS-01",
+      "severity": "blocker",
+      "file": "src/routes/users.ts",
+      "line": 5,
+      "message": "JWT_SECRET is hard-coded; read it from the environment."
+    },
+    {
+      "ruleId": "CS-BOLA-01",
+      "severity": "blocker",
+      "file": "src/routes/users.ts",
+      "line": 9,
+      "message": "GET /users/:id returns any user to any signed-in caller; check the caller owns or may read :id."
+    },
+    {
+      "severity": "major",
+      "file": "src/app.ts",
+      "line": 40,
+      "message": "No helmet headers (file not in the diff: the evidence filter drops this)."
+    }
+  ]
+}

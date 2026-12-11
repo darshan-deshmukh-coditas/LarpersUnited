@@ -44,7 +44,8 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** the standards and tests cases of M11.T08 pass.
 
 ### M11.05 Security reviewer
-- [ ] Status
+- [x] Status
+  - Note: the security reviewer gets every security card (`AUTH-*`, `NO-SECRETS`, `CS-BOLA/ZOD/LIMITS/HEADERS/SQL`, `BE-PERM`, `FE-PERM`), not only the card's layers. semgrep output is the `codisoc` gate's log (that gate runs the semgrep rules). With `potato: off` no `AUTH-*` card is sent (M11.T18, security part). Seeded fixture: `test/fixtures/review/seeded/`, helpers in `test/support/review-fixture.ts`.
 - **Files:** `src/agents/prompts/reviewer-security.md`, `src/agents/reviewers/security.ts`, tests
 - **Tests:** M11.T08 (security part), M11.T09
 - **Steps:**

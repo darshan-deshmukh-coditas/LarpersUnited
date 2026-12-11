@@ -11,3 +11,4 @@ export * from "./types.js";
 export * from "./runner.js";
 export * from "./standards.js";
 export * from "./tests.js";
+export * from "./security.js";
