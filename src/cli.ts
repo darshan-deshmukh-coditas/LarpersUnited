@@ -5,8 +5,7 @@
  * There is no command that edits code. `run` and `resume` drive the state machine; started as the
  * `factory` binary they use the real line (M14 `defaultLine`), spawn the status reporter (M13) and,
  * unless cut-3 is applied, the dashboard. `resume` first resets cards interrupted mid-build to their
- * start commit. `answer` re-queues the cards the question paused. `status` prints `state.json` raw
- * until M13.
+ * start commit. `answer` re-queues the cards the question paused. `status` prints the M13 status block.
  */
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
@@ -24,6 +23,8 @@ import { noopStations } from "./orchestrator/stations.js";
 // STUB(M13): swap for `./status/index.js` when M13 merges.
 import { spawnReporter, startDashboard, writeRunReport } from "./orchestrator/stubs/m13-status.js";
 import { EventLog } from "./status/events.js";
+import { renderStatus } from "./status/render.js";
+import { buildSnapshot } from "./status/snapshot.js";
 
 export const COMMANDS = ["run", "status", "answer", "resume"] as const;
 export type CommandName = (typeof COMMANDS)[number];
@@ -89,12 +90,12 @@ export function buildProgram(deps: CliDeps = {}): Command {
 
   program
     .command("status")
-    .description("Print the state of a run (the latest one if no id is given)")
+    .description("Print the status block of a run (the latest one if no id is given)")
     .argument("[runId]")
     .option("--target <path>", "look in this target repo instead of the run index")
     .action((runId: string | undefined, options: { target?: string }) => {
       const store = locate(index, runId, options.target);
-      out(readFileSync(store.stateFile, "utf8"));
+      out(renderStatus(buildSnapshot(store.target, store.runId, new Date(), { team: config().factory.team })));
     });
 
   program

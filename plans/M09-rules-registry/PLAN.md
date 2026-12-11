@@ -110,6 +110,17 @@ scripts/  gen-rule-cards.ts  gen-ui-sunset.ts  gen-registry.ts
 - **Open item:** `frontend-standards` is at `.claude/skills/frontend-standards/SKILL.md` in this folder. It currently targets shadcn/Tailwind, which clashes with `sunset/no-foreign-ui-imports` on new screens (open question 8). The Coditas-wide pack wins on new screens, so frontend styling rules that conflict with UI-SUNSET get `pack: frontend, superseded-by: UI-xx` and are not sent to coders.
 - **Bullet splitting is crude.** Some skill bullets hold two rules, so the generator splits on sentence boundaries only where a bullet holds two imperatives. A human reviews the first generated set once.
 
+### Decisions made during the build
+
+- **Vendored, not read live.** `rules/sources/*.SKILL.md` are copies with a sha256 header; `scripts/sync-skill-sources.ts` refreshes them.
+- **UI-SUNSET ids.** The generated pack keeps the spec's UI-01..UI-21 ids through `match:` terms in `ui-sunset.checkers.yaml`. Rules not in the installed package are marked `source: docs-site`. The `agents/rules.md` format was resolved from the real 0.18.0 install in `test/fixtures/sunset-app`.
+- **Checker placement.** Hand-written packs (`coditas`, `codisoc`) carry their checker in front-matter. Only the generated packs use `checkers.yaml`.
+- **Generator location.** Code is in `src/rules/gen`, with thin wrappers in `scripts/`, because the build covers only `src`. Run it with `npm run rules:gen`.
+- **msw-states** uses Playwright route mocks, not MSW.
+- **Codisoc gate** (`src/gates/codisoc.ts`) runs the built-in scan, ESLint (syntactic rules only, not the type-aware ones), permission keys, prettier and dependency-cruiser. It is not yet registered in the build loop.
+- **Semgrep YAML was never run through real semgrep** (not installed on this Windows box). Its test is skipped; the built-in scanner is what is tested.
+- **Skill edits** (prettier in the frontend done gate, schema-migration drift rule, migrate round trip) were made in this repo's copies only. The upstream skill owners have not been told.
+
 ## Fallback when a service is off
 
 With `potato: off`, `AUTH-POTATO` is not loaded. With `sunset: off`, `UI-SUNSET` is not generated and `gen-ui-sunset.ts` is not run. `REGISTRY.md` lists both as "off: not provided", and the "every rule has a checker" test checks only the rules that are loaded. The other Coditas-wide rules and the Codisoc pack are unchanged.

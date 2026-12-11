@@ -7,3 +7,4 @@ var/
 package-lock.json
 **/*.md
 **/*.html
+test/fixtures/codisoc-app/

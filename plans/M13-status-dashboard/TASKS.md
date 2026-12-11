@@ -3,7 +3,7 @@
 Do these one at a time, in order. Each task: write its tests first (red), implement, run `npm run check`, tick it.
 
 ### M13.01 Status template and renderer
-- [ ] Status
+- [x] Status
 - **Files:** `templates/status.md`, `src/status/render.ts`, `src/status/render.test.ts`
 - **Tests:** M13.T01, M13.T02, M13.T03
 - **Steps:**
@@ -12,7 +12,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M13.T01–T03 pass.
 
 ### M13.02 Snapshot from files, DB and git
-- [ ] Status
+- [x] Status
 - **Files:** `src/status/snapshot.ts`, `src/status/snapshot.test.ts`, `test/fixtures/runs/sample/`
 - **Tests:** M13.T04, M13.T05, M13.T06, M13.T07
 - **Steps:**
@@ -22,14 +22,14 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M13.T04–T07 pass.
 
 ### M13.03 Staleness
-- [ ] Status
+- [x] Status
 - **Files:** `src/status/snapshot.ts`, tests
 - **Tests:** M13.T08
 - **Steps:** If `now - lastEvent.ts` is 4 minutes or more, set `stuckOn` to `no progress for N min (last: <station>)`.
 - **Done when:** M13.T08 passes.
 
 ### M13.04 Reporter process
-- [ ] Status
+- [x] Status
 - **Files:** `src/status/reporter.ts`, `src/status/reporter.test.ts`
 - **Tests:** M13.T09, M13.T10
 - **Steps:**
@@ -40,14 +40,14 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M13.T09 and M13.T10 pass. These are the two §9 Fri night checks.
 
 ### M13.05 `factory status`
-- [ ] Status
+- [x] Status
 - **Files:** `src/cli.ts`, `src/cli.status.test.ts`
 - **Tests:** M13.T11
 - **Steps:** Replace M01's raw dump with `renderStatus(buildSnapshot(...))`. With no run ID, use the latest run.
 - **Done when:** M13.T11 passes.
 
 ### M13.06 Run report
-- [ ] Status
+- [x] Status
 - **Files:** `src/status/run-report.ts`, `src/status/run-report.test.ts`
 - **Tests:** M13.T12, M13.T13
 - **Steps:**
@@ -56,7 +56,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M13.T12 and M13.T13 pass.
 
 ### M13.07 Dashboard API
-- [ ] Status
+- [x] Status
 - **Files:** `src/status/server.ts`, `src/status/server.test.ts`
 - **Tests:** M13.T14, M13.T16
 - **Steps:**
@@ -66,7 +66,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M13.T14 and M13.T16 pass.
 
 ### M13.08 (cut-3) Dashboard app
-- [ ] Status
+- [x] Status
 - **Files:** `dashboard/` (Vite + React + TS), `dashboard/src/App.tsx`, `dashboard/src/App.test.tsx`
 - **Tests:** M13.T15
 - **Steps:**

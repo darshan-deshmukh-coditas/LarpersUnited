@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8" /><title>Items</title></head>
+  <body>
+    <main data-slot="page">
+      <h1 data-slot="page-header">Items</h1>
+      <div id="out"></div>
+      <script>
+        const out = document.getElementById("out");
+        const show = (slot, text) => { out.innerHTML = `<div data-slot="${slot}">${text}</div>`; };
+        show("skeleton", "Loading items…");
+        fetch("/api/items")
+          .then((res) => { if (!res.ok) throw new Error(String(res.status)); return res.json(); })
+          .then((items) => items.length === 0
+            ? show("empty", "No items yet. Create your first item.")
+            : (out.innerHTML = `<ul data-slot="list">${items.map((i) => `<li>${i.name}</li>`).join("")}</ul>`))
+          .catch(() => show("alert", "Could not load items. Try again."));
+      </script>
+    </main>
+  </body>
+</html>

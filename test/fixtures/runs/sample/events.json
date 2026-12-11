@@ -1,0 +1,12 @@
+[
+  { "minute": 0, "station": "understand", "type": "station.start" },
+  { "minute": 2, "station": "understand", "type": "station.end" },
+  { "minute": 2, "station": "plan", "type": "station.start" },
+  { "minute": 5, "station": "plan", "type": "station.end" },
+  { "minute": 5, "station": "build", "type": "station.start" },
+  { "minute": 6, "station": "build", "cardId": "C01", "type": "card.gate.pass", "data": { "gate": "run-checks", "passing": 10, "total": 12 } },
+  { "minute": 8, "station": "build", "cardId": "C01", "type": "card.committed", "data": { "commit": "abc1234" } },
+  { "minute": 9, "station": "test", "type": "integration.result", "data": { "passing": 14, "total": 16, "sealed": { "passing": 4, "total": 5 }, "regression": { "passing": 10, "total": 11 } } },
+  { "minute": 10, "station": "build", "cardId": "C02", "type": "card.gate.fail", "data": { "gate": "lint", "headline": "2 errors" } },
+  { "minute": 11, "station": "build", "cardId": "C02", "type": "card.attempt", "data": { "rung": 2 } }
+]

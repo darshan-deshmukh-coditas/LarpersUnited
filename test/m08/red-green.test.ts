@@ -95,13 +95,10 @@ describe("sealed tests run red before the build and green after (M08.T12, §9)",
     // 2. Red on the base commit (the author's own red check kept it for that reason; look again).
     const baseCopy = path.join(copies, "base-copy");
     await git(fx.repo.dir, ["worktree", "add", "--detach", baseCopy, fx.repo.sha]);
-    await import("node:fs").then((fs) =>
-      fs.symlinkSync(
-        path.join(fx!.repo.dir, "node_modules"),
-        path.join(baseCopy, "node_modules"),
-        "junction",
-      ),
-    );
+    const repoDir = fx.repo.dir;
+    await import("node:fs").then((fs) => {
+      fs.symlinkSync(path.join(repoDir, "node_modules"), path.join(baseCopy, "node_modules"), "junction");
+    });
     const red = await runSealed(vault, baseCopy);
     expect(red.results.length).toBeGreaterThan(0);
     expect(red.results.some((r) => r.status === "failed")).toBe(true);

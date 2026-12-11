@@ -9,7 +9,7 @@ import { buildProgram, main, type CliDeps } from "./cli.js";
 import { setConfig } from "./core/config.js";
 import { RunIndex } from "./core/run-index.js";
 import { RunStore } from "./core/run-store.js";
-import { STATION_NAMES, type RunState } from "./core/schemas.js";
+import { STATION_NAMES } from "./core/schemas.js";
 import { openReadOnly } from "./status/events.js";
 
 let repo: TmpRepo;
@@ -109,16 +109,18 @@ describe("status, answer and resume", () => {
     return runIdFrom(d.output());
   }
 
-  it("status prints the state of a run, and of the latest run with no id", async () => {
+  // M13 replaced the raw state.json dump with the status block; M13.T11 checks the exact text.
+  it("status prints the status block of a run, and of the latest run with no id", async () => {
     const runId = await startRun();
     const d = deps();
     expect(await main(["status", runId], d)).toBe(0);
-    expect((JSON.parse(d.output()) as RunState).runId).toBe(runId);
+    expect(d.output()).toMatch(/^# status · team .+ · \d\d:\d\d\ntask: /);
 
     const latestId = await startRun();
     const d2 = deps();
     expect(await main(["status"], d2)).toBe(0);
-    expect((JSON.parse(d2.output()) as RunState).runId).toBe(latestId);
+    expect(latestId).not.toBe(runId);
+    expect(d2.output()).toMatch(/^# status · team /);
 
     const d3 = deps();
     expect(
@@ -127,7 +129,7 @@ describe("status, answer and resume", () => {
         indexFile: path.join(scratch, "empty.json"),
       }),
     ).toBe(0);
-    expect((JSON.parse(d3.output()) as RunState).runId).toBe(runId);
+    expect(d3.output()).toMatch(/stuck on: /);
 
     const d4 = deps();
     expect(await main(["status", "no-such-run"], d4)).not.toBe(0);

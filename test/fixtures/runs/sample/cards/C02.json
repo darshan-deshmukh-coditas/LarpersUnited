@@ -1,0 +1,14 @@
+{
+  "id": "C02",
+  "title": "RTK endpoint for risk filters",
+  "kind": "build",
+  "criteria": ["AC-2"],
+  "layers": ["api"],
+  "allowedFiles": ["src/C02.ts"],
+  "targetSymbols": [],
+  "ruleIds": [],
+  "testCommand": "npm test",
+  "dependsOn": [],
+  "priority": 1,
+  "contextTier": "S"
+}

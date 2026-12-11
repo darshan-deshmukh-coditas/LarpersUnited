@@ -2,6 +2,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { gateFixture, type GateFixture } from "../../test/support/gate-fixture.js";
 import { GateRegistry, gates, runGates, type Gate } from "./gate.js";
+import { renderRegistry } from "../rules/gen/registry-md.js";
+import { knownCheckers } from "../rules/known-checkers.js";
+import { loadRules } from "../rules/load.js";
+import { checkRegistry } from "../rules/registry.js";
 import { BUILTIN_GATES, CHECKERS, registerBuiltinGates } from "./index.js";
 
 let fx: GateFixture;
@@ -68,5 +72,38 @@ describe("M03.T22 gate registry", () => {
 
   it("keeps every built-in gate name unique", () => {
     expect(new Set(BUILTIN_GATES.map((gate) => gate.name)).size).toBe(BUILTIN_GATES.length);
+  });
+});
+
+// M09.T20: with a service off, its rule cards are not loaded and REGISTRY.md says "off".
+describe("M09.T20 rule cards with a service off", () => {
+  const potatoOff = { potato: "off", sunset: "on" } as const;
+  const sunsetOff = { potato: "full", sunset: "off" } as const;
+
+  it("leaves AUTH-POTATO out of the loaded rules with potato off, and UI-SUNSET with sunset off", () => {
+    const ids = (services: { potato: "full" | "off"; sunset: "on" | "off" }): string[] =>
+      loadRules({ services }).map((card) => card.id);
+    expect(ids(potatoOff).some((id) => id.startsWith("AUTH-"))).toBe(false);
+    expect(ids(potatoOff)).toContain("UI-01");
+    expect(ids(sunsetOff).some((id) => id.startsWith("UI-"))).toBe(false);
+    expect(ids(sunsetOff)).toContain("AUTH-01");
+    expect(ids(sunsetOff)).toContain("TESTS-REQUIRED-01"); // the other Coditas-wide rules stay
+  });
+
+  it('shows both as "off: not provided" in the registry and drops their rows', () => {
+    const text = renderRegistry(loadRules(), { potato: "off", sunset: "off" });
+    expect(text).toMatch(/\*\*AUTH-POTATO\*\* \(AUTH-01 to AUTH-09\): off: not provided/);
+    expect(text).toMatch(/\*\*UI-SUNSET\*\* \(UI-01 to UI-2\d\): off: not provided/);
+    expect(text).not.toMatch(/^\| AUTH-01 \|/m);
+    expect(text).not.toMatch(/^\| UI-01 \|/m);
+    expect(text).toMatch(/^\| PERF-01 \|/m);
+    expect(renderRegistry(loadRules())).not.toMatch(/off: not provided/);
+  });
+
+  it("still passes the every-rule-has-a-checker check", () => {
+    for (const services of [potatoOff, sunsetOff, { potato: "off", sunset: "off" } as const]) {
+      const { missing, unknown } = checkRegistry(knownCheckers(), { services });
+      expect({ missing, unknown }).toEqual({ missing: [], unknown: [] });
+    }
   });
 });

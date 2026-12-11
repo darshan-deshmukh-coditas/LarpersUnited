@@ -47,6 +47,8 @@ export class FakeLlm {
   fallback: FakeReply = { content: "ok" };
   /** Answers by request content (M14 end-to-end replay); `undefined` falls through to the scripts. */
   respond: ((request: RecordedRequest) => FakeReply | undefined) | undefined;
+  /** Answers by request content before any script (parallel callers on one model). Undefined: fall through. */
+  responder: ((model: string, body: Record<string, unknown>) => FakeReply | undefined) | undefined;
 
   private readonly scripts = new Map<string, FakeReply[]>();
   private readonly open = new Set<ServerResponse>();
@@ -111,6 +113,7 @@ export class FakeLlm {
       return;
     }
     const reply =
+      this.responder?.(model, body) ??
       this.respond?.(this.requests[this.requests.length - 1] as RecordedRequest) ??
       this.scripts.get(model)?.shift() ??
       this.fallback;

@@ -139,6 +139,8 @@ Pass the transaction explicitly through every layer. No CLS, no implicit propaga
 - `<module>.schema.ts` must match the migration exactly.
 - New or changed relationships go in `src/database/associations.ts` only.
 - If existing data must be moved/backfilled, the PLAN describes the backfill and rollback.
+- A schema-migration drift test fails when `<module>.schema.ts` and the migrations disagree on a column, type or index.
+- A migration change must pass a round trip on a clean database: `migrate`, then `undo:all`, then `migrate` again.
 
 ## Step 7 — Permissions (full chain)
 
@@ -179,6 +181,7 @@ Not done until all are true (record results in TASKS):
   - `<module>.repo.test.ts` — query options incl. `transaction` passthrough.
 - [ ] Bugfix: a regression test that fails before the fix and passes after.
 - [ ] From repo root: `npm run test:be` passes.
+- [ ] When a migration changed: the schema-migration drift test and the `migrate` -> `undo:all` -> `migrate` round trip pass.
 - [ ] `npm run lint` and `npm run typecheck` pass.
 - [ ] Spec (and `.docs.ts` if needed) updated; TASKS fully ticked.
 

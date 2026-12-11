@@ -1,0 +1,14 @@
+{
+  "findings": [
+    {
+      "severity": "blocker",
+      "file": "src/routes/users.test.ts",
+      "line": 6,
+      "message": "\"returns the user\" has no expect; assert the status and body."
+    },
+    {
+      "severity": "major",
+      "message": "No 401 or 403 case (no file or line: the evidence filter drops this)."
+    }
+  ]
+}

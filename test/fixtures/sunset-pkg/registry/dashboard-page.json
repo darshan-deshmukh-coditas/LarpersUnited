@@ -1,0 +1,10 @@
+{
+  "name": "dashboard-page",
+  "type": "registry:page",
+  "files": [
+    {
+      "path": "pages/DashboardPage.tsx",
+      "content": "import { Button } from \"@coditas-ai/sunset-ui\";\n\nexport default function DashboardPage() {\n  return <main><h1>Dashboard</h1><Button>Refresh</Button></main>;\n}\n"
+    }
+  ]
+}

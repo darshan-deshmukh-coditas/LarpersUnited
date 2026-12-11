@@ -3,7 +3,8 @@
 Do these one at a time, in order. Each task: write its tests first (red), implement, run `npm run check`, tick it.
 
 ### M12.01 Merge gate: checks exist and ran
-- [ ] Status
+- [x] Status
+  > Built while M10/M11 were in progress; M12 does not depend on them. `state.json.gates` gained an optional `tests` count (M01 schema, additive). Nothing writes check results yet, so `release/checks.ts` `recordCheck` is the stub interface: M14 calls it for each gate and for `integration`. Required checks are the registry's names (services on) plus `integration`; `run-checks` and `integration` must report tests.
 - **Files:** `src/release/merge-gate.ts`, `src/release/merge-gate.test.ts`
 - **Tests:** M12.T01, M12.T03, M12.T04
 - **Steps:**
@@ -12,7 +13,8 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M12.T01, M12.T03 and M12.T04 pass.
 
 ### M12.02 Merge gate: trail, tests-required, parked cards
-- [ ] Status
+- [x] Status
+  > `RUN_REPORT.md` is a placeholder file in tests until M13's writer lands. gitleaks runs over `diffBetween(base, tip)` (new helper in `orchestrator/git.ts`). Card commits are matched by the build loop's `<cardId>: <title>` subject.
 - **Files:** `src/release/merge-gate.ts`, tests
 - **Tests:** M12.T02, M12.T05, M12.T06
 - **Steps:**
@@ -23,7 +25,8 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M12.T02, M12.T05 and M12.T06 pass.
 
 ### M12.03 Release target and process control
-- [ ] Status
+- [x] Status
+  > Uses `node:child_process` like M03/M04 instead of `execa` (not a dependency). `ReleaseTarget` and the preview settings live in `factory.config.yaml` under `release.*`. Tested by M12.T11 in `src/release/process.test.ts`.
 - **Files:** `src/release/types.ts`, `src/release/process.ts`
 - **Tests:** M12.T11 (part)
 - **Steps:**
@@ -34,14 +37,16 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** a started preview can be stopped and the pid file is removed.
 
 ### M12.04 Smoke tests
-- [ ] Status
+- [x] Status
+  > STUB (M09): `rules/coditas/JOURNEYS.md` does not exist yet. `keyJourneys` reads backticked journey paths under a "Key journeys" heading if the file is there, plus `release.journeys` from config. Revisit the format when M09 lands.
 - **Files:** `src/release/smoke.ts`, `src/release/smoke.test.ts`
 - **Tests:** M12.T09
 - **Steps:** Check the health route, then that each key page returns 200. Then run the key journeys from `rules/coditas/JOURNEYS.md` with `runHarness({ baseUrl: previewUrl, journeys, journeysOnly: true })`.
 - **Done when:** M12.T09 passes.
 
 ### M12.05 Deploy station and promotion
-- [ ] Status
+- [x] Status
+  > The preview is built in a release worktree at `var/release/<runId>/preview`. With `potato: stub` the deploy needs the M05 stub's settings passed in (`potatoStub`).
 - **Files:** `src/release/deploy.ts`, `src/release/deploy.test.ts`
 - **Tests:** M12.T07, M12.T08, M12.T16
 - **Steps:**
@@ -53,7 +58,8 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M12.T07, M12.T08 and M12.T16 pass.
 
 ### M12.06 Rollback
-- [ ] Status
+- [x] Status
+  > The fix card goes through `fixer.fromFailures` with SPEC.md; with no SPEC.md the rollback still happens and a `deploy.no_fix_card` event is emitted.
 - **Files:** `src/release/rollback.ts`, `src/release/rollback.test.ts`
 - **Tests:** M12.T10, M12.T11
 - **Steps:**
@@ -64,7 +70,8 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M12.T10 (the §9 "deliberately broken deploy rolls itself back") and M12.T11 pass.
 
 ### M12.07 (cut-6) Watch station
-- [ ] Status
+- [x] Status
+  > The triage note comes from the fast pool, with the raw first lines as a fallback when no model answers. A log line counts as a 5xx when it has a 5xx code and an HTTP word.
 - **Files:** `src/release/watch.ts`, `src/release/watch.test.ts`
 - **Tests:** M12.T12, M12.T13, M12.T14
 - **Steps:**
@@ -74,7 +81,8 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M12.T12, M12.T13 and M12.T14 pass.
 
 ### M12.08 Docker build secret
-- [ ] Status
+- [x] Status
+  > The Docker daemon was not running on the build machine, so the image half of M12.T15 is skipped there; the command and env half runs.
 - **Files:** `src/release/docker.ts`, `src/release/docker.test.ts`, `test/fixtures/docker/Dockerfile`
 - **Tests:** M12.T15
 - **Steps:**
@@ -83,7 +91,7 @@ Do these one at a time, in order. Each task: write its tests first (red), implem
 - **Done when:** M12.T15 passes, or is skipped with a reason when Docker isn't installed.
 
 ### M12.09 Register the stations
-- [ ] Status
+- [x] Status
 - **Files:** `src/release/index.ts`
 - **Steps:** Export `mergeGate`, `deployStation` and `watchStation` for M14 to wire in after acceptance. A failure in any of them returns `{ ok: false }` and queues the fix card; it never commits [S11].
 - **Done when:** M14 can import the three stations. There is no new test; they are covered by M14's end-to-end test.

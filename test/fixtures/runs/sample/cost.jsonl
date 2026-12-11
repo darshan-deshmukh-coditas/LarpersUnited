@@ -1,0 +1,4 @@
+{"ts":"2026-12-11T10:03:00.000Z","station":"plan","model":"m1@p1","provider":"p1","tokensIn":1000,"tokensOut":200,"ms":60000,"status":"ok","cost":0}
+{"ts":"2026-12-11T10:06:00.000Z","station":"build","cardId":"C01","model":"m2@p2","provider":"p2","tokensIn":3000,"tokensOut":500,"ms":120000,"status":"ok","cost":0}
+{"ts":"2026-12-11T10:07:00.000Z","station":"build","cardId":"C02","model":"m2@p2","provider":"p2","tokensIn":0,"tokensOut":0,"ms":500,"status":"rate","cost":0}
+{"ts":"2026-12-11T10:08:00.000Z","station":"review","cardId":"C01","model":"m1@p1","provider":"p1","tokensIn":500,"tokensOut":100,"ms":30000,"status":"ok","cost":0}

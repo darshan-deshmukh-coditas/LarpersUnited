@@ -141,6 +141,18 @@ export async function diff(dir: string, startCommit: string): Promise<Diff> {
   return { files, patch };
 }
 
+/** Everything that changed between two commits of `repo` (no worktree needed): the merge gate's branch diff. */
+export async function diffBetween(repo: string, from: string, to: string): Promise<Diff> {
+  const nameStatus = await git(repo, ["diff", "--name-status", "-M", "-z", from, to]);
+  const files = parseNameStatus(nameStatus);
+  if (files.length === 0) return { files, patch: "" };
+  const patch = await git(repo, ["diff", "--no-color", "-M", from, to]);
+  const zero = await git(repo, ["diff", "--no-color", "-M", "--unified=0", from, to]);
+  const added = parseAddedLines(zero);
+  for (const file of files) file.added = added.get(file.path) ?? [];
+  return { files, patch };
+}
+
 function parseNameStatus(out: string): ChangedFile[] {
   const parts = out.split("\0").filter((part) => part !== "");
   const files: ChangedFile[] = [];

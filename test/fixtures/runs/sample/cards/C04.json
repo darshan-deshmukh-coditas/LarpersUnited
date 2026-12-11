@@ -1,0 +1,14 @@
+{
+  "id": "C04",
+  "title": "Filter reset button",
+  "kind": "build",
+  "criteria": ["AC-2"],
+  "layers": ["api"],
+  "allowedFiles": ["src/C04.ts"],
+  "targetSymbols": [],
+  "ruleIds": [],
+  "testCommand": "npm test",
+  "dependsOn": [],
+  "priority": 1,
+  "contextTier": "S"
+}

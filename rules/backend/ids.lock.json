@@ -1,0 +1,184 @@
+{
+  "entries": [
+    {
+      "id": "BE-CONSTANTS-01",
+      "text": "constants (<module>.constants.ts). must: enums, error/log/success message strings. must not: functions, re-exports from utility/."
+    },
+    {
+      "id": "BE-CONV-01",
+      "text": "responses: always new responsewrapper(data) with the right httpstatuscodes (201 for create)."
+    },
+    {
+      "id": "BE-CONV-02",
+      "text": "errors: services throw apperror(errorcodes., message) from common/errors; never return error objects; routes only next(e)."
+    },
+    {
+      "id": "BE-CONV-03",
+      "text": "messages: error/log/success strings live in <module>.constants.ts — no inline string literals in services."
+    },
+    {
+      "id": "BE-CONV-04",
+      "text": "pagination: list endpoints use utility/pagination.util.ts — createpaginationquery([...allowedsortcolumns]) for the zod query, tosequelizeoptions in the service/repo, topaginatedresult for the response shape ({ page, limit, sortorder, searchtext } in; paginatedresult<t> out). escape search text with escapelikepattern."
+    },
+    {
+      "id": "BE-CONV-05",
+      "text": "utilities: import directly from src/utility/ (validate, logger, encryption.util, raw-query.util, …). raw sql only inside repos."
+    },
+    {
+      "id": "BE-DB-01",
+      "text": "every model/column/index change gets a timestamped migration in migrations/ (yyyymmddhhmmss-<verb>-<what>.js) with a working down(). never sequelize.sync()."
+    },
+    {
+      "id": "BE-DB-02",
+      "text": "<module>.schema.ts must match the migration exactly."
+    },
+    {
+      "id": "BE-DB-03",
+      "text": "new or changed relationships go in src/database/associations.ts only."
+    },
+    {
+      "id": "BE-DB-04",
+      "text": "if existing data must be moved/backfilled, the plan describes the backfill and rollback."
+    },
+    {
+      "id": "BE-DB-05",
+      "text": "a schema-migration drift test fails when <module>.schema.ts and the migrations disagree on a column, type or index."
+    },
+    {
+      "id": "BE-DB-06",
+      "text": "a migration change must pass a round trip on a clean database: migrate, then undo:all, then migrate again."
+    },
+    {
+      "id": "BE-DOCS-01",
+      "text": "docs (<module>.docs.ts). must: openapi registration for new/changed endpoints."
+    },
+    {
+      "id": "BE-DONE-01",
+      "text": "tests for every touched layer: <module>.routes.test.ts — supertest: 401 (no token), 403 (missing permission), 400 (validation), 2xx happy path, service error → status. <module>.service.test.ts — every branch and every apperror; repos and other services mocked with vi.mock(). <module>.repo.test.ts — query options incl. transaction passthrough."
+    },
+    {
+      "id": "BE-DONE-02",
+      "text": "bugfix: a regression test that fails before the fix and passes after."
+    },
+    {
+      "id": "BE-DONE-03",
+      "text": "from repo root: npm run test:be passes."
+    },
+    {
+      "id": "BE-DONE-04",
+      "text": "npm run lint and npm run typecheck pass."
+    },
+    {
+      "id": "BE-DONE-05",
+      "text": "spec (and .docs.ts if needed) updated; tasks fully ticked."
+    },
+    {
+      "id": "BE-DONE-06",
+      "text": "when a migration changed: the schema-migration drift test and the migrate -> undo:all -> migrate round trip pass."
+    },
+    {
+      "id": "BE-PERM-01",
+      "text": "add the key to the module's m<n>permissions in src/feature-modules/permission/permission.constants.ts."
+    },
+    {
+      "id": "BE-PERM-02",
+      "text": "mirror it in codisoc/apps/frontend/src/config/permissions.ts (must match 1:1)."
+    },
+    {
+      "id": "BE-PERM-03",
+      "text": "add seeders: seeders/<ts>-seed-m<n>-<what>-permissions.js (the key) and seeders/<ts>-seed-m<n>-<what>-role-permissions.js (role grants — confirm which roles with the user)."
+    },
+    {
+      "id": "BE-PERM-04",
+      "text": "use it on the route via haspermission: [permissions.x]."
+    },
+    {
+      "id": "BE-PERM-05",
+      "text": "run the permissions-mapping-sync skill to update codisoc/docs/development/permissionmapping.md."
+    },
+    {
+      "id": "BE-PERM-06",
+      "text": "prefer reusing an existing permission when one fits; state which in the plan."
+    },
+    {
+      "id": "BE-REPO-01",
+      "text": "repo (<module>.repo.ts). must: thin wrappers over its own module's models; accept sequelize options (incl. transaction) and pass them through. must not: business validation; open transactions; call services."
+    },
+    {
+      "id": "BE-ROUTE-01",
+      "text": "route (<module>.routes.ts). must: validate(), exactly one service call, res.status(httpstatuscodes.x).send(new responsewrapper(result)), catch (e) { next(e) }. read validated query via req.parsedquery, user via req.payload. must not: business rules, repo/schema imports, multiple service calls, manual authenticatetoken."
+    },
+    {
+      "id": "BE-ROUTE-02",
+      "text": "public routes ({ isprotected: false }) need an explicit reason in the plan."
+    },
+    {
+      "id": "BE-SCHEMA-01",
+      "text": "schema (<module>.schema.ts). must: sequelize model definition matching the migration. must not: associations (those go in src/database/associations.ts)."
+    },
+    {
+      "id": "BE-SCOPE-01",
+      "text": "build only what was asked. don't change existing endpoints, services, tests or spec sections beyond what the task needs — put possible improvements under \"follow-ups\" in tasks and mention them in the summary."
+    },
+    {
+      "id": "BE-SERVICE-01",
+      "text": "service (<module>.service.ts). must: all use-case logic; take typed dtos (zod infer); throw apperror(errorcodes., message); export a default object of public functions; keep helpers unexported. must not: accept req/res; call another module's repo or schema."
+    },
+    {
+      "id": "BE-SPEC-01",
+      "text": "specifications/<module spec>.md — endpoints, request/response shapes, business rules, state machines, tables. prefer the .as-built.md file when one exists. if the module has no spec, say so and ask whether to create one."
+    },
+    {
+      "id": "BE-SPEC-02",
+      "text": "<module>.docs.ts — when an endpoint is added or its request/response contract changes."
+    },
+    {
+      "id": "BE-SPEC-03",
+      "text": "bugfix: update the spec only if observable behaviour changed; note \"spec unchanged — internal fix\" in tasks otherwise."
+    },
+    {
+      "id": "BE-TXN-01",
+      "text": "pass the transaction explicitly through every layer. no cls, no implicit propagation."
+    },
+    {
+      "id": "BE-TXN-02",
+      "text": "any service operation with 2+ writes (in one or several modules) runs in one sequelize.transaction(async (transaction) => { ... }) (import sequelize from connections/pg.connection). the orchestrating service opens it."
+    },
+    {
+      "id": "BE-TXN-03",
+      "text": "every repo write/read used inside a transaction receives { transaction } in its sequelize options."
+    },
+    {
+      "id": "BE-TXN-04",
+      "text": "every service function that writes accepts an optional last arg opts: { transaction?: transaction } = {} and forwards it to its repo calls, so a caller in another module can include it in its transaction:"
+    },
+    {
+      "id": "BE-TXN-05",
+      "text": "if a writing service function does 2+ writes itself and can also be called standalone, join-or-open: return opts.transaction ? run(opts.transaction) : sequelize.transaction(run);"
+    },
+    {
+      "id": "BE-TXN-06",
+      "text": "repos never open transactions."
+    },
+    {
+      "id": "BE-TXN-07",
+      "text": "side effects that can't roll back (email, notifications, s3/file moves, external http) run in transaction.aftercommit(...) or before the transaction opens — never mid-transaction."
+    },
+    {
+      "id": "BE-TYPES-01",
+      "text": "types (<module>.type.ts). must: zod request schemas as z.object({ body / query / params }) + inferred dtos. must not: runtime logic."
+    },
+    {
+      "id": "BE-XMOD-01",
+      "text": "a module talks to another module only through that module's service."
+    },
+    {
+      "id": "BE-XMOD-02",
+      "text": "if the other service lacks the function you need, add it to that service (and its repo) — that counts as in-scope for the task."
+    },
+    {
+      "id": "BE-XMOD-03",
+      "text": "legacy code has ~20 existing violations (e.g. audit.service.ts imports userrepo, controlrepo, userschema). enforce the rule on new or changed code only. if you touch a file that has violations, list them under \"follow-ups\" in tasks — don't refactor them unless asked."
+    }
+  ]
+}

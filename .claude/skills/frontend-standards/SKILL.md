@@ -45,8 +45,6 @@ Write before coding, and show the user the key decisions.
 
 Location: `apps/backend/plans/<module>/<MODULE>_<PART>_FE_PLAN.md` and `_FE_TASKS.md`. Tick tasks as they complete; record typecheck/lint/test results at the end.
 
-> Assumption: this mirrors backend-standards' PLAN + TASKS step. If you want a pure conventions guide, delete this step.
-
 ## Step 3: Folder layout
 
 - `features/<Module>/{components,hooks,schemas,services,types,utils,constants.ts}`
@@ -121,7 +119,8 @@ Run and report results for:
 ```
 npm run typecheck
 npm run lint
+npx prettier --check <files you touched>
 npx vitest run <files you touched>
 ```
 
-Do not call the work finished until all three pass. Record results in the TASKS file.
+Do not call the work finished until all four pass. Record results in the TASKS file.
