@@ -5,11 +5,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { request } from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { at, sampleRun, type SampleRun } from "../../test/support/run-fixture.js";
 import { RunIndex } from "../core/run-index.js";
 import { RunStore } from "../core/run-store.js";
-import type { LaunchRequest } from "./actions.js";
+import type { Question } from "../core/schemas.js";
+import { ActionError, answerAndResume, type ActionDeps, type LaunchRequest } from "./actions.js";
 import type { CardDetail, RunDetail, RunSummary } from "./run-view.js";
 import { startDashboard, type DashboardServer } from "./server.js";
 
@@ -331,7 +332,15 @@ describe("dashboard actions: start, answer, resume", () => {
       text: "Skip C03 for now.",
     });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ questionId: "q-1", requeued: ["C04"] });
+    // It was the last open question on a run whose process had ended, so the answer started the run again.
+    expect(await res.json()).toEqual({
+      questionId: "q-1",
+      requeued: ["C04"],
+      resumed: true,
+      pid: expect.any(Number) as number,
+    });
+    expect(launched.at(-1)).toMatchObject({ runId: other.runId, mode: "resume" });
+    alive.clear(); // let that fake process end, so the next tests start from a stalled run
     const state = other.store.loadState();
     expect(state.questions[0]).toMatchObject({ answer: "Skip C03 for now." });
     expect(state.cards.C04?.status).toBe("queued");
@@ -342,9 +351,10 @@ describe("dashboard actions: start, answer, resume", () => {
     );
   });
 
-  it("POST /api/runs/:id/resume relaunches a stalled run once", async () => {
+  it("POST /api/runs/:id/resume relaunches a stopped run once", async () => {
     const before = (await (await fetch(`${url}/api/run?run=${other.runId}`)).json()) as RunDetail;
-    expect(before.lifecycle).toBe("stalled");
+    // The answer above started the run and its fake process has ended since: stopped, and resumable.
+    expect(before.lifecycle).toBe("stopped");
     expect(before.canResume).toBe(true);
     const res = await post(`/api/runs/${other.runId}/resume`, {});
     expect(res.status).toBe(202);
@@ -362,5 +372,94 @@ describe("dashboard actions: start, answer, resume", () => {
     expect(res.status).toBe(202);
     expect(killed).toContain(proc.pid);
     expect((await post(`/api/runs/${other.runId}/stop`, {})).status).toBe(409);
+  });
+});
+
+describe("answering a question starts the run again (answerAndResume)", () => {
+  let run: SampleRun;
+  const launched: LaunchRequest[] = [];
+  const deps = (isAlive = false): ActionDeps => ({
+    launcher: (request) => {
+      launched.push(request);
+      return { pid: 51_000 + launched.length, command: "fake" };
+    },
+    isAlive: () => isAlive,
+  });
+  const question = (id: string): Question => ({
+    id,
+    station: "build",
+    cardId: "C03",
+    reason: "ladder-exhausted",
+    text: `${id}: skip it?`,
+    askedAt: at(11).toISOString(),
+    blocks: [],
+  });
+  const processFile = (): string => path.join(run.store.dir, "logs", "process.json");
+
+  beforeEach(async () => {
+    run = await sampleRun();
+    launched.length = 0;
+    rmSync(processFile(), { force: true });
+    run.store.updateState((state) => ({ ...state, station: "build", questions: [question("q-1")] }));
+  });
+  afterEach(() => {
+    rmSync(run.target, { recursive: true, force: true });
+  });
+
+  const answered = (id: string): boolean =>
+    run.store.loadState().questions.find((q) => q.id === id)?.answer !== undefined;
+
+  it("starts the run again when the last open question is answered and its process has ended", () => {
+    const result = answerAndResume(run.store, { questionId: "q-1", text: "Skip it." }, deps());
+    expect(result).toMatchObject({ questionId: "q-1", resumed: true, pid: 51_001 });
+    expect(launched).toEqual([
+      expect.objectContaining({ runId: run.runId, target: run.target, mode: "resume" }),
+    ]);
+    expect(answered("q-1")).toBe(true);
+  });
+
+  it("keeps the answer but waits while another question is still open", () => {
+    run.store.updateState((state) => ({ ...state, questions: [question("q-1"), question("q-2")] }));
+    const result = answerAndResume(run.store, { questionId: "q-1", text: "Skip it." }, deps());
+    expect(result).toMatchObject({ resumed: false, note: "1 question(s) still open" });
+    expect(launched).toHaveLength(0);
+    expect(answered("q-1")).toBe(true);
+    expect(answered("q-2")).toBe(false);
+  });
+
+  it("does not start a second process while the run's process is alive", () => {
+    mkdirSync(path.dirname(processFile()), { recursive: true });
+    writeFileSync(
+      processFile(),
+      JSON.stringify({ pid: 999, mode: "start", startedAt: at(0).toISOString(), command: "x" }),
+    );
+    const result = answerAndResume(run.store, { questionId: "q-1", text: "Skip it." }, deps(true));
+    expect(result.resumed).toBe(false);
+    expect(launched).toHaveLength(0);
+  });
+
+  it("does not start a finished run, and says why when another run on the project is live", () => {
+    const busy = () => "Another run is in progress on this project (r2).";
+    expect(answerAndResume(run.store, { questionId: "q-1", text: "ok" }, deps(), busy)).toMatchObject({
+      resumed: false,
+      note: busy(),
+    });
+    run.store.updateState((state) => ({
+      ...state,
+      station: "done",
+      questions: [question("q-3")],
+    }));
+    expect(answerAndResume(run.store, { questionId: "q-3", text: "ok" }, deps()).resumed).toBe(false);
+    expect(launched).toHaveLength(0);
+  });
+
+  it("refuses an unknown or already answered question and starts nothing", () => {
+    expect(() => answerAndResume(run.store, { questionId: "q-404", text: "x" }, deps())).toThrow(ActionError);
+    answerAndResume(run.store, { questionId: "q-1", text: "first" }, deps());
+    launched.length = 0;
+    expect(() => answerAndResume(run.store, { questionId: "q-1", text: "again" }, deps())).toThrow(
+      ActionError,
+    );
+    expect(launched).toHaveLength(0);
   });
 });

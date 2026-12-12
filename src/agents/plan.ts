@@ -15,7 +15,7 @@ import { resolveServices, type Services } from "../core/services.js";
 import type { RunContext, Station, StationResult } from "../core/station.js";
 import { NoModelAvailable, SchemaError } from "../router/router.js";
 import { checkPlan, planChecker, isFrontendCard, type CheckOptions } from "./plan-checker.js";
-import { problemLines, type PlanProblem } from "./plan-types.js";
+import { hardProblems, problemLines, softProblems, type PlanProblem } from "./plan-types.js";
 import { loadPrompt, section } from "./prompts.js";
 import { fileLayer, repoView, renderRepoView, type RepoView } from "./repo-view.js";
 import { problemSentences, parseSpecMd, renderSpecMd, sentenceMap, type SpecDoc } from "./spec-doc.js";
@@ -450,14 +450,27 @@ export function createPlanStation(deps: PlanStationDeps): Station {
           if (attempt >= 2 && problems.length >= previous) break;
           previous = problems.length;
         }
-        if (problems.length > 0) {
+        // Every problem goes back to the planner as a hint, but when the re-plans are used up only the hard
+        // ones block the run; style problems become warnings (see SOFT_PROBLEM_KINDS).
+        const hard = hardProblems(problems);
+        if (hard.length > 0) {
           const replans = attempts - 1;
           return blocked(
-            `The plan still has ${String(problems.length)} problem(s) after ${String(replans)} re-plan${replans === 1 ? "" : "s"}.`,
+            `The plan still has ${String(hard.length)} problem(s) after ${String(replans)} re-plan${replans === 1 ? "" : "s"}.`,
             {
-              problems: problemLines(problems),
+              problems: problemLines(hard),
             },
           );
+        }
+        const warnings = softProblems(problems);
+        if (warnings.length > 0) {
+          ctx.store.writeText("plan/warnings.json", `${JSON.stringify(problemLines(warnings), null, 2)}\n`);
+          ctx.events.append({
+            runId: ctx.store.runId,
+            station: "plan",
+            type: "plan.warnings",
+            data: { problems: problemLines(warnings) },
+          });
         }
         for (const card of cards) ctx.store.writeCard(card);
         ctx.store.writeText(
@@ -477,7 +490,10 @@ export function createPlanStation(deps: PlanStationDeps): Station {
           type: "plan.written",
           data: { cards: cards.length },
         });
-        return { ok: true, note: `${String(cards.length)} cards written.` };
+        return {
+          ok: true,
+          note: `${String(cards.length)} cards written${warnings.length > 0 ? `, ${String(warnings.length)} warning(s)` : ""}.`,
+        };
       } catch (error) {
         if (error instanceof NoModelAvailable || error instanceof SchemaError) return blocked(error.message);
         throw error;

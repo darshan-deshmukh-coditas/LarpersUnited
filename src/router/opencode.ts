@@ -90,6 +90,15 @@ export async function runOpenCode(options: OpenCodeOptions): Promise<OpenCodeRes
   const bin = options.bin ?? defaultBin();
   const args = [...(options.binArgs ?? []), "run", "--model", options.model, "--agent", options.agent];
   const started = Date.now();
+  if (options.usage) {
+    const { log, station, cardId, provider } = options.usage;
+    log.event({
+      type: "model.start",
+      station,
+      ...(cardId === undefined ? {} : { cardId }),
+      data: { model: options.model, provider },
+    });
+  }
 
   const viaShell = needsShell(bin);
   const child = spawn(viaShell ? shellQuote(bin) : bin, args, {

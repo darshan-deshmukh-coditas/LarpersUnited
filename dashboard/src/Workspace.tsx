@@ -8,6 +8,7 @@ import {
   CircleCheck,
   CircleDashed,
   CircleDot,
+  CirclePause,
   Eye,
   FileCode2,
   Hammer,
@@ -34,6 +35,7 @@ import {
   type Fetcher,
   type RunSummary,
 } from "./api";
+import { PrCard } from "./Output";
 import { CARD_STATUS_TEXT, LIFECYCLE_TEXT, RUNGS } from "./ui";
 import { shortModel } from "./Views";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -544,6 +546,12 @@ export function Board({
                           )}
                         </span>
                       )}
+                      {busy && c.doing && (
+                        <span className="flex items-center gap-1 text-[11.5px] text-blue-700" title={c.doing}>
+                          <Loader className="size-3 shrink-0 animate-spin" aria-hidden="true" />
+                          <span className="truncate">{c.doing}</span>
+                        </span>
+                      )}
                       <span className="flex items-center gap-1.5 text-[11.5px]">
                         <AgentAvatar name={agent.name} />
                         <span className="min-w-0 flex-1 truncate">
@@ -572,42 +580,152 @@ const num = (v: unknown): number => (typeof v === "number" ? v : 0);
 const short = (v: unknown): string => (typeof v === "string" ? shortModel(v) : "");
 const k = (n: number): string => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
 
-/** Plain-language activity lines, Multica-style ("Coder Agent started attempt 1 on haiku"). */
-const EVENT_TEXT: Record<string, (d: Record<string, unknown>) => string> = {
+type Data = Record<string, unknown>;
+const text = (v: unknown, fallback = ""): string => {
+  if (typeof v !== "string" || v.trim() === "") return fallback;
+  const flat = v.replace(/\s+/g, " ").trim();
+  return flat.length > 200 ? `${flat.slice(0, 199)}…` : flat;
+};
+const list = (v: unknown): string =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").join(", ") : "";
+const count = (n: number, noun: string): string => `${String(n)} ${noun}${n === 1 ? "" : "s"}`;
+const secs = (ms: unknown): string => (num(ms) > 0 ? ` in ${(num(ms) / 1000).toFixed(0)} s` : "");
+
+const STATION_WORD: Record<string, string> = {
+  understand: "preflight",
+  specify: "the spec",
+  plan: "planning",
+  build: "the build",
+  test: "testing",
+  review: "review",
+  deploy: "the deploy",
+  watch: "the watch",
+};
+
+/** Plain-language lines for every event the factory writes (Multica: "<actor> <sentence>"), never raw JSON. */
+export const EVENT_TEXT: Record<string, (d: Data, e: FactoryEvent) => string> = {
+  // the run and its stations
+  "run.start": () => "started the run",
+  "run.resume": () => "resumed the run",
+  "run.done": () => "finished the run",
+  "run.failed": (d) => `stopped the run: ${text(d.note ?? d.message, "no reason recorded")}`,
+  "station.start": (_, e) => `started ${STATION_WORD[e.station] ?? e.station}`,
+  "station.end": (d, e) =>
+    d.ok === false
+      ? `stopped at ${STATION_WORD[e.station] ?? e.station}${d.note ? `: ${text(d.note)}` : ""}`
+      : `finished ${STATION_WORD[e.station] ?? e.station}${secs(d.ms)}${d.note ? `: ${text(d.note)}` : ""}`,
+  "station.error": (d, e) =>
+    `crashed during ${STATION_WORD[e.station] ?? e.station}: ${text(d.message, "no message")}`,
+  // preflight, spec, sealed tests, plan
+  "preflight.step": (d) => `ran the preflight check "${text(d.step, "step")}"`,
+  "preflight.refused": (d) => `refused to start: ${text(d.text ?? d.note, "a check failed")}`,
+  "spec.written": (d) =>
+    `wrote the spec with ${count(num(d.criteria), "criterion")}${num(d.questions) > 0 ? ` and ${count(num(d.questions), "question")} for you` : ""}`,
+  "sealed.written": (d) => `wrote ${count(Array.isArray(d.files) ? d.files.length : 0, "sealed test file")}`,
+  "sealed.broken": (d) => `a sealed test does not load: ${text(d.file)}`,
+  "sealed.discarded": (d) => `dropped the sealed test ${text(d.file)}: ${text(d.why, "it did not work")}`,
+  "sealed.dropped": (d) => `dropped the sealed test ${text(d.file)}: ${text(d.why, "it proves nothing")}`,
+  "sealed.unchecked": (d) => `kept the sealed test ${text(d.file)} unchecked: ${text(d.why)}`,
+  "sealed.missing": (d) => `asked for sealed tests for ${list(d.criteria) || "the missing criteria"}`,
+  "sealed.ready": (d) =>
+    `sealed ${count(num(d.files), "test file")}${list(d.uncovered) ? `; still uncovered: ${list(d.uncovered)}` : ""}`,
+  "sealed.waiting_model": (d) =>
+    `is waiting for a free model (try ${String(num(d.attempt))}, ${(num(d.waitMs) / 1000).toFixed(0)} s)`,
+  "plan.written": (d) => `wrote the plan: ${count(num(d.cards), "card")}`,
+  "plan.rejected": (d) =>
+    `the plan checker sent the plan back${Array.isArray(d.problems) && d.problems.length > 0 ? `: ${text(d.problems[0])}` : ""}`,
+  // the line and the queue
   "queue.start": () => "picked the card up from the queue",
+  "queue.done": (d) => `finished the queue: ${num(d.committed)} committed, ${num(d.parked)} parked`,
+  "queue.freeze": () => "stopped taking new cards (the run clock froze)",
+  "line.freeze": (d) => `froze the line: ${text(d.why, "run clock")}`,
+  "line.loop": (d) => `went around again (round ${String(num(d.round))}): ${text(d.why, "failures to fix")}`,
+  // cards
   "card.start": (d) => `started work${d.model ? ` with ${short(d.model)}` : ""}`,
   "card.rung": (d) => `moved to rung ${String(d.rung ?? "")} — ${RUNGS[Number(d.rung)] ?? ""}`,
   "card.attempt": (d) =>
     `started attempt ${String(d.attempt ?? "")}${d.model ? ` on ${short(d.model)}` : ""}`,
-  "card.gate.pass": (d) => String(d.headline ?? `${String(d.gate ?? "gate")} passed`),
-  "card.gate.fail": (d) => String(d.headline ?? `${String(d.gate ?? "gate")} failed`),
-  "gate.pass": (d) => String(d.headline ?? `${String(d.gate ?? "gate")} passed`),
-  "gate.fail": (d) => String(d.headline ?? `${String(d.gate ?? "gate")} failed`),
-  "card.note": (d) => `wrote a failure note for the next attempt (${String(d.gate ?? "")})`,
+  "card.gate.pass": (d) => text(d.headline, `${text(d.gate, "gate")} passed`),
+  "card.gate.fail": (d) => text(d.headline, `${text(d.gate, "gate")} failed`),
+  "gate.pass": (d) => text(d.headline, `${text(d.gate, "gate")} passed`),
+  "gate.fail": (d) => text(d.headline, `${text(d.gate, "gate")} failed`),
+  "card.note": (d) => `wrote a failure note for the next attempt (${text(d.gate)})`,
+  "card.stuck": (d) => `got stuck (${text(d.signal, "no progress")}): ${text(d.detail)}`,
+  "card.reset": (d) => `reset the card${d.reason ? ` (${text(d.reason)})` : ""}`,
   "card.committed": (d) =>
     `committed ${String(d.commit ?? d.sha ?? "").slice(0, 7)} after ${String(d.attempts ?? 1)} attempt(s)`,
-  "card.parked": (d) => `parked the card: ${String(d.reason ?? "")}`,
-  "card.reset": () => "reset the card",
-  "question.asked": (d) => `asked: ${String(d.text ?? "")}`,
+  "card.parked": (d) => `parked the card: ${text(d.reason)}`,
+  "fix.created": (d) =>
+    `created a fix card${d.cardId ? ` ${text(d.cardId)}` : ""}${list(d.criteria) ? ` for ${list(d.criteria)}` : ""}`,
+  // questions
+  "question.asked": (d) => `asked: ${text(d.text)}`,
+  "question.answered": (d) =>
+    `got your answer${d.text ? `: ${text(d.text)}` : ""}${Array.isArray(d.requeued) && d.requeued.length > 0 ? `; requeued ${list(d.requeued)}` : ""}`,
+  // models
+  "model.start": (d) => `asked ${short(d.model)}`,
   "model.call": (d) =>
     `${short(d.model)} · ${k(num(d.tokensIn))} in / ${k(num(d.tokensOut))} out · ${(num(d.ms) / 1000).toFixed(1)}s${d.status && d.status !== "ok" ? ` · ${String(d.status)}` : ""}`,
+  "model.fallback": (d) =>
+    `switched from ${short(d.from)} to ${short(d.to)} (${text(d.reason, "it failed")})`,
+  "model.down": (d) =>
+    `${short(d.model)} is down (${text(d.reason, "no answer")}); skipping it for ${num(d.minutes)} min`,
+  "model.429": (d) => `${short(d.model)} is rate limited`,
+  "model.next_after_invalid": (d) => `${short(d.model)} gave invalid output; trying the next model`,
+  "model.schema_invalid": (d) => `${short(d.model)} gave output that did not fit the format`,
+  // reviews
+  "review.finding_dropped": (d) =>
+    `dropped a ${text(d.severity, "review")} finding with no evidence (${text(d.reason, "no file or line")})`,
+  "review.ui_skipped": (d) => `skipped the UI review: ${text(d.why)}`,
+  "review.waiting_budget": (d) => `is waiting for the ${text(d.reviewer, "reviewer")}'s model budget`,
+  "harness.start": () => "started the UI checks",
+  "harness.end": (d) =>
+    `finished the UI checks: ${count(num(d.findings), "finding")}${num(d.new) > 0 ? `, ${num(d.new)} new` : ""}`,
+  "harness.finding": (d) => `UI check: ${text(d.message, text(d.rule, "a finding"))}`,
+  // integration, acceptance, merge
+  "integration.result": (d) => `ran the full test suite: ${num(d.passing)} of ${num(d.total)} passing`,
+  "integration.blocked": (d) => `could not run the integration tests: ${text(d.note)}`,
+  "integration.app-failed": (d) => `the app did not start for the tests: ${text(d.why)}`,
+  "integration.login": (d) => `ran the sign-in tests: ${num(d.passed)} of ${num(d.total)} passed`,
+  "integration.note": (d) => text(d.note, "added a note to the test run"),
+  "acceptance.pass": (d) => `accepted the result: all ${num(d.criteria)} criteria covered`,
+  "acceptance.gaps": (d) =>
+    `found gaps in ${list(d.criteria) || "the spec"}; queued ${count(num(d.cards), "fix card")}`,
+  "acceptance.gaps_dropped": (d) => `ignored ${count(num(d.count), "gap")} (${text(d.why)})`,
+  "acceptance.blocked": (d) => `could not check the result: ${text(d.why)}`,
+  "merge.passed": () => "the merge gate passed",
+  "merge.failed": (d) =>
+    `the merge gate failed${Array.isArray(d.problems) && d.problems.length > 0 ? `: ${text(d.problems[0])}` : ""}`,
+  // deploy and watch
+  "deploy.start": () => "started the deploy",
+  "deploy.preview_started": (d) => `started a preview${d.url ? ` at ${text(d.url)}` : ""}`,
+  "deploy.smoke": (d) => (d.ok === false ? "the smoke tests failed" : "the smoke tests passed"),
+  "deploy.promoted": (d) => `promoted the build${d.tag ? ` as ${text(d.tag)}` : ""}`,
+  "deploy.rolled_back": (d) =>
+    `rolled back${d.restoredTag ? ` to ${text(d.restoredTag)}` : ""}: ${text(d.reason)}`,
+  "deploy.failed": (d) => `the deploy failed: ${text(d.reason)}`,
+  "deploy.blocked": (d) => `the deploy is blocked: ${text(d.question)}`,
+  "deploy.no_fix_card": (d) => `could not make a fix card: ${text(d.why)}`,
+  "watch.start": () => "started watching the live app",
+  "watch.quiet": (d) => `the live app stayed quiet (${count(num(d.polls), "health check")})`,
+  "watch.problem": (d) => `found a problem in the live app: ${text(d.problem)}`,
+  "watch.skipped": (d) => `skipped the watch: ${text(d.why)}`,
 };
 
-function eventLine(e: FactoryEvent): string {
-  const d = e.data !== null && typeof e.data === "object" ? (e.data as Record<string, unknown>) : {};
+/** The event name in words ("card some thing"), when no sentence is written for it. Never the data. */
+const inWords = (type: string): string => type.replace(/[._-]+/g, " ");
+
+export function eventLine(e: FactoryEvent): string {
+  const d: Data = e.data !== null && typeof e.data === "object" ? (e.data as Data) : {};
   const known = EVENT_TEXT[e.type];
-  if (known) return known(d);
-  const s = JSON.stringify(e.data ?? "");
-  const tail = s && s !== '""' && s !== "{}" ? ` ${s.length > 120 ? `${s.slice(0, 119)}…` : s}` : "";
-  return `${e.type.replace(/[._]/g, " ")}${tail}`;
+  return known ? known(d, e) : inWords(e.type);
 }
 
 function eventActor(e: FactoryEvent): string {
-  if (e.type.startsWith("review")) return "Review Agent";
+  if (e.type.startsWith("review") || e.type.startsWith("acceptance")) return "Review Agent";
   if (e.type.includes("gate")) return "Gate";
-  if (e.type === "question.asked" || e.type === "card.parked" || e.type === "queue.start") return "Factory";
-  if (e.type === "model.call") return "Model call";
-  return "Coder Agent";
+  if (e.type.startsWith("model.")) return "Model call";
+  if (e.type.startsWith("card.") || e.type.startsWith("harness.")) return "Coder Agent";
+  return "Factory";
 }
 
 const EVENT_TONE: Record<string, string> = {
@@ -618,6 +736,16 @@ const EVENT_TONE: Record<string, string> = {
   "card.committed": "text-emerald-700",
   "card.parked": "text-red-700",
   "question.asked": "text-amber-800",
+  "run.failed": "text-red-700",
+  "station.error": "text-red-700",
+  "preflight.refused": "text-red-700",
+  "merge.failed": "text-red-700",
+  "deploy.failed": "text-red-700",
+  "integration.blocked": "text-red-700",
+  "acceptance.blocked": "text-red-700",
+  "card.stuck": "text-amber-800",
+  "plan.rejected": "text-amber-800",
+  "model.down": "text-amber-800",
 };
 
 function Prop({ children, tone }: { children: ReactNode; tone?: string }) {
@@ -646,12 +774,15 @@ export function CardPanel({
   cardId,
   fetcher,
   onClose,
+  live,
 }: {
   runId: string;
   runTitle: string;
   cardId: string;
   fetcher: Fetcher;
   onClose: () => void;
+  /** The run's process is alive (as `liveRunIds` reads it). Only then is anyone working on the card. */
+  live: boolean;
 }) {
   const [data, setData] = useState<CardDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -679,7 +810,8 @@ export function CardPanel({
 
   const row = data?.row;
   const agent = row ? agentOf(row) : undefined;
-  const activity = (data?.events ?? []).filter((e) => e.type !== "model.call");
+  const activity = (data?.events ?? []).filter((e) => e.type !== "model.call" && e.type !== "model.start");
+  const inProgress = row !== undefined && isWorking(row);
   return (
     <aside
       role="dialog"
@@ -694,7 +826,21 @@ export function CardPanel({
           <span className="font-medium">{cardId}</span>
         </span>
         <span className="ml-auto" />
-        {row && isWorking(row) && agent && <Working label={`${agent.name} is working`} />}
+        {inProgress && live && agent && <Working label={`${agent.name} is working`} />}
+        {inProgress && !live && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="inline-flex items-center gap-1 rounded-md bg-zinc-100 px-1.5 py-px text-[10.5px] font-medium text-zinc-600">
+                <CirclePause className="size-3" aria-hidden="true" />
+                Run not running
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">
+              The run's process is not running, so nothing is working on this card. Resume the run to
+              continue.
+            </TooltipContent>
+          </Tooltip>
+        )}
         <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close card">
           <X />
         </Button>
@@ -724,6 +870,23 @@ export function CardPanel({
               <Prop>{formatNumber(row.tokens)} tokens</Prop>
               {row.commit && <Prop tone="ok">commit {row.commit.slice(0, 7)}</Prop>}
             </div>
+            {inProgress && live && row.doing && (
+              <p className="mt-3 flex items-center gap-1.5 text-[12.5px] text-blue-700">
+                <Loader className="size-3 shrink-0 animate-spin" aria-hidden="true" />
+                <span>{row.doing}</span>
+              </p>
+            )}
+            {data.output && (
+              <div className="mt-4">
+                <h3 className="mb-2 text-[13px] font-semibold">
+                  Code produced <span className="font-normal text-muted-foreground">· on the run branch</span>
+                </h3>
+                <PrCard
+                  commit={data.output}
+                  patch={{ patch: data.output.patch, truncated: data.output.truncated }}
+                />
+              </div>
+            )}
             {row.parkedReason && (
               <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-[12.5px] text-red-700">
                 Parked: {row.parkedReason}

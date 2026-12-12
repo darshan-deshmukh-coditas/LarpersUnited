@@ -306,6 +306,13 @@ export class Router {
       model.caps,
     );
     const started = Date.now();
+    // Before the call, so the dashboard can say which model is working right now (the matching
+    // `model.call` is written when it answers).
+    this.emit(options, "model.start", {
+      model: model.ref,
+      provider: model.provider,
+      ...(options.pool === "" ? {} : { pool: options.pool }),
+    });
     try {
       const result =
         provider.baseUrl === CLAUDE_CLI_BASE

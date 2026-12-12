@@ -20,6 +20,7 @@ import { answerQuestion } from "./orchestrator/questions.js";
 import { resetInterruptedCards } from "./orchestrator/resume.js";
 import { runPipeline, type PipelineResult } from "./orchestrator/state-machine.js";
 import { noopStations } from "./orchestrator/stations.js";
+import { answerAndResume, nodeLauncher } from "./status/actions.js";
 import { EventLog } from "./status/events.js";
 import { renderStatus } from "./status/render.js";
 import { finalReport, postOption, spawnReporter } from "./status/reporter.js";
@@ -110,8 +111,17 @@ export function buildProgram(deps: CliDeps = {}): Command {
     .argument("<questionId>")
     .argument("<text>")
     .option("--target <path>", "look in this target repo instead of the run index")
-    .action((questionId: string, text: string, options: { target?: string }) => {
+    .option("--no-resume", "only record the answer; do not start the run again")
+    .action((questionId: string, text: string, options: { target?: string; resume?: boolean }) => {
       const store = findQuestion(index, questionId, options.target);
+      if (options.resume !== false) {
+        // The last open question answered on a stopped run starts it again (a run process exits on a question).
+        const result = answerAndResume(store, { questionId, text }, { launcher: nodeLauncher() });
+        out(
+          `answered ${questionId} in run ${store.runId}${result.requeued.length > 0 ? `; re-queued ${result.requeued.join(", ")}` : ""}${result.resumed ? `; the run was started again (pid ${String(result.pid ?? "?")})` : result.note === undefined ? "" : `; not restarted: ${result.note}`}\n`,
+        );
+        return;
+      }
       const events = EventLog.open(store.eventsFile);
       let requeued: string[];
       try {

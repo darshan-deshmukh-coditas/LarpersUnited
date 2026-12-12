@@ -116,6 +116,20 @@ Everything Gaurav raised on 2026-12-12. **A** = dashboard, **B** = factory behav
 2. **Organiser models:** follow `docs/MODELS.md`: a key in `ORGANISER_API_KEY`, the `api` block for their request/response format, `"*@organiser"` in the pools, then `npm run doctor -- --probe`.
 3. **Before the demo:** keep `FACTORY_TEST_CLAUDE` empty, delete `var/claude-test-spend.json`, and put gitleaks on PATH (the doctor FAILs without it).
 
+## Status of the TODO above (Darshan's session, 2026-12-12 midday; branch `finish-wiring`)
+
+**Done (tested; fast suite 760 passed):**
+- **A1** output: `cardDetail.output`, `GET /api/output`, `GET /api/commits/<sha>`; PR-style card in the card panel; run **Output** tab (branch, merged badge, commits with patches, SPEC.md, RUN_REPORT.md). Files: `src/status/output.ts`, `dashboard/src/Output.tsx`.
+- **A2** status line: `model.start` event from `Router.send` and `runOpenCode`; `runDetail.activity` (`src/status/activity.ts`); `dashboard/src/StatusLine.tsx` (working / waiting / stopped + Resume / done, last activity N s ago).
+- **A3** "working" only while the run's process is alive. **A4** `EVENT_TEXT` covers every event type; the fallback is words, never JSON. **A9** `CardRow.doing` line on running cards. **A12** a stage that ended with `ok:false` shows as failed.
+- **A10** `/api/board` caches each run's card rows by a cheap signature (state/event file stamps + process alive).
+- **B1** answering the last open question restarts the run (`answerAndResume`, server and CLI; `--no-resume` opts out).
+- **B2** the plan checker's style problems (slice, pattern, components, overlay, semantic) are warnings once the re-plans are used (`plan/warnings.json`, `plan.warnings` event); coverage, cards, cycles, overlap, budget and service rules still block.
+- **B3** decision: **the factory never merges into main by itself.** The Output tab shows "Not merged into main" and a **Merge into main** button (`POST /api/runs/:id/merge`, `src/status/merge.ts`): fast-forward only; refuses while the run is alive, when main moved, when another branch is checked out, or when tracked files are dirty.
+- **B5/B6** planner reads `map.md`; rule packs follow the target; login tests run in integration; the UI reviewer gets screenshots.
+
+**Not done:** A5 placeholder-path markers, A6 clickable chips, A7 Multica-style timeline, A8 more card detail, A11 Overview/Details in shadcn + a Report tab (the legacy views still show raw JSON), per-card Stop/Retry, C (event day). B4: run 5 reached deploy and watch on free models only, but the sealed API tests fail 0/4 (see `docs/REHEARSAL_LOG.md`: the spec invented a bare-array response where the real route returns `{ items: [...] }`); next: give the spec writer the existing route's response shape and let the judge raise a question when a draft contradicts the repo.
+
 ## Darshan's session notes (branch `finish-wiring`; Claude Code; free keys only, nothing here costs money)
 
 Potato and Sunset are off on this machine (no credentials). The dashboard is the shadcn workspace UI (a restyle done in this session was dropped in the merge).

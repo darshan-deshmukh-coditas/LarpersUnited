@@ -12,6 +12,8 @@ import { mask } from "../context/truncate.js";
 import { RunIndex } from "../core/run-index.js";
 import { RunStore, runsDir } from "../core/run-store.js";
 import type { Card, CardState, FactoryEvent, Question, RunState, StationName } from "../core/schemas.js";
+import { activityOf, type ActivityView } from "./activity.js";
+import { cardOutput, type CardOutput } from "./output.js";
 import {
   RUN_REPORT_FILE,
   criteriaStatus,
@@ -229,6 +231,10 @@ const FAIL_TYPES = new Set([
 ]);
 const WARN_TYPES = new Set(["watch.problem", "deploy.rolled_back", "acceptance.gaps", "plan.rejected"]);
 
+/** A station that ended with `ok:false` (it stopped the run) or crashed. */
+const stoppedTheRun = (event: FactoryEvent): boolean =>
+  event.type === "station.error" || (event.type === "station.end" && obj(event.data).ok === false);
+
 const obj = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -333,7 +339,7 @@ export function stageViews(state: RunState, events: FactoryEvent[], lifecycle: L
     let status: StageStatus = "pending";
     if (list.length > 0) {
       status = "done";
-      if (lastEvent && FAIL_TYPES.has(lastEvent.type)) status = "failed";
+      if (lastEvent && (FAIL_TYPES.has(lastEvent.type) || stoppedTheRun(lastEvent))) status = "failed";
       else if (list.some((e) => WARN_TYPES.has(e.type)) && lastEvent && WARN_TYPES.has(lastEvent.type))
         status = "warn";
       if (stage.id === latest && live) status = "active";
@@ -713,6 +719,42 @@ export interface CardRow {
   findings: { blocker: number; major: number; minor: number };
   /** Time of the card's last event: the board shows it as "2m ago". */
   updatedAt?: string;
+  /** What a building or review card is doing right now, from its last event ("Attempt 2 started on glm-5.3"). */
+  doing?: string;
+}
+
+const modelName = (ref: string): string => (ref.split("@")[0] ?? ref).split("/").at(-1) ?? ref;
+
+/** One plain line for what a card is doing, from its own newest event; undefined when nothing says. */
+export function nowDoing(own: FactoryEvent[]): string | undefined {
+  const e = own.findLast((x) => x.type !== "model.call");
+  if (!e) return undefined;
+  const d = obj(e.data);
+  const model = str(d.model);
+  const on = model === undefined ? "" : ` on ${modelName(model)}`;
+  switch (e.type) {
+    case "model.start":
+      return `${e.station === "review" ? "Reviewer reading" : "Coder editing"}${on}`;
+    case "card.start":
+    case "queue.start":
+      return "Picked up from the queue";
+    case "card.rung":
+      return `Moving to rung ${String(numOr(d.rung) ?? "")}${on}`.trim();
+    case "card.attempt":
+      return `Attempt ${String(numOr(d.attempt) ?? "")} started${on}`;
+    case "card.gate.pass":
+    case "gate.pass":
+      return `Passed ${str(d.gate) ?? "a check"}; running the next one`;
+    case "card.gate.fail":
+    case "gate.fail":
+      return `Failed ${str(d.gate) ?? "a check"}; preparing the next attempt`;
+    case "card.note":
+      return "Wrote a failure note for the next attempt";
+    case "card.reset":
+      return "Reset to try again";
+    default:
+      return e.type.startsWith("review.") ? "Being reviewed" : undefined;
+  }
 }
 
 export function cardRows(
@@ -745,6 +787,7 @@ export function cardRows(
     }
     const origin = origins.get(id);
     const updatedAt = own.at(-1)?.ts;
+    const doing = cs.status === "building" || cs.status === "review" ? nowDoing(own) : undefined;
     return {
       id,
       title: card?.title ?? id,
@@ -764,6 +807,7 @@ export function cardRows(
       tokens: mine.reduce((n, c) => n + c.tokensIn + c.tokensOut, 0),
       findings,
       ...(updatedAt === undefined ? {} : { updatedAt }),
+      ...(doing === undefined ? {} : { doing }),
     };
   });
 }
@@ -939,6 +983,8 @@ export interface RunDetail {
   lifecycle: Lifecycle;
   canResume: boolean;
   process?: ProcessInfo;
+  /** What is happening right now: working (agent, model, seconds), waiting, stopped (why) or done. */
+  activity: ActivityView;
   headline: string;
   progress: number;
   stage?: StageId;
@@ -1058,6 +1104,7 @@ export function runDetail(store: RunStore, options: ViewOptions = {}): RunDetail
       lifecycle === "stalled" ||
       (lifecycle === "waiting" && !proc?.alive),
     ...(proc ? { process: proc } : {}),
+    activity: activityOf({ state, events, lifecycle, now, step: stage?.plain }),
     headline: headlineOf(stage, state, lifecycle),
     progress: progressOf(stages, state, lifecycle),
     ...(stage ? { stage: stage.id } : {}),
@@ -1111,6 +1158,8 @@ export interface CardDetail {
   calls: CallRow[];
   notes: ReviewNote[];
   questions: QuestionView[];
+  /** The card's commit as a pull-request card: subject, files, +/- and the patch. */
+  output?: CardOutput;
 }
 
 export function cardDetail(store: RunStore, cardId: string): CardDetail | undefined {
@@ -1124,6 +1173,7 @@ export function cardDetail(store: RunStore, cardId: string): CardDetail | undefi
   if (!row) return undefined;
   const card = cards.get(cardId);
   const cs = state.cards[cardId];
+  const output = row.commit === undefined ? undefined : cardOutput(store.target, row.commit);
   return {
     ...(card ? { card } : {}),
     row,
@@ -1136,6 +1186,7 @@ export function cardDetail(store: RunStore, cardId: string): CardDetail | undefi
     calls: calls.filter((c) => c.cardId === cardId),
     notes: readReviewNotes(store.dir).filter((n) => n.cardId === cardId),
     questions: questionViews(state).filter((q) => q.cardId === cardId || q.blocks.includes(cardId)),
+    ...(output ? { output } : {}),
   };
 }
 

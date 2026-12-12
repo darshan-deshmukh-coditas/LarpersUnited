@@ -12,12 +12,14 @@ import type { FakeLlm } from "./fake-llm.js";
 /** Collects what the router logs. */
 export class MemoryLog implements RouterLog {
   readonly calls: UsageRecord[] = [];
+  /** Every event except `model.start`, which has its own list so the order of the rest stays readable. */
   readonly events: RouterEvent[] = [];
+  readonly starts: RouterEvent[] = [];
   call(record: UsageRecord): void {
     this.calls.push(record);
   }
   event(event: RouterEvent): void {
-    this.events.push(event);
+    (event.type === "model.start" ? this.starts : this.events).push(event);
   }
   readonly raws: { name: string; text: string }[] = [];
   raw(name: string, text: string): void {

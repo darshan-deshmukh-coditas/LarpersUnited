@@ -167,6 +167,23 @@ describe("plan station (M07.05, M07.08)", () => {
     expect(readdirSync(path.join(f.store.dir, "cards"))).toEqual([]);
   });
 
+  it("accepts a plan whose only problems are style problems, as warnings, once the re-plans are used", async () => {
+    const f = await setup();
+    // The depth card outranks the thin slice: a style problem ("slice"), never fixed by this planner.
+    const styled = json({ cards: [slice(), depth({ priority: 500 })] });
+    f.llm.script("a1", styled, styled);
+    const result = await station(f).run(f.ctx);
+    expect(result.ok, result.note).toBe(true);
+    expect(result.note).toContain("1 warning(s)");
+    expect(f.llm.requestsFor("a1")).toHaveLength(2); // it still re-planned once with the problem as a hint
+    expect(cardsOf(f)).toHaveLength(2);
+    const warnings = JSON.parse(
+      readFileSync(path.join(f.store.dir, "plan", "warnings.json"), "utf8"),
+    ) as string[];
+    expect(warnings.join("\n")).toContain("thin slice must have a higher priority");
+    expect(f.events.tail(50).map((e) => e.type)).toContain("plan.warnings");
+  });
+
   it("M07.T20 passes when the second plan fixes the problems", async () => {
     const f = await setup();
     f.llm.script(

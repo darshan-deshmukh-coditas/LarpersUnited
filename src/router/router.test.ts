@@ -26,6 +26,17 @@ describe("call with fallback", () => {
     expect(llm.requestsFor("a1")[0]?.headers["authorization"]).toBe("Bearer key-a-secret-value");
   });
 
+  it("emits model.start before each call, naming the model and the pool", async () => {
+    const { router, log } = makeRouter(llm);
+    llm.script("a1", { fault: "429" }).script("b1", { content: "from b" });
+    await router.call(base);
+    expect(log.starts.map((e) => e.data)).toEqual([
+      { model: "a1@pa", provider: "pa", pool: "think-M" },
+      { model: "b1@pb", provider: "pb", pool: "think-M" },
+    ]);
+    expect(log.starts[0]).toMatchObject({ type: "model.start", station: "build", cardId: "C1" });
+  });
+
   it("M02.T10: a 429 falls through to the next model with model.429 and model.fallback events", async () => {
     const { router, log } = makeRouter(llm);
     llm.script("a1", { fault: "429" }).script("b1", { content: "from b" });

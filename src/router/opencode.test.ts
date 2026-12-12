@@ -63,6 +63,14 @@ describe("runOpenCode (M02.T18)", () => {
       ...base(),
       usage: { log, station: "build", cardId: "C1", provider: "opencode-zen" },
     });
+    expect(log.starts).toEqual([
+      {
+        type: "model.start",
+        station: "build",
+        cardId: "C1",
+        data: { model: base().model, provider: "opencode-zen" },
+      },
+    ]);
     expect(log.calls).toHaveLength(1);
     expect(log.calls[0]).toMatchObject({
       station: "build",

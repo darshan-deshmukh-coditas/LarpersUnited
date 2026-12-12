@@ -132,6 +132,7 @@ describe("M13.T14 read-only dashboard API", () => {
       "/api/questions",
       "/api/cards/C02",
       "/api/envelopes",
+      "/api/output",
       "/api/logs/services.json",
       "/api/stages",
       "/api/health",

@@ -165,6 +165,42 @@ export function answer(store: RunStore, input: unknown): { questionId: string; r
   }
 }
 
+export interface AnswerResult {
+  questionId: string;
+  requeued: string[];
+  /** True when the answer restarted the run. */
+  resumed: boolean;
+  pid?: number;
+  /** Why the run was not restarted, when it was not and the reason is worth showing. */
+  note?: string;
+}
+
+/**
+ * Answer a question and, when that was the last open one, start the run again.
+ *
+ * A run process exits when it asks a question or a step is blocked, and nothing used to start it again: the
+ * answer was saved and the run sat there. It is restarted only when no other question is open, the run is not
+ * finished, and its process is not alive. `busy` names a reason not to start it (another run on the same
+ * project is live); the answer is kept either way.
+ */
+export function answerAndResume(
+  store: RunStore,
+  input: unknown,
+  deps: ActionDeps,
+  busy?: () => string | undefined,
+): AnswerResult {
+  const answered = answer(store, input);
+  const state = store.loadState();
+  const open = state.questions.filter((q) => q.answer === undefined).length;
+  if (open > 0) return { ...answered, resumed: false, note: `${String(open)} question(s) still open` };
+  if (state.station === "done") return { ...answered, resumed: false };
+  if (readProcess(store.dir, deps.isAlive)?.alive) return { ...answered, resumed: false };
+  const reason = busy?.();
+  if (reason !== undefined) return { ...answered, resumed: false, note: reason };
+  const { pid } = launch(store, "resume", deps);
+  return { ...answered, resumed: true, ...(pid === undefined ? {} : { pid }) };
+}
+
 /** `factory resume <runId>`: refused while the run's process is alive or the run is done. */
 export function resume(
   store: RunStore,
