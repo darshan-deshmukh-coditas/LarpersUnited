@@ -440,7 +440,9 @@ export async function collect(options: Options): Promise<Check[]> {
           status: "warn",
           detail:
             `SINGLE: ${single.ref} in every pool (format ${single.format}` +
-            `${single.baseUrl ? ", provider built from FACTORY_SINGLE_BASE_URL" : ", provider from models.yaml"}` +
+            (single.baseUrl
+              ? ", provider built from FACTORY_SINGLE_BASE_URL"
+              : ", provider from models.yaml") +
             `, key ${single.keyEnv}; same-family review ${single.allowSameFamilyReview ? "on" : "OFF"}` +
             `, mark-down ${single.noMarkdown ? "off (retry with backoff)" : "ON"})`,
           fix: "no fallback model: run `npm run doctor -- --probe`; set FACTORY_MODEL_MODE=multi to go back",
@@ -452,7 +454,8 @@ export async function collect(options: Options): Promise<Check[]> {
       group: G,
       name: "single-model family rule",
       status: "fail",
-      detail: "FACTORY_SINGLE_ALLOW_SAME_FAMILY_REVIEW=0 with one model: no reviewer or test author can be picked",
+      detail:
+        "FACTORY_SINGLE_ALLOW_SAME_FAMILY_REVIEW=0 with one model: no reviewer or test author can be picked",
       fix: "set FACTORY_SINGLE_ALLOW_SAME_FAMILY_REVIEW=1",
     });
   }
@@ -813,7 +816,12 @@ export async function collect(options: Options): Promise<Check[]> {
         });
         const text = reply.content.trim().replace(/^```[a-z]*\s*\n?|\n?```$/g, "");
         const parsed = JSON.parse(text) as { ok?: unknown };
-        add({ group: G, name: "single model: JSON output", status: parsed.ok === true ? "ok" : "warn", detail: `${String(reply.ms)} ms: ${text.slice(0, 80)}` });
+        add({
+          group: G,
+          name: "single model: JSON output",
+          status: parsed.ok === true ? "ok" : "warn",
+          detail: `${String(reply.ms)} ms: ${text.slice(0, 80)}`,
+        });
       } catch (error) {
         add({
           group: G,
@@ -824,19 +832,26 @@ export async function collect(options: Options): Promise<Check[]> {
         });
       }
       // Coder path: OpenCode needs an inline OpenAI-compatible provider for this model.
-      const { openCodeConfig } = await importDist<typeof import("../src/router/opencode-config.js")>(
-        "router/opencode-config.js",
-      );
+      const { openCodeConfig } =
+        await importDist<typeof import("../src/router/opencode-config.js")>("router/opencode-config.js");
       const provider = registry.provider(registry.single.provider);
       const declared = openCodeConfig(registry, cfg.env)?.includes(`"${registry.single.id}"`) === true;
       add(
         provider.opencode !== undefined || declared
-          ? { group: G, name: "single model: coder path (OpenCode)", status: "ok", detail: `${ref} is declared for OpenCode` }
+          ? {
+              group: G,
+              name: "single model: coder path (OpenCode)",
+              status: "ok",
+              detail: `${ref} is declared for OpenCode`,
+            }
           : {
               group: G,
               name: "single model: coder path (OpenCode)",
               status: "fail",
-              detail: provider.api !== undefined ? "custom api format: OpenCode cannot call it" : `${provider.keyEnv} not set`,
+              detail:
+                provider.api !== undefined
+                  ? "custom api format: OpenCode cannot call it"
+                  : `${provider.keyEnv} not set`,
               fix: "use an OpenAI-compatible endpoint (FACTORY_SINGLE_FORMAT=openai + FACTORY_SINGLE_BASE_URL) and set the key",
             },
       );

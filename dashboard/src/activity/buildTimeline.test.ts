@@ -29,7 +29,12 @@ describe("buildTimeline", () => {
     const items = buildTimeline([
       ev("card.start"),
       ev("card.attempt"),
-      ev("gate.fail", { gate: "run-checks", headline: "run-checks: test failed: npm test failed", passing: 2, total: 5 }),
+      ev("gate.fail", {
+        gate: "run-checks",
+        headline: "run-checks: test failed: npm test failed",
+        passing: 2,
+        total: 5,
+      }),
       ev("card.note"),
       ev("card.reset"),
       ev("card.attempt"),

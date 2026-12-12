@@ -6,7 +6,13 @@ import { managerFixture, type ManagerFixture } from "../../../test/support/manag
 import { fixtureSpecText } from "../../../test/support/problem-fixture.js";
 import { readManifest, removeVault, vaultDir } from "../../gates/sealed-tests.js";
 import { NoModelAvailable, type Router } from "../../router/router.js";
-import { createTestAuthorStation, isExportedData, loadAuthorPrompt, NO_DISTINCT_FAMILY, publicContracts } from "./station.js";
+import {
+  createTestAuthorStation,
+  isExportedData,
+  loadAuthorPrompt,
+  NO_DISTINCT_FAMILY,
+  publicContracts,
+} from "./station.js";
 
 const json = (value: unknown): { content: string } => ({ content: JSON.stringify(value) });
 

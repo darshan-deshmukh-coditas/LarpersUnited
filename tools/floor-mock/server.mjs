@@ -34,13 +34,22 @@ mkdirSync(OUT, { recursive: true });
 // Words that must never leave the factory. Base64 so this file does not contain them.
 const LEAK_WORDS = [
   ...["Y29kaXRhcw==", "Y29kaXNvYw=="].map((b) => Buffer.from(b, "base64").toString("utf8")),
-  ...(process.env.MOCK_LEAK_WORDS ?? "").split(",").map((w) => w.trim()).filter(Boolean),
+  ...(process.env.MOCK_LEAK_WORDS ?? "")
+    .split(",")
+    .map((w) => w.trim())
+    .filter(Boolean),
 ];
 const LEAK_PATTERNS = [
-  { name: "word", re: new RegExp(LEAK_WORDS.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "i") },
+  {
+    name: "word",
+    re: new RegExp(LEAK_WORDS.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "i"),
+  },
   { name: "email", re: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/ },
   { name: "github token", re: /\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}/ },
-  { name: "api key", re: /\bsk-[A-Za-z0-9_-]{16,}|\bnvapi-[A-Za-z0-9_-]{20,}|\bgsk_[A-Za-z0-9]{20,}|\bAIza[0-9A-Za-z_-]{30,}|\bllm_[A-Za-z0-9_-]{12,}/ },
+  {
+    name: "api key",
+    re: /\bsk-[A-Za-z0-9_-]{16,}|\bnvapi-[A-Za-z0-9_-]{20,}|\bgsk_[A-Za-z0-9]{20,}|\bAIza[0-9A-Za-z_-]{30,}|\bllm_[A-Za-z0-9_-]{12,}/,
+  },
   { name: "bearer", re: /\bBearer\s+[A-Za-z0-9\-._~+/]{12,}/i },
   { name: "jwt", re: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\./ },
 ];
@@ -93,7 +102,14 @@ function save(file, item) {
 }
 
 const time = () => new Date().toLocaleTimeString("en-GB", { hour12: false });
-const c = { red: "\x1b[31m", green: "\x1b[32m", yellow: "\x1b[33m", cyan: "\x1b[36m", dim: "\x1b[2m", off: "\x1b[0m" };
+const c = {
+  red: "\x1b[31m",
+  green: "\x1b[32m",
+  yellow: "\x1b[33m",
+  cyan: "\x1b[36m",
+  dim: "\x1b[2m",
+  off: "\x1b[0m",
+};
 
 function validate(body) {
   const problems = [];
@@ -102,21 +118,38 @@ function validate(body) {
     if (!Array.isArray(body.stages) || body.stages.length < 1 || body.stages.length > 20)
       problems.push("stages: 1 to 20 names");
     else {
-      if (body.stages.some((s) => typeof s !== "string" || s.length > 30)) problems.push("stages: each up to 30 characters");
-      if (new Set(body.stages.map((s) => String(s).toLowerCase())).size !== body.stages.length) problems.push("stages: no repeats");
+      if (body.stages.some((s) => typeof s !== "string" || s.length > 30))
+        problems.push("stages: each up to 30 characters");
+      if (new Set(body.stages.map((s) => String(s).toLowerCase())).size !== body.stages.length)
+        problems.push("stages: no repeats");
     }
   }
   const stages = body.stages ?? team.stages;
-  if (body.stage !== undefined && !stages.map((s) => s.toLowerCase()).includes(String(body.stage).toLowerCase()))
+  if (
+    body.stage !== undefined &&
+    !stages.map((s) => s.toLowerCase()).includes(String(body.stage).toLowerCase())
+  )
     problems.push(`stage "${body.stage}" is not in your stages`);
-  if (body.status !== undefined && !STATUSES.includes(body.status)) problems.push(`status must be one of ${STATUSES.join(", ")}`);
+  if (body.status !== undefined && !STATUSES.includes(body.status))
+    problems.push(`status must be one of ${STATUSES.join(", ")}`);
   if (body.now !== undefined && String(body.now).length > 200) problems.push("now: max 200 characters");
   if (body.links && Object.keys(body.links).length > 5) problems.push("links: up to 5");
   return problems;
 }
 
 function apply(body) {
-  for (const key of ["stages", "stage", "status", "now", "progress", "tests", "agents_active", "human_interventions", "links", "usage"]) {
+  for (const key of [
+    "stages",
+    "stage",
+    "status",
+    "now",
+    "progress",
+    "tests",
+    "agents_active",
+    "human_interventions",
+    "links",
+    "usage",
+  ]) {
     if (body[key] !== undefined) team[key] = body[key];
   }
   if (body.type === "done") {
@@ -194,7 +227,13 @@ async function onEvent(req, res) {
       (problems.length ? `\n    ${c.red}problems: ${problems.join("; ")}${c.off}` : "") +
       (leaked.length ? `\n    ${c.red}LEAK: ${leaked.join(", ")}${c.off}` : ""),
   );
-  return send(res, item.code, { ok: problems.length === 0, stage: team.stage, status: team.status, stages: team.stages, problems });
+  return send(res, item.code, {
+    ok: problems.length === 0,
+    stage: team.stage,
+    status: team.status,
+    stages: team.stages,
+    problems,
+  });
 }
 
 async function onLogs(req, res) {
@@ -226,9 +265,14 @@ async function onLogs(req, res) {
     push(logs, item);
     save("logs.jsonl", item);
     broadcast("log", item);
-    if (item.leaked.length) console.log(`${c.red}${time()} LEAK in log line ${line.seq ?? ""} (${line.kind ?? ""}): ${item.leaked.join(", ")}${c.off}`);
+    if (item.leaked.length)
+      console.log(
+        `${c.red}${time()} LEAK in log line ${line.seq ?? ""} (${line.kind ?? ""}): ${item.leaked.join(", ")}${c.off}`,
+      );
   }
-  console.log(`${c.dim}${time()} 200 /logs      ${lines.length} log line(s)  last: ${lines.at(-1)?.kind ?? ""} ${String(lines.at(-1)?.msg ?? "").slice(0, 80)}${c.off}`);
+  console.log(
+    `${c.dim}${time()} 200 /logs      ${lines.length} log line(s)  last: ${lines.at(-1)?.kind ?? ""} ${String(lines.at(-1)?.msg ?? "").slice(0, 80)}${c.off}`,
+  );
   return send(res, 200, { ok: true, received: lines.length });
 }
 
@@ -261,10 +305,17 @@ const server = createServer((req, res) => {
   if (req.method === "POST" && url.pathname === "/v1/events") return void onEvent(req, res);
   if (req.method === "POST" && url.pathname === "/logs") return void onLogs(req, res);
   if (req.method === "POST" && url.pathname === "/watchdog") return void onWatchdog(req, res);
-  if (req.method === "GET" && url.pathname === "/api/state") return send(res, 200, { team, events, logs: logs.slice(-500), checks });
+  if (req.method === "GET" && url.pathname === "/api/state")
+    return send(res, 200, { team, events, logs: logs.slice(-500), checks });
   if (req.method === "GET" && url.pathname === "/stream") {
-    res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
-    res.write(`event: init\ndata: ${JSON.stringify({ team, events: events.slice(-300), logs: logs.slice(-500), checks: checks.slice(-100) })}\n\n`);
+    res.writeHead(200, {
+      "content-type": "text/event-stream",
+      "cache-control": "no-cache",
+      connection: "keep-alive",
+    });
+    res.write(
+      `event: init\ndata: ${JSON.stringify({ team, events: events.slice(-300), logs: logs.slice(-500), checks: checks.slice(-100) })}\n\n`,
+    );
     clients.add(res);
     req.on("close", () => clients.delete(res));
     return;

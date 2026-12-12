@@ -19,4 +19,10 @@ export {
   type PullResult,
   type SyncResult,
 } from "./repo.js";
-export { openPullRequest, ghAvailable, type GhDeps, type PullRequestInput, type PullRequestResult } from "./pr.js";
+export {
+  openPullRequest,
+  ghAvailable,
+  type GhDeps,
+  type PullRequestInput,
+  type PullRequestResult,
+} from "./pr.js";

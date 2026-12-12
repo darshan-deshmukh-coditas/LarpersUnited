@@ -124,10 +124,14 @@ export async function draftSpec(
   const base = { pool: SPEC_POOL, station: "specify" as const, messages, schema: SpecDocSchema };
   let result;
   try {
-    result = await withModelRetry(() => ctx.router.call({
-      ...base,
-      ...(options.notFamily === undefined ? {} : { notFamily: options.notFamily }),
-    }), options.notFamily === undefined ? { label: "spec-writer", station: "specify" } : { tries: 1 });
+    result = await withModelRetry(
+      () =>
+        ctx.router.call({
+          ...base,
+          ...(options.notFamily === undefined ? {} : { notFamily: options.notFamily }),
+        }),
+      options.notFamily === undefined ? { label: "spec-writer", station: "specify" } : { tries: 1 },
+    );
   } catch (error) {
     if (options.notFamily === undefined || !(error instanceof NoModelAvailable)) throw error;
     result = await withModelRetry(() => ctx.router.call(base), { label: "spec-writer", station: "specify" });
@@ -152,32 +156,36 @@ export async function judgeSpec(
   repoSummary = "",
   problems: string[] = [],
 ): Promise<{ spec: SpecDoc; disagreements: Disagreement[]; model: string }> {
-  const result = await withModelRetry(() => ctx.router.call({
-    pool: SPEC_POOL,
-    station: "specify",
-    schema: JudgeOutputSchema,
-    messages: [
-      { role: "system", content: loadPrompt("spec-judge.md") },
-      {
-        role: "user",
-        content: [
-          section("PROBLEM", problem),
-          section("REPO SUMMARY", repoSummary),
-          ...drafts.map((d, i) =>
-            section(`DRAFT ${String.fromCharCode(65 + i)}`, JSON.stringify(d, null, 2)),
-          ),
-          ...(problems.length > 0
-            ? [
-                section(
-                  "MISSING",
-                  `Your last answer had these problems. Fix them:\n- ${problems.join("\n- ")}`,
-                ),
-              ]
-            : []),
-        ].join("\n\n"),
-      },
-    ],
-  }), { label: "spec-judge", station: "specify" });
+  const result = await withModelRetry(
+    () =>
+      ctx.router.call({
+        pool: SPEC_POOL,
+        station: "specify",
+        schema: JudgeOutputSchema,
+        messages: [
+          { role: "system", content: loadPrompt("spec-judge.md") },
+          {
+            role: "user",
+            content: [
+              section("PROBLEM", problem),
+              section("REPO SUMMARY", repoSummary),
+              ...drafts.map((d, i) =>
+                section(`DRAFT ${String.fromCharCode(65 + i)}`, JSON.stringify(d, null, 2)),
+              ),
+              ...(problems.length > 0
+                ? [
+                    section(
+                      "MISSING",
+                      `Your last answer had these problems. Fix them:\n- ${problems.join("\n- ")}`,
+                    ),
+                  ]
+                : []),
+            ].join("\n\n"),
+          },
+        ],
+      }),
+    { label: "spec-judge", station: "specify" },
+  );
   const { spec, disagreements } = result.output;
   save(
     ctx,
@@ -379,7 +387,12 @@ export async function amendSpec(ctx: AgentContext, spec: SpecDoc, text: string):
             section("SPEC", renderSpecMd(spec)),
             section("CHANGE", text),
             ...(problems.length > 0
-              ? [section("MISSING", `Your last answer had these problems. Fix them:\n- ${problems.join("\n- ")}`)]
+              ? [
+                  section(
+                    "MISSING",
+                    `Your last answer had these problems. Fix them:\n- ${problems.join("\n- ")}`,
+                  ),
+                ]
               : []),
           ].join("\n\n"),
         },

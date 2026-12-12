@@ -296,7 +296,12 @@ export class Router {
         if (single && error.kind !== "bad-request" && singleRetries < SINGLE_RETRY_DELAYS_MS.length) {
           const wait = (SINGLE_RETRY_DELAYS_MS[singleRetries] ?? 0) * (error.kind === "rate" ? 2 : 1);
           singleRetries += 1;
-          this.emit(options, "model.retry", { model: model.ref, reason: error.kind, waitMs: wait, attempt: singleRetries });
+          this.emit(options, "model.retry", {
+            model: model.ref,
+            reason: error.kind,
+            waitMs: wait,
+            attempt: singleRetries,
+          });
           failures.push({ model: model.ref, reason: `${error.kind}: ${error.message}` });
           await this.sleep(wait);
           tried.delete(model.ref);
@@ -406,8 +411,11 @@ export class Router {
         tokensOut: 0,
         ms: Date.now() - started,
         status: error instanceof ModelCallError ? error.kind : "error",
-        error: error instanceof Error ? `${error.message}
-${error.stack ?? ""}` : String(error),
+        error:
+          error instanceof Error
+            ? `${error.message}
+${error.stack ?? ""}`
+            : String(error),
         timeoutMs: options.timeoutMs ?? this.timeoutMs,
       });
       throw error;

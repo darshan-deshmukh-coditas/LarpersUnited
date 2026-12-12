@@ -30,14 +30,18 @@ describe("redact", () => {
   });
 
   it("removes user:pass from any URL", () => {
-    expect(redact("clone https://alice:hunter2@github.com/o/r.git")).toBe("clone https://***@github.com/o/r.git");
+    expect(redact("clone https://alice:hunter2@github.com/o/r.git")).toBe(
+      "clone https://***@github.com/o/r.git",
+    );
     expect(redact("http://bob:p%40ss@example.com/x")).toBe("http://***@example.com/x");
     expect(redact("ssh://git:pw@host/repo")).toBe("ssh://***@host/repo");
   });
 
   it("removes a bare token used as the URL user", () => {
     expect(redact(`https://${classic}@github.com/o/r`)).toBe("https://***@github.com/o/r");
-    expect(redact(`https://abcdefghijklmnopqrstuvwxyz0123456789@github.com/o/r`)).toBe("https://***@github.com/o/r");
+    expect(redact(`https://abcdefghijklmnopqrstuvwxyz0123456789@github.com/o/r`)).toBe(
+      "https://***@github.com/o/r",
+    );
   });
 
   it("removes authorization headers", () => {
@@ -47,7 +51,9 @@ describe("redact", () => {
 
   it("removes the literal GH_TOKEN value whatever its shape", () => {
     process.env.GH_TOKEN = "weird-token-shape-42";
-    expect(redact("auth failed for weird-token-shape-42 twice: weird-token-shape-42")).toBe("auth failed for *** twice: ***");
+    expect(redact("auth failed for weird-token-shape-42 twice: weird-token-shape-42")).toBe(
+      "auth failed for *** twice: ***",
+    );
   });
 
   it("removes every occurrence and leaves plain text alone", () => {

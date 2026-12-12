@@ -81,6 +81,8 @@ export class Dispatcher {
         do {
           this.again = false;
           await this.pass();
+          // pass() awaits, and a tick() call meanwhile sets `again`; TS cannot see that.
+          // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
         } while (this.again);
       } finally {
         this.ticking = undefined;
@@ -120,7 +122,8 @@ export class Dispatcher {
   /** The run going on a project now: a running task's run, else any indexed run on it with a live process. */
   liveRunId(project: Project, tasks: Task[] = new TaskStore(project.target).list()): string | undefined {
     for (const task of tasks) {
-      if (task.status === "running" && task.runId && this.runIsLive(project.target, task.runId)) return task.runId;
+      if (task.status === "running" && task.runId && this.runIsLive(project.target, task.runId))
+        return task.runId;
     }
     let entries: { runId: string; target: string }[] = [];
     try {
@@ -130,7 +133,8 @@ export class Dispatcher {
     }
     const key = targetKey(project.target);
     for (const entry of [...entries].reverse()) {
-      if (targetKey(entry.target) === key && this.runIsLive(project.target, entry.runId, false)) return entry.runId;
+      if (targetKey(entry.target) === key && this.runIsLive(project.target, entry.runId, false))
+        return entry.runId;
     }
     return undefined;
   }
@@ -174,7 +178,11 @@ export class Dispatcher {
     if (project.repoUrl === undefined) return;
     let commits = 0;
     try {
-      commits = (this.deps.commitsOf ?? ((t, r, d) => runOutput(t, r, d).commits.length))(project.target, runId, run.dir);
+      commits = (this.deps.commitsOf ?? ((t, r, d) => runOutput(t, r, d).commits.length))(
+        project.target,
+        runId,
+        run.dir,
+      );
     } catch {
       commits = 0;
     }

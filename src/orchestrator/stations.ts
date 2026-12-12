@@ -256,7 +256,9 @@ export function buildStationList(cfg: FactoryConfig, deps: LineDeps): LineStatio
     const intake = intakeFor(ctx);
     if (!intake.busy()) return undefined;
     if (phaseOf(ctx) === "freeze") {
-      await intake.drain().then((cards) => dropChangeCards(ctx, cards));
+      await intake.drain().then((cards) => {
+        dropChangeCards(ctx, cards);
+      });
       intake.rejectPending("freeze: the run clock froze, no new cards start");
       return undefined;
     }
@@ -273,7 +275,11 @@ export function buildStationList(cfg: FactoryConfig, deps: LineDeps): LineStatio
       runId: ctx.store.runId,
       station: "build",
       type: "line.loop",
-      data: { round: loops.count + 1, why: `change requests: ${String(cards.length)} card(s)`, changes: true },
+      data: {
+        round: loops.count + 1,
+        why: `change requests: ${String(cards.length)} card(s)`,
+        changes: true,
+      },
     });
     return { ok: true, next: "build", note: `${String(cards.length)} change card(s) queued` };
   };
@@ -339,71 +345,87 @@ export function buildStationList(cfg: FactoryConfig, deps: LineDeps): LineStatio
         note: `${String(result.committed.length)} committed, ${String(result.parked.length)} parked${result.froze ? " (frozen)" : ""}`,
       };
     }),
-    station("test", ["integration"], withChanges(async (ctx) => {
-      const result = await deps.integration.run(ctx);
-      const failures = result.failures ?? [];
-      const regressionRed = failures.some((f) => f.source === "regression");
-      const sealedCriteria = [
-        ...new Set(
-          failures
-            .filter((f) => f.source === "sealed")
-            .flatMap((f) => (f as { criteria?: string[] }).criteria ?? []),
-        ),
-      ];
-      ctx.store.writeText(FAILING_FILE, `${JSON.stringify(sealedCriteria)}\n`);
-      const tests = result.counts?.now;
-      if (failures.length === 0 && result.ok) {
-        setGate(ctx, INTEGRATION_CHECK, true, undefined, tests);
-        return { ok: true, note: result.note ?? "integration green" };
-      }
-      if (result.cards.length === 0 && !result.ok && result.next === undefined) {
-        setGate(ctx, INTEGRATION_CHECK, false, result.note, tests);
-        return { ok: false, note: result.note ?? "integration blocked" };
-      }
-      if (mayLoop(ctx, `integration: ${String(failures.length)} failure(s)`)) {
-        queueCards(ctx, result.cards);
-        return { ok: true, next: "build", note: result.note ?? "fix cards queued" };
-      }
-      // No more rounds: ship what is green. Sealed failures are criteria "not done".
-      dropCards(ctx, result.cards, "no fix rounds left");
-      setGate(ctx, INTEGRATION_CHECK, !regressionRed, result.note, tests);
-      return regressionRed
-        ? { ok: false, note: `regression still red after the last fix round: ${result.note ?? ""}` }
-        : { ok: true, note: `shipping without ${sealedCriteria.join(", ") || "nothing"}` };
-    })),
-    station("review", ["acceptance"], withChanges(async (ctx) => {
-      const result = await deps.acceptance.run(ctx);
-      // M11 returns `ok: false` with fix cards for gaps; `ok: false` with none means it was blocked.
-      if (!result.ok && result.cards.length === 0)
-        return { ok: false, note: result.note ?? "acceptance blocked" };
-      if (result.cards.length > 0 && mayLoop(ctx, `acceptance: ${String(result.gaps.length)} gap(s)`)) {
-        queueCards(ctx, result.cards);
-        return {
-          ok: true,
-          next: "build",
-          note: `${String(result.cards.length)} fix card(s) for acceptance gaps`,
-        };
-      }
-      if (result.cards.length > 0) dropCards(ctx, result.cards, "no fix rounds left");
-      setGate(ctx, "acceptance", true);
-      return { ok: true, note: result.note ?? "acceptance done" };
-    })),
-    station("deploy", ["merge-gate", "deploy"], withChanges(async (ctx) => {
-      const gate = await deps.mergeGate.run(ctx);
-      if (!gate.ok) return { ok: false, note: gate.note ?? "merge gate failed" };
-      const deployed = await deps.deploy.run(ctx);
-      return fromRollback(ctx, deployed) ?? deployed;
-    })),
-    station("watch", [...(watchOn ? (["watch"] as const) : []), "report"], withChanges(async (ctx) => {
-      if (watchOn && phaseOf(ctx) !== "freeze") {
-        const watched = await deps.watch.run(ctx);
-        const looped = fromRollback(ctx, watched);
-        if (looped?.next !== undefined) return looped;
-        if (!looped && !watched.ok) return watched;
-      }
-      await deps.report(ctx.store);
-      return { ok: true, note: "RUN_REPORT.md written" };
-    })),
+    station(
+      "test",
+      ["integration"],
+      withChanges(async (ctx) => {
+        const result = await deps.integration.run(ctx);
+        const failures = result.failures ?? [];
+        const regressionRed = failures.some((f) => f.source === "regression");
+        const sealedCriteria = [
+          ...new Set(
+            failures
+              .filter((f) => f.source === "sealed")
+              .flatMap((f) => (f as { criteria?: string[] }).criteria ?? []),
+          ),
+        ];
+        ctx.store.writeText(FAILING_FILE, `${JSON.stringify(sealedCriteria)}\n`);
+        const tests = result.counts?.now;
+        if (failures.length === 0 && result.ok) {
+          setGate(ctx, INTEGRATION_CHECK, true, undefined, tests);
+          return { ok: true, note: result.note ?? "integration green" };
+        }
+        if (result.cards.length === 0 && !result.ok && result.next === undefined) {
+          setGate(ctx, INTEGRATION_CHECK, false, result.note, tests);
+          return { ok: false, note: result.note ?? "integration blocked" };
+        }
+        if (mayLoop(ctx, `integration: ${String(failures.length)} failure(s)`)) {
+          queueCards(ctx, result.cards);
+          return { ok: true, next: "build", note: result.note ?? "fix cards queued" };
+        }
+        // No more rounds: ship what is green. Sealed failures are criteria "not done".
+        dropCards(ctx, result.cards, "no fix rounds left");
+        setGate(ctx, INTEGRATION_CHECK, !regressionRed, result.note, tests);
+        return regressionRed
+          ? { ok: false, note: `regression still red after the last fix round: ${result.note ?? ""}` }
+          : { ok: true, note: `shipping without ${sealedCriteria.join(", ") || "nothing"}` };
+      }),
+    ),
+    station(
+      "review",
+      ["acceptance"],
+      withChanges(async (ctx) => {
+        const result = await deps.acceptance.run(ctx);
+        // M11 returns `ok: false` with fix cards for gaps; `ok: false` with none means it was blocked.
+        if (!result.ok && result.cards.length === 0)
+          return { ok: false, note: result.note ?? "acceptance blocked" };
+        if (result.cards.length > 0 && mayLoop(ctx, `acceptance: ${String(result.gaps.length)} gap(s)`)) {
+          queueCards(ctx, result.cards);
+          return {
+            ok: true,
+            next: "build",
+            note: `${String(result.cards.length)} fix card(s) for acceptance gaps`,
+          };
+        }
+        if (result.cards.length > 0) dropCards(ctx, result.cards, "no fix rounds left");
+        setGate(ctx, "acceptance", true);
+        return { ok: true, note: result.note ?? "acceptance done" };
+      }),
+    ),
+    station(
+      "deploy",
+      ["merge-gate", "deploy"],
+      withChanges(async (ctx) => {
+        const gate = await deps.mergeGate.run(ctx);
+        if (!gate.ok) return { ok: false, note: gate.note ?? "merge gate failed" };
+        const deployed = await deps.deploy.run(ctx);
+        return fromRollback(ctx, deployed) ?? deployed;
+      }),
+    ),
+    station(
+      "watch",
+      [...(watchOn ? (["watch"] as const) : []), "report"],
+      withChanges(async (ctx) => {
+        if (watchOn && phaseOf(ctx) !== "freeze") {
+          const watched = await deps.watch.run(ctx);
+          const looped = fromRollback(ctx, watched);
+          if (looped?.next !== undefined) return looped;
+          if (!looped && !watched.ok) return watched;
+        }
+        await deps.report(ctx.store);
+        return { ok: true, note: "RUN_REPORT.md written" };
+      }),
+    ),
   ];
   return list;
 }

@@ -41,7 +41,9 @@ describe("single-model mode: settings", () => {
   it("needs a model ref and refuses a bad mode or format", () => {
     expect(() => singleModelSettings({ FACTORY_MODEL_MODE: "single" })).toThrow(ModelsConfigError);
     expect(() => singleModelSettings({ FACTORY_MODEL_MODE: "solo" })).toThrow(ModelsConfigError);
-    expect(() => singleModelSettings({ ...singleEnv, FACTORY_SINGLE_FORMAT: "xml" })).toThrow(ModelsConfigError);
+    expect(() => singleModelSettings({ ...singleEnv, FACTORY_SINGLE_FORMAT: "xml" })).toThrow(
+      ModelsConfigError,
+    );
     expect(() => singleModelSettings({ ...singleEnv, FACTORY_SINGLE_MODEL: "no-provider" })).toThrow(
       ModelsConfigError,
     );
@@ -70,7 +72,8 @@ describe("single-model mode: settings", () => {
 describe("single-model mode: pool resolution", () => {
   it("puts the one model, with a provider built from env, in every pool", () => {
     const registry = parseModels(roster, singleEnv);
-    for (const name of POOL_NAMES) expect(registry.pool(name).map((m) => m.ref)).toEqual(["big-model-1@organiser"]);
+    for (const name of POOL_NAMES)
+      expect(registry.pool(name).map((m) => m.ref)).toEqual(["big-model-1@organiser"]);
     expect([...registry.providers.keys()]).toEqual(["organiser"]);
     expect(registry.provider("organiser")).toMatchObject({
       baseUrl: "https://llm.organiser.example/v1",
@@ -84,9 +87,9 @@ describe("single-model mode: pool resolution", () => {
     const registry = parseModels(roster, { FACTORY_MODEL_MODE: "single", FACTORY_SINGLE_MODEL: "a2@pa" });
     expect(registry.pool("review-M").map((m) => m.ref)).toEqual(["a2@pa"]);
     expect(registry.model("a2@pa").family).toBe("fam2");
-    expect(() => parseModels(roster, { FACTORY_MODEL_MODE: "single", FACTORY_SINGLE_MODEL: "x@nope" })).toThrow(
-      ModelsConfigError,
-    );
+    expect(() =>
+      parseModels(roster, { FACTORY_MODEL_MODE: "single", FACTORY_SINGLE_MODEL: "x@nope" }),
+    ).toThrow(ModelsConfigError);
   });
 
   it("custom format keeps the provider's api block; it must exist", () => {
@@ -97,16 +100,22 @@ describe("single-model mode: pool resolution", () => {
     });
     expect(registry.provider("org").api).toMatchObject({ path: "/generate" });
     expect(() =>
-      parseModels(roster, { FACTORY_MODEL_MODE: "single", FACTORY_SINGLE_MODEL: "a1@pa", FACTORY_SINGLE_FORMAT: "custom" }),
+      parseModels(roster, {
+        FACTORY_MODEL_MODE: "single",
+        FACTORY_SINGLE_MODEL: "a1@pa",
+        FACTORY_SINGLE_FORMAT: "custom",
+      }),
     ).toThrow(ModelsConfigError);
   });
 
   it("takes defaults from a `single:` block in models.yaml, activated only by the env mode", () => {
     const withBlock = { ...roster, single: { model: "a1@pa" } };
     expect(parseModels(withBlock, {}).single).toBeUndefined();
-    expect(parseModels(withBlock, { FACTORY_MODEL_MODE: "single" }).pool("fast").map((m) => m.ref)).toEqual([
-      "a1@pa",
-    ]);
+    expect(
+      parseModels(withBlock, { FACTORY_MODEL_MODE: "single" })
+        .pool("fast")
+        .map((m) => m.ref),
+    ).toEqual(["a1@pa"]);
   });
 
   it("declares the env-built provider for the OpenCode coder", () => {
@@ -129,12 +138,14 @@ describe("single-model mode: family rule", () => {
     expect(pick(single, budgets, "review-M", { notFamily: family })?.ref).toBe("big-model-1@organiser");
 
     const strict = parseModels(roster, { ...singleEnv, FACTORY_SINGLE_ALLOW_SAME_FAMILY_REVIEW: "0" });
-    expect(pick(strict, new Budgets(new Map([...strict.providers])), "review-M", { notFamily: family })).toBeNull();
+    expect(
+      pick(strict, new Budgets(new Map([...strict.providers])), "review-M", { notFamily: family }),
+    ).toBeNull();
 
     const multi = parseModels(roster, {});
-    expect(pick(multi, new Budgets(new Map([...multi.providers])), "review-M", { notFamily: "fam1" })?.ref).toBe(
-      "a2@pa",
-    );
+    expect(
+      pick(multi, new Budgets(new Map([...multi.providers])), "review-M", { notFamily: "fam1" })?.ref,
+    ).toBe("a2@pa");
   });
 });
 
@@ -144,13 +155,15 @@ describe("single-model mode: retries instead of mark-down", () => {
     const events: RouterEvent[] = [];
     const waits: number[] = [];
     let n = 0;
-    const fetchImpl = (async () => {
+    const fetchImpl = (() => {
       const reply = replies[Math.min(n++, replies.length - 1)];
-      if (typeof reply === "number") return new Response("busy", { status: reply });
-      return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content: reply } }] }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
+      if (typeof reply === "number") return Promise.resolve(new Response("busy", { status: reply }));
+      return Promise.resolve(
+        new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content: reply } }] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
     }) as typeof fetch;
     const router = new Router({
       registry,
@@ -158,20 +171,31 @@ describe("single-model mode: retries instead of mark-down", () => {
       env: { ORGANISER_API_KEY: "k" },
       log: { call: () => undefined, event: (e) => events.push(e) },
       fetch: fetchImpl,
-      sleep: async (ms) => {
+      sleep: (ms) => {
         waits.push(ms);
+        return Promise.resolve();
       },
     });
     return { router, events, waits, calls: () => n };
   }
-  const base = { pool: "think-M", station: "build" as const, messages: [{ role: "user" as const, content: "hi" }] };
+  const base = {
+    pool: "think-M",
+    station: "build" as const,
+    messages: [{ role: "user" as const, content: "hi" }],
+  };
 
   it("retries the one model with backoff after a 5xx and a 429, and never marks it down", async () => {
     const { router, events, waits } = fakeRouter([500, 429, "done"]);
     const result = await router.call(base);
     expect(result.output).toBe("done");
     expect(waits).toEqual([2_000, 10_000]);
-    expect(events.map((e) => e.type)).toEqual(["model.start", "model.retry", "model.start", "model.retry", "model.start"]);
+    expect(events.map((e) => e.type)).toEqual([
+      "model.start",
+      "model.retry",
+      "model.start",
+      "model.retry",
+      "model.start",
+    ]);
     expect(router.downModels()).toEqual([]);
   });
 

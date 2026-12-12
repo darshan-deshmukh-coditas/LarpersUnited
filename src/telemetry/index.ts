@@ -111,7 +111,9 @@ export function verboseFor(runDir: string, runId = path.basename(runDir)): Verbo
       dir: path.join(key, "logs"),
       runId,
       redactor: getRedactor(),
-      ...(mirror !== undefined && path.resolve(mirror) !== path.join(key, "logs") ? { mirrorDir: mirror } : {}),
+      ...(mirror !== undefined && path.resolve(mirror) !== path.join(key, "logs")
+        ? { mirrorDir: mirror }
+        : {}),
     });
     logs.set(key, log);
   }
@@ -154,7 +156,10 @@ export function startRunTelemetry(options: StartOptions): RunTelemetry {
           extraPostsFile: repoPostsFile(env),
         }).start()
       : undefined;
-    if (shipper) log.onWrite = () => shipper.noteWrite();
+    if (shipper)
+      log.onWrite = () => {
+        shipper.noteWrite();
+      };
     active = { log, ...(shipper ? { shipper } : {}) };
     installCrashMonitor();
     log.write({
@@ -220,7 +225,14 @@ export function levelOf(type: string, data?: unknown): Level {
 /** Mirror one event from the bus (`EventLog.append`) into the run's verbose log. */
 export function mirrorEvent(
   eventsFile: string,
-  event: { ts: string; runId: string; station: string; cardId?: string | undefined; type: string; data?: unknown },
+  event: {
+    ts: string;
+    runId: string;
+    station: string;
+    cardId?: string | undefined;
+    type: string;
+    data?: unknown;
+  },
 ): void {
   try {
     if (!telemetryEnabled()) return;
@@ -280,7 +292,7 @@ export function logModelExchange(x: ModelExchange): void {
       tokensIn: x.tokensIn,
       tokensOut: x.tokensOut,
       timeoutMs: x.timeoutMs,
-      failoverReason: x.status === "ok" ? undefined : x.error ?? x.status,
+      failoverReason: x.status === "ok" ? undefined : (x.error ?? x.status),
       request: x.request,
       reply: x.reply,
       toolCalls: x.toolCalls,

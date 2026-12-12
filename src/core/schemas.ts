@@ -85,7 +85,7 @@ export const QuestionSchema = z.object({
   /** A human answer that arrived after the auto-answer: recorded, not acted on. */
   lateAnswer: z.string().optional(),
 });
-export type Question =z.infer<typeof QuestionSchema>;
+export type Question = z.infer<typeof QuestionSchema>;
 
 export const CardStateSchema = z.object({
   status: z.enum(["queued", "building", "review", "committed", "parked", "paused"]),
@@ -149,7 +149,13 @@ export const RunStateSchema = z.object({
       base: z.string(),
       push: z.object({ ok: z.boolean(), at: isoTime, error: z.string().optional() }).optional(),
       pr: z
-        .object({ ok: z.boolean(), at: isoTime, url: z.string().optional(), draft: z.boolean().optional(), error: z.string().optional() })
+        .object({
+          ok: z.boolean(),
+          at: isoTime,
+          url: z.string().optional(),
+          draft: z.boolean().optional(),
+          error: z.string().optional(),
+        })
         .optional(),
     })
     .optional(),

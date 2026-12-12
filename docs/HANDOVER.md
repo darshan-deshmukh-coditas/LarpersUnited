@@ -2,6 +2,10 @@
 
 Last updated: 2026-12-12 morning IST. Branch: `integrate-real-modules`. Merged to main: PRs #17 and #18. Every commit after #18 is pushed to this branch but **not PR'd yet**.
 
+## CI (2026-12-12 ~12:40 IST)
+
+CI on main was red from `57b1623` to `f52ca6d` because of lint, Prettier and 3 stale tests. It is fixed on branch `claude/fix-ci-red-adc355`; see REHEARSAL_LOG.md. Before pushing, run `npm run lint` and `npm run format:check`: `test/m00/check.test.ts` runs both.
+
 ## LATEST (2026-12-12 ~11:25 IST): Factory Floor reporting, watchdog, masked repo logs
 
 Built from the event slides and the reporting guide (not committed yet):

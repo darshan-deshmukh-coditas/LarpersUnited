@@ -52,7 +52,11 @@ async function baseBranch(runner: Runner, target: string): Promise<string> {
   const head = await out(runner, target, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]);
   if (head) return head.replace(/^origin\//, "");
   for (const name of ["main", "master"]) {
-    if ((await out(runner, target, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${name}`])) !== undefined) return name;
+    if (
+      (await out(runner, target, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${name}`])) !==
+      undefined
+    )
+      return name;
   }
   return "main";
 }
@@ -99,15 +103,30 @@ async function attempt(store: RunStore, runner: Runner, base: string): Promise<M
   const tmp = mkdtempSync(path.join(os.tmpdir(), "factory-main-"));
   const dir = path.join(tmp, "wt");
   try {
-    const added = await runGit(runner, target, ["worktree", "add", "--detach", "--quiet", dir, `origin/${base}`]);
+    const added = await runGit(runner, target, [
+      "worktree",
+      "add",
+      "--detach",
+      "--quiet",
+      dir,
+      `origin/${base}`,
+    ]);
     if (added.code !== 0) return { ok: false, error: errorOf(added, "git worktree add") };
 
     let merged = false;
-    const hasBranch = (await out(runner, target, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])) !== undefined;
+    const hasBranch =
+      (await out(runner, target, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])) !== undefined;
     if (hasBranch) {
       const ahead = await out(runner, dir, ["rev-list", "--count", `HEAD..${branch}`]);
       if (ahead !== undefined && ahead !== "0") {
-        const merge = await runGit(runner, dir, ["merge", "--no-ff", "--quiet", "-m", `factory: merge run ${store.runId}`, branch]);
+        const merge = await runGit(runner, dir, [
+          "merge",
+          "--no-ff",
+          "--quiet",
+          "-m",
+          `factory: merge run ${store.runId}`,
+          branch,
+        ]);
         if (merge.code !== 0) {
           await runGit(runner, dir, ["merge", "--abort"]);
           return { ok: false, error: errorOf(merge, `merge ${branch} into ${base}`) };
@@ -118,10 +137,20 @@ async function attempt(store: RunStore, runner: Runner, base: string): Promise<M
 
     let logsCommitted = false;
     if (copyTrail(store, dir)) {
-      await runGit(runner, dir, ["add", "--", TARGET_LOG_FOLDER, ...(existsSync(path.join(dir, "FACTORY.md")) ? ["FACTORY.md"] : [])]);
+      await runGit(runner, dir, [
+        "add",
+        "--",
+        TARGET_LOG_FOLDER,
+        ...(existsSync(path.join(dir, "FACTORY.md")) ? ["FACTORY.md"] : []),
+      ]);
       const staged = await runGit(runner, dir, ["diff", "--cached", "--quiet"]);
       if (staged.code !== 0) {
-        const commit = await runGit(runner, dir, ["commit", "--quiet", "-m", `factory: logs for run ${store.runId}`]);
+        const commit = await runGit(runner, dir, [
+          "commit",
+          "--quiet",
+          "-m",
+          `factory: logs for run ${store.runId}`,
+        ]);
         logsCommitted = commit.code === 0;
       }
     }
@@ -182,9 +211,12 @@ export function startMainPusher(
 ): { stop: () => Promise<void> } {
   if (!mainPushEnabled(env)) return { stop: () => Promise.resolve() };
   let running: Promise<unknown> = Promise.resolve();
-  const timer = setInterval(() => {
-    running = running.then(() => publishToMain(ctx, { why: "periodic" })).catch(() => undefined);
-  }, mainPushMinutes(env) * 60_000);
+  const timer = setInterval(
+    () => {
+      running = running.then(() => publishToMain(ctx, { why: "periodic" })).catch(() => undefined);
+    },
+    mainPushMinutes(env) * 60_000,
+  );
   return {
     stop: async () => {
       clearInterval(timer);

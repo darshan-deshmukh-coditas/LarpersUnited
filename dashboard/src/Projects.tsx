@@ -386,7 +386,10 @@ export function ProjectView({
 
       <div className="px-5 py-4">
         {err && (
-          <p role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p
+            role="alert"
+            className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+          >
             {err}
           </p>
         )}
@@ -484,7 +487,10 @@ function TaskComposer({
         className="field-sizing-fixed h-24 max-h-[30vh] resize-y overflow-y-auto rounded-none border-0 bg-transparent text-sm shadow-none focus-visible:ring-0"
       />
       <div className="flex items-center gap-3 border-t px-3 py-1.5">
-        <span className={cn("flex-1 text-xs", err ? "text-destructive" : "text-muted-foreground")} role={err ? "alert" : undefined}>
+        <span
+          className={cn("flex-1 text-xs", err ? "text-destructive" : "text-muted-foreground")}
+          role={err ? "alert" : undefined}
+        >
           {err ??
             sent ??
             (live
@@ -530,7 +536,9 @@ export function TaskList({
     return (
       <div className="py-12 text-center">
         <p className="font-medium">No tasks yet</p>
-        <p className="text-sm text-muted-foreground">Add one above. You can keep adding while a run is going.</p>
+        <p className="text-sm text-muted-foreground">
+          Add one above. You can keep adding while a run is going.
+        </p>
       </div>
     );
   const sorted = [...tasks].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -587,7 +595,12 @@ export function TaskList({
               {t.error && <p className="mt-1 text-xs break-words text-red-700">{t.error}</p>}
             </div>
             {t.status === "queued" && (
-              <Button variant="outline" size="xs" onClick={() => onCancel(t.id)} aria-label={`Cancel ${t.title}`}>
+              <Button
+                variant="outline"
+                size="xs"
+                onClick={() => onCancel(t.id)}
+                aria-label={`Cancel ${t.title}`}
+              >
                 Cancel
               </Button>
             )}

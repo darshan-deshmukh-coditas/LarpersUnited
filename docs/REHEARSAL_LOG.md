@@ -218,3 +218,13 @@ Gaurav asked not to run the rehearsal again for now; the work moved to the dashb
 - Reporter and watchdog run against the old run `20261212-020858-aff57c` (sample-app-filter), with no model calls. The mock received `pipeline` then `heartbeat` messages (stage plan, status blocked, "no progress for 168 min"), all 202 with no problems.
 - The watchdog's first check came out STALE (it started in the same second as the reporter), so it sent a heartbeat itself.
 - A telemetry demo wrote lines containing an OpenAI-style key, a GitHub token, an email and the organisation name. The file and the shipped lines show `[REDACTED:openai]`, `[REDACTED:github]`, `[REDACTED:email]` and `[org]`. The mock's leak scan found 0.
+
+
+## 2026-12-12 ~12:40 IST: CI red on main since 57b1623, fixed
+
+- **Typecheck** passed. **Lint** failed (about 25 errors, mostly in the parallel-agent WIP merged by `57b1623`: `src/github/*`, `src/tasks/*`, `scripts/doctor.ts`, `src/status/auto-answer.ts`, `src/router/single-model.test.ts`). **Prettier** flagged 63 files. `test/m00/check.test.ts` runs both, so shard 4 failed too.
+- **Tests:**
+  - `src/cli.test.ts` expected five commands, but `push-main` was added in `e2cc1fb`. The test now expects six.
+  - `test/m00/env-example.test.ts` requires blank values in `.env.example`. `c8c4b32`/`e2cc1fb`/`f52ca6d` had added defaults such as `FACTORY_MODEL_MODE=multi` and `FACTORY_CARD_MINUTES=60`. They are now blank, with the defaults in comments (the code falls back to the same defaults when a value is empty).
+  - `src/orchestrator/card-loop.test.ts` (M03.T20) allowed `update-ref` only in `git.ts`. `src/github/main.ts` (after push to main) and `src/github/repo.ts` (fast-forward sync) also move the local base branch, never the run branch. Both are now allowed.
+- **Fix:** `prettier --write`, `eslint --fix`, then hand fixes for the remaining lint errors. Typecheck, lint and format are all clean locally.

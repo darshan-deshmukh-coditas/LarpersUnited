@@ -25,7 +25,7 @@ const TOKEN_ENV = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_EN
 
 export function redact(text: string | undefined | null): string {
   if (text == null) return "";
-  let out = String(text);
+  let out = text;
   // literal token values from the environment, whatever shape they have
   for (const name of TOKEN_ENV) {
     const value = process.env[name];

@@ -56,7 +56,13 @@ import {
   type ViewOptions,
 } from "./run-view.js";
 import { openQuestions, readSnapshot, testRun, type StatusSnapshot } from "./snapshot.js";
-import { createTasksApi, isTasksRoute, routeTasks, type TasksApi, type TasksOptions } from "../tasks/index.js";
+import {
+  createTasksApi,
+  isTasksRoute,
+  routeTasks,
+  type TasksApi,
+  type TasksOptions,
+} from "../tasks/index.js";
 
 export const DEFAULT_DIST_DIR = path.join(FACTORY_ROOT, "dashboard", "dist");
 export const DEFAULT_PORT = 4317;
@@ -657,7 +663,9 @@ function tasksApi(options: ServerOptions): TasksApi {
       ...(options.launcher === undefined
         ? {
             notReady: () =>
-              existsSync(DEFAULT_CLI) ? undefined : `The factory is not built (${DEFAULT_CLI} is missing); run "npm run build".`,
+              existsSync(DEFAULT_CLI)
+                ? undefined
+                : `The factory is not built (${DEFAULT_CLI} is missing); run "npm run build".`,
           }
         : {}),
     });
@@ -667,7 +675,12 @@ function tasksApi(options: ServerOptions): TasksApi {
 }
 
 /** /api/projects and /api/tasks/* (src/tasks/routes.ts); POSTs get the same local-only checks as runs. */
-async function handleTasks(req: IncomingMessage, res: ServerResponse, url: URL, options: ServerOptions): Promise<void> {
+async function handleTasks(
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
+  options: ServerOptions,
+): Promise<void> {
   const method = req.method ?? "GET";
   let body: unknown = {};
   if (method === "POST") {
@@ -747,7 +760,9 @@ export async function startDashboard(options: ServerOptions): Promise<DashboardS
           const other = listRuns(options.indexFile, extraRuns(options), viewOptions(options)).find(
             (r) => r.active && r.runId !== store.runId && sameTarget(r.target, store.target),
           );
-          return other === undefined ? undefined : `Another run is in progress on this project (${other.runId}).`;
+          return other === undefined
+            ? undefined
+            : `Another run is in progress on this project (${other.runId}).`;
         },
       })
     : undefined;

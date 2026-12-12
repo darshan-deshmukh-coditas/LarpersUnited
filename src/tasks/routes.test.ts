@@ -54,39 +54,60 @@ describe("task routes", () => {
   });
 
   it("opens a project once per target, from a URL or a path", async () => {
-    const first = await routeTasks("POST", "/api/projects", { source: "https://github.com/o/my-app.git" }, api);
+    const first = await routeTasks(
+      "POST",
+      "/api/projects",
+      { source: "https://github.com/o/my-app.git" },
+      api,
+    );
     expect(first?.status).toBe(201);
     const project = first?.body as Project;
-    expect(project).toMatchObject({ name: "my-app", repoUrl: "https://github.com/o/my-app.git", defaultBranch: "main" });
+    expect(project).toMatchObject({
+      name: "my-app",
+      repoUrl: "https://github.com/o/my-app.git",
+      defaultBranch: "main",
+    });
     const again = await routeTasks("POST", "/api/projects", { source: target }, api);
     expect(again?.status).toBe(200);
     expect((again?.body as Project).id).toBe(project.id);
     expect((await routeTasks("POST", "/api/projects", {}, api))?.status).toBe(400);
     const list = await routeTasks("GET", "/api/projects", undefined, api);
     expect(list?.body).toEqual([
-      expect.objectContaining({ id: project.id, counts: { queued: 0, running: 0, done: 0 }, liveRunId: null }),
+      expect.objectContaining({
+        id: project.id,
+        counts: { queued: 0, running: 0, done: 0 },
+        liveRunId: null,
+      }),
     ]);
   });
 
   it("adds tasks, starts the first, drops mid-run tasks in the run inbox, cancels queued ones", async () => {
     const project = (await routeTasks("POST", "/api/projects", { source: target }, api))?.body as Project;
-    const t1 = (await routeTasks("POST", `/api/projects/${project.id}/tasks`, { text: "Add a filter\nby name" }, api))
-      ?.body as Task;
+    const t1 = (
+      await routeTasks("POST", `/api/projects/${project.id}/tasks`, { text: "Add a filter\nby name" }, api)
+    )?.body as Task;
     expect(t1).toMatchObject({ title: "Add a filter", status: "queued", projectId: project.id });
     await api.dispatcher.tick();
     const runId = new TaskStore(target).get(t1.id)?.runId ?? "";
     expect(runId).not.toBe("");
     expect(launches).toHaveLength(1);
 
-    const t2 = (await routeTasks("POST", `/api/projects/${project.id}/tasks`, { title: "Dark", text: "dark mode" }, api))
-      ?.body as Task;
+    const t2 = (
+      await routeTasks("POST", `/api/projects/${project.id}/tasks`, { title: "Dark", text: "dark mode" }, api)
+    )?.body as Task;
     expect(t2.status).toBe("queued");
     const inbox = path.join(target, ".factory", "runs", runId, "inbox", `${t2.id}.json`);
-    expect(JSON.parse(readFileSync(inbox, "utf8"))).toMatchObject({ id: t2.id, title: "Dark", text: "dark mode", runId });
+    expect(JSON.parse(readFileSync(inbox, "utf8"))).toMatchObject({
+      id: t2.id,
+      title: "Dark",
+      text: "dark mode",
+      runId,
+    });
     await api.dispatcher.tick();
     expect(launches).toHaveLength(1);
 
-    const list = (await routeTasks("GET", `/api/projects/${project.id}/tasks`, undefined, api))?.body as Task[];
+    const list = (await routeTasks("GET", `/api/projects/${project.id}/tasks`, undefined, api))
+      ?.body as Task[];
     expect(list.map((t) => t.status)).toEqual(["running", "queued"]);
 
     const cancelled = await routeTasks("POST", `/api/tasks/${t2.id}/cancel`, {}, api);
@@ -95,7 +116,9 @@ describe("task routes", () => {
     expect((await routeTasks("POST", `/api/tasks/${t1.id}/cancel`, {}, api))?.status).toBe(409);
     expect((await routeTasks("POST", "/api/tasks/nope/cancel", {}, api))?.status).toBe(404);
     expect((await routeTasks("GET", "/api/projects/nope/tasks", undefined, api))?.status).toBe(404);
-    expect((await routeTasks("POST", `/api/projects/${project.id}/tasks`, { text: "  " }, api))?.status).toBe(400);
+    expect((await routeTasks("POST", `/api/projects/${project.id}/tasks`, { text: "  " }, api))?.status).toBe(
+      400,
+    );
     expect(await routeTasks("GET", "/api/runs", undefined, api)).toBeUndefined();
   });
 
@@ -120,7 +143,11 @@ describe("task routes", () => {
         body: JSON.stringify({ source: target }),
       });
       expect(refused.status).toBe(403);
-      const noJson = await fetch(`${base}/api/projects`, { method: "POST", headers: { origin: base }, body: "x" });
+      const noJson = await fetch(`${base}/api/projects`, {
+        method: "POST",
+        headers: { origin: base },
+        body: "x",
+      });
       expect(noJson.status).toBe(403);
       const created = await fetch(`${base}/api/projects`, {
         method: "POST",

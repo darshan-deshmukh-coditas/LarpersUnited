@@ -76,7 +76,8 @@ export function floorTarget(env: Readonly<Record<string, string | undefined>>): 
   if (!url) return undefined;
   const token = env["FACTORY_FLOOR_TOKEN"]?.trim();
   const seconds = Number(env["FACTORY_FLOOR_INTERVAL_SECONDS"] ?? DEFAULT_FLOOR_INTERVAL_SECONDS);
-  const intervalMs = (Number.isFinite(seconds) && seconds >= 10 ? seconds : DEFAULT_FLOOR_INTERVAL_SECONDS) * 1000;
+  const intervalMs =
+    (Number.isFinite(seconds) && seconds >= 10 ? seconds : DEFAULT_FLOOR_INTERVAL_SECONDS) * 1000;
   return { url, intervalMs, ...(token ? { token } : {}) };
 }
 
@@ -93,14 +94,17 @@ function cleanUrl(url: string): string {
   }
 }
 
-const clip = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1)}…`);
+const clip = (text: string, max: number): string =>
+  text.length <= max ? text : `${text.slice(0, max - 1)}…`;
 
 /** Stage, status and the rest of a heartbeat, read from the run's files. */
 export function floorState(target: string, runId: string, now: Date = new Date()): FloorEvent {
   const { snapshot, sources } = readSnapshot(target, runId, now);
   const { state, events } = sources;
   const finished = state.station === "done" || events.some((event) => event.type === "run.done");
-  const failed = events.findLast((event) => event.type === "run.failed" || event.type === "run.done")?.type === "run.failed";
+  const failed =
+    events.findLast((event) => event.type === "run.failed" || event.type === "run.done")?.type ===
+    "run.failed";
   const waiting = openQuestions(state).filter((q) => !q.autoAnswered);
   const stalled = snapshot.stuckOn.startsWith("no progress");
 
@@ -118,7 +122,8 @@ export function floorState(target: string, runId: string, now: Date = new Date()
 
   let nowText: string;
   if (status === "waiting_on_human") nowText = `Waiting for an answer: ${waiting[0]?.text ?? ""}`;
-  else if (status === "blocked") nowText = failed ? "Run stopped; needs a restart" : `Stuck: ${snapshot.stuckOn}`;
+  else if (status === "blocked")
+    nowText = failed ? "Run stopped; needs a restart" : `Stuck: ${snapshot.stuckOn}`;
   else if (status === "done") nowText = "Finished";
   else if (snapshot.task.total > 0)
     nowText = `${snapshot.station}: card ${String(snapshot.task.index)}/${String(snapshot.task.total)} ${snapshot.task.title}`;
@@ -126,7 +131,9 @@ export function floorState(target: string, runId: string, now: Date = new Date()
     // No cards yet (preflight, spec, plan): say what the last event was, so the screen never looks frozen.
     const last = events.at(-1);
     const data = (last?.data ?? {}) as { step?: unknown; name?: unknown; model?: unknown; command?: unknown };
-    const what = [data.step, data.name, data.command].find((v) => typeof v === "string" && v.trim() !== "") as string | undefined;
+    const what = [data.step, data.name, data.command].find(
+      (v) => typeof v === "string" && v.trim() !== "",
+    ) as string | undefined;
     const verb = last ? last.type.replace(/[._]/g, " ") : "starting";
     nowText = `${snapshot.station}: ${verb}${what ? ` (${what})` : ""}${typeof data.model === "string" ? ` with ${data.model}` : ""}`;
   }
@@ -144,7 +151,10 @@ export function floorState(target: string, runId: string, now: Date = new Date()
     status,
     now: clip(nowText, 200),
     progress: { done: doneCards, total: cardIds.length },
-    tests: { passed: snapshot.tests.passing, failed: Math.max(0, snapshot.tests.total - snapshot.tests.passing) },
+    tests: {
+      passed: snapshot.tests.passing,
+      failed: Math.max(0, snapshot.tests.total - snapshot.tests.passing),
+    },
     agents_active: active,
     human_interventions: humans,
     ...(Object.keys(links).length > 0 ? { links } : {}),
@@ -175,7 +185,9 @@ export function pipelineEvent(target: string, runId: string): FloorEvent {
 export function doneEvent(target: string, runId: string): FloorEvent {
   const state = floorState(target, runId);
   const tests = state.tests ? `, ${String(state.tests.passed)} tests passing` : "";
-  const progress = state.progress ? `${String(state.progress.done)}/${String(state.progress.total)} cards committed` : "";
+  const progress = state.progress
+    ? `${String(state.progress.done)}/${String(state.progress.total)} cards committed`
+    : "";
   return {
     ...state,
     type: "done",
@@ -206,7 +218,10 @@ export async function postFloor(
     const ms = Date.now() - started;
     return response.ok
       ? { result: { ok: true, status: response.status, ms, reply }, body }
-      : { result: { ok: false, status: response.status, error: `HTTP ${String(response.status)}`, ms, reply }, body };
+      : {
+          result: { ok: false, status: response.status, error: `HTTP ${String(response.status)}`, ms, reply },
+          body,
+        };
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     return { result: { ok: false, error: reason, ms: Date.now() - started }, body };

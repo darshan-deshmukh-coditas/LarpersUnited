@@ -88,7 +88,14 @@ export function actorOf(e: FactoryEvent): string {
   return "Factory";
 }
 
-const AGENTS = new Set(["Spec Agent", "Plan Agent", "Test Agent", "Coder Agent", "Review Agent", "Deploy Agent"]);
+const AGENTS = new Set([
+  "Spec Agent",
+  "Plan Agent",
+  "Test Agent",
+  "Coder Agent",
+  "Review Agent",
+  "Deploy Agent",
+]);
 
 /** Gate name (and run-checks step) to the pills a person reads: tests, lint, types, secrets. */
 function pillsFor(e: FactoryEvent): GatePill[] {
@@ -97,11 +104,24 @@ function pillsFor(e: FactoryEvent): GatePill[] {
   const gate = typeof d.gate === "string" ? d.gate : "gate";
   const headline = typeof d.headline === "string" ? d.headline : "";
   if (gate === "run-checks") {
-    if (ok) return [{ label: "types", ok }, { label: "lint", ok }, { label: "tests", ok }];
+    if (ok)
+      return [
+        { label: "types", ok },
+        { label: "lint", ok },
+        { label: "tests", ok },
+      ];
     const step = /run-checks: (\w+) failed/.exec(headline)?.[1] ?? "";
     if (step === "typecheck") return [{ label: "types", ok: false }];
-    if (step === "lint") return [{ label: "types", ok: true }, { label: "lint", ok: false }];
-    return [{ label: "types", ok: true }, { label: "lint", ok: true }, { label: "tests", ok: false }];
+    if (step === "lint")
+      return [
+        { label: "types", ok: true },
+        { label: "lint", ok: false },
+      ];
+    return [
+      { label: "types", ok: true },
+      { label: "lint", ok: true },
+      { label: "tests", ok: false },
+    ];
   }
   if (gate === "gitleaks") return [{ label: "secrets", ok }];
   return [{ label: gate, ok }];

@@ -36,7 +36,13 @@ describe("TaskList", () => {
             prUrl: "https://github.com/o/r/pull/3",
             createdAt: "2026-12-12T09:00:00Z",
           }),
-          task({ id: "t3", title: "Broken one", status: "failed", error: "lint failed", createdAt: "2026-12-12T08:00:00Z" }),
+          task({
+            id: "t3",
+            title: "Broken one",
+            status: "failed",
+            error: "lint failed",
+            createdAt: "2026-12-12T08:00:00Z",
+          }),
         ]}
       />,
     );
@@ -49,9 +55,11 @@ describe("TaskList", () => {
     const done = screen.getByRole("listitem", { name: "Task Built one" });
     expect(within(done).queryByRole("button", { name: /Cancel/ })).toBeNull();
     expect(done.textContent).toMatch(/factory\/r9/);
-    expect(within(done).getByRole("link", { name: /Pull request/ }).getAttribute("href")).toBe(
-      "https://github.com/o/r/pull/3",
-    );
+    expect(
+      within(done)
+        .getByRole("link", { name: /Pull request/ })
+        .getAttribute("href"),
+    ).toBe("https://github.com/o/r/pull/3");
     fireEvent.click(within(done).getByRole("button", { name: "Open run r9" }));
     expect(onOpenRun).toHaveBeenCalledWith("r9");
 
@@ -81,9 +89,19 @@ describe("AddTaskInline", () => {
       done: 0,
     };
     const poster = vi.fn(async (url: string) => (url === "/api/projects" ? project : task({})));
-    const fetcher = vi.fn(async () => [task({ id: "t7", title: "Fix footer", runId: "r1", status: "merged-into-run" })]);
+    const fetcher = vi.fn(async () => [
+      task({ id: "t7", title: "Fix footer", runId: "r1", status: "merged-into-run" }),
+    ]);
     render(
-      <AddTaskInline runId="r1" target="/work/app" live projects={[]} fetcher={fetcher} poster={poster} pollMs={60_000} />,
+      <AddTaskInline
+        runId="r1"
+        target="/work/app"
+        live
+        projects={[]}
+        fetcher={fetcher}
+        poster={poster}
+        pollMs={60_000}
+      />,
     );
     fireEvent.change(screen.getByRole("textbox", { name: "Add task to this run" }), {
       target: { value: "Fix footer" },
@@ -92,6 +110,8 @@ describe("AddTaskInline", () => {
     expect((await screen.findByRole("status")).textContent).toMatch(/running run will pick it up/);
     expect(poster).toHaveBeenNthCalledWith(1, "/api/projects", { source: "/work/app" });
     expect(poster).toHaveBeenNthCalledWith(2, "/api/projects/p1/tasks", { text: "Fix footer" });
-    await waitFor(() => expect(screen.getByRole("list", { name: "Added tasks" }).textContent).toMatch(/Fix footer/));
+    await waitFor(() =>
+      expect(screen.getByRole("list", { name: "Added tasks" }).textContent).toMatch(/Fix footer/),
+    );
   });
 });

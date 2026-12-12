@@ -220,7 +220,8 @@ export async function runCard(ctx: CardLoopContext, original: Card): Promise<Car
   const state = newLadderState(now());
   const history: AttemptRecord[] = [];
   /** The last failed attempt, so a parked card's question says what actually broke. */
-  let lastFailure: { attempt: number; model: string; gate: string; log: string; failedTests: readonly string[] } | undefined;
+  let lastFailure:
+    { attempt: number; model: string; gate: string; log: string; failedTests: readonly string[] } | undefined;
   const notes: string[] = [];
   let attemptNo = 0;
   let worktree: Worktree | undefined;

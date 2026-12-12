@@ -94,10 +94,11 @@ export function App({
   const [showNew, setShowNew] = useState(false);
   const [showOpenRepo, setShowOpenRepo] = useState(false);
   const [projectId, setProjectId] = useState<string | undefined>(undefined);
-  const { projects, available: projectsAvailable, reload: reloadProjects } = useProjects(
-    fetcher,
-    Math.min(pollMs, 3000),
-  );
+  const {
+    projects,
+    available: projectsAvailable,
+    reload: reloadProjects,
+  } = useProjects(fetcher, Math.min(pollMs, 3000));
   const [showQuestions, setShowQuestions] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const lastTs = useRef<{ run?: string; ts?: string }>({});
@@ -363,7 +364,17 @@ export function App({
             />
           )}
 
-          {page === "work" && selected && detail && <AddTaskInline runId={detail.runId} target={detail.target} live={Boolean(detail.process?.alive)} projects={projects} fetcher={fetcher} poster={poster} onProjectCreated={reloadProjects} />}
+          {page === "work" && selected && detail && (
+            <AddTaskInline
+              runId={detail.runId}
+              target={detail.target}
+              live={Boolean(detail.process?.alive)}
+              projects={projects}
+              fetcher={fetcher}
+              poster={poster}
+              onProjectCreated={reloadProjects}
+            />
+          )}
 
           {error && (
             <div

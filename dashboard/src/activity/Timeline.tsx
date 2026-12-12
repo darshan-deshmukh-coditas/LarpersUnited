@@ -5,7 +5,13 @@ import { Check, ChevronRight, CircleAlert, FileText, GitCommitHorizontal, ListCh
 import { formatTime, type FactoryEvent } from "../api";
 import { AgentAvatar, EVENT_TONE, eventLine } from "../Workspace";
 import { shortModel } from "../Views";
-import { actorOf as actorName, buildTimeline, type GatePill, type Review, type TimelineItem } from "./buildTimeline";
+import {
+  actorOf as actorName,
+  buildTimeline,
+  type GatePill,
+  type Review,
+  type TimelineItem,
+} from "./buildTimeline";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
@@ -94,7 +100,10 @@ function Routine({ events }: { events: FactoryEvent[] }) {
     <li>
       <Collapsible open={open} onOpenChange={setOpen}>
         <CollapsibleTrigger className="flex w-full items-center gap-1.5 rounded-md py-0.5 pl-[26px] text-left text-[12px] text-muted-foreground hover:text-foreground">
-          <ChevronRight className={cn("size-3.5 transition-transform", open && "rotate-90")} aria-hidden="true" />
+          <ChevronRight
+            className={cn("size-3.5 transition-transform", open && "rotate-90")}
+            aria-hidden="true"
+          />
           <span>
             {events.length} routine events
             {first && last ? ` · ${formatTime(first)} – ${formatTime(last)}` : ""}

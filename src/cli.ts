@@ -218,9 +218,12 @@ async function drive(
     );
     if (result.status === "failed") await deps.report?.(store).catch(() => undefined);
     // GitHub: push factory/<runId> and open/update its PR (ready when done, a draft "partial" one otherwise).
-    await publishRun({ store, events }, { final: result.status === "done", env: runEnv }).catch(() => undefined);
+    await publishRun({ store, events }, { final: result.status === "done", env: runEnv }).catch(
+      () => undefined,
+    );
     await mainPusher.stop();
-    if (mainPushEnabled(runEnv)) await publishToMain({ store, events }, { why: "end" }).catch(() => undefined);
+    if (mainPushEnabled(runEnv))
+      await publishToMain({ store, events }, { why: "end" }).catch(() => undefined);
   } finally {
     issuePoller.stop();
     await mainPusher.stop();

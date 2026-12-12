@@ -724,16 +724,21 @@ export const EVENT_TEXT: Record<string, (d: Data, e: FactoryEvent) => string> = 
   "watch.problem": (d) => `found a problem in the live app: ${text(d.problem)}`,
   "watch.skipped": (d) => `skipped the watch: ${text(d.why)}`,
   // GitHub target repo and change requests
-  "github.clone": (d) => `cloned ${text(d.repo ?? d.url, "the target repo")}${d.branch ? ` (branch ${text(d.branch)})` : ""}`,
-  "github.sync": (d) => `pulled the latest ${text(d.branch, "changes")} from GitHub${d.sha ? ` (${String(d.sha).slice(0, 7)})` : ""}`,
-  "github.push": (d) => `pushed ${text(d.branch, "the run branch")} to GitHub${d.sha ? ` at ${String(d.sha).slice(0, 7)}` : ""}`,
+  "github.clone": (d) =>
+    `cloned ${text(d.repo ?? d.url, "the target repo")}${d.branch ? ` (branch ${text(d.branch)})` : ""}`,
+  "github.sync": (d) =>
+    `pulled the latest ${text(d.branch, "changes")} from GitHub${d.sha ? ` (${String(d.sha).slice(0, 7)})` : ""}`,
+  "github.push": (d) =>
+    `pushed ${text(d.branch, "the run branch")} to GitHub${d.sha ? ` at ${String(d.sha).slice(0, 7)}` : ""}`,
   "github.pr": (d) =>
     `opened a pull request${d.number ? ` #${String(d.number)}` : ""}${d.title ? `: ${text(d.title)}` : ""}${d.url ? ` (${text(d.url)})` : ""}`,
   "github.failed": (d) => `could not reach GitHub: ${text(d.reason ?? d.message, "no reason recorded")}`,
-  "change.received": (d) => `received a change request${(d.text ?? d.title) ? `: ${text(d.text ?? d.title)}` : ""}`,
+  "change.received": (d) =>
+    `received a change request${(d.text ?? d.title) ? `: ${text(d.text ?? d.title)}` : ""}`,
   "change.planned": (d) =>
     `planned the change as ${count(Array.isArray(d.cards) ? d.cards.length : num(d.cards), "card")}`,
-  "change.rejected": (d) => `turned the change request down: ${text(d.reason ?? d.why, "no reason recorded")}`,
+  "change.rejected": (d) =>
+    `turned the change request down: ${text(d.reason ?? d.why, "no reason recorded")}`,
   "question.auto_answered": (d) =>
     `answered its own question${d.question ? ` "${text(d.question)}"` : ""}${d.answer ? `: ${text(d.answer)}` : ""}`,
   "plan.warnings": (d) =>
@@ -959,7 +964,9 @@ export function CardPanel({
                   <dd className="flex flex-col gap-0.5">
                     {data.card.allowedFiles.map((f) => (
                       <span key={f} className="inline-flex items-center gap-1.5">
-                        <code className="w-fit rounded bg-muted px-1.5 py-px font-mono text-[11.5px]">{f}</code>
+                        <code className="w-fit rounded bg-muted px-1.5 py-px font-mono text-[11.5px]">
+                          {f}
+                        </code>
                         {isPlaceholderPath(f) && <NotReal what="file" />}
                       </span>
                     ))}

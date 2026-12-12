@@ -18,7 +18,10 @@ describe("task dispatcher", () => {
   let alive: Set<number>;
   let launches: LaunchRequest[];
   let nextPid: number;
-  let github: GitHubOps & { push: ReturnType<typeof vi.fn>; openPullRequest: ReturnType<typeof vi.fn> };
+  let github: GitHubOps & {
+    push: ReturnType<typeof vi.fn>;
+    openPullRequest: ReturnType<typeof vi.fn>;
+  };
   let commits: number;
 
   const make = (overrides: Partial<ConstructorParameters<typeof Dispatcher>[0]> = {}) =>
@@ -39,7 +42,7 @@ describe("task dispatcher", () => {
 
   const endRun = (runId: string, station: "done" | "build") => {
     const store = RunStore.open(target, runId);
-    store.updateState((s) => ({ ...s, station }) as typeof s);
+    store.updateState((s) => ({ ...s, station }));
     alive.clear();
   };
 
@@ -79,7 +82,10 @@ describe("task dispatcher", () => {
     expect(tasks.get(b.id)?.status).toBe("queued");
     expect(new RunIndex(path.join(dir, "runs.json")).find(running?.runId ?? "")).toBeDefined();
     expect(RunStore.open(target, running?.runId ?? "").dir).toBeTruthy();
-    expect(d.view(project)).toMatchObject({ counts: { queued: 1, running: 1, done: 0 }, liveRunId: running?.runId });
+    expect(d.view(project)).toMatchObject({
+      counts: { queued: 1, running: 1, done: 0 },
+      liveRunId: running?.runId,
+    });
 
     await d.tick(); // still live: nothing new
     expect(launches).toHaveLength(1);
@@ -89,6 +95,7 @@ describe("task dispatcher", () => {
     expect(tasks.get(a.id)?.status).toBe("done");
     expect(tasks.get(b.id)?.status).toBe("running");
     expect(launches).toHaveLength(2);
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- mock assertion only
     expect(github.push).not.toHaveBeenCalled(); // no repoUrl
   });
 
@@ -101,7 +108,15 @@ describe("task dispatcher", () => {
     const runId = tasks.get(a.id)?.runId ?? "";
     RunStore.open(target, runId).updateState((s) => ({
       ...s,
-      questions: [{ id: "Q1", station: "specify", reason: "spec-conflict", text: "?", askedAt: new Date().toISOString() }],
+      questions: [
+        {
+          id: "Q1",
+          station: "specify",
+          reason: "spec-conflict",
+          text: "?",
+          askedAt: new Date().toISOString(),
+        },
+      ],
     }));
     alive.clear();
     await d.tick();
@@ -118,7 +133,11 @@ describe("task dispatcher", () => {
   it("does not start while another (manual) run on the project is alive", async () => {
     const manual = RunStore.create(target);
     manual.writeText("logs/process.json", JSON.stringify({ pid: 42, mode: "start", startedAt: "x" }));
-    new RunIndex(path.join(dir, "runs.json")).record({ runId: manual.runId, target, startedAt: "2026-01-01" });
+    new RunIndex(path.join(dir, "runs.json")).record({
+      runId: manual.runId,
+      target,
+      startedAt: "2026-01-01",
+    });
     alive.add(42);
     new TaskStore(target).add({ projectId: project.id, text: "wait" });
     const d = make();
@@ -129,18 +148,30 @@ describe("task dispatcher", () => {
 
   it("pushes and opens a PR after a run with commits on a GitHub project; fails soft", async () => {
     projects = new ProjectStore(path.join(dir, "projects-gh.json"));
-    project = projects.upsert({ name: "repo", target, defaultBranch: "develop", repoUrl: "https://github.com/o/repo" }).project;
+    project = projects.upsert({
+      name: "repo",
+      target,
+      defaultBranch: "develop",
+      repoUrl: "https://github.com/o/repo",
+    }).project;
     const tasks = new TaskStore(target);
     const a = tasks.add({ projectId: project.id, title: "Add filter", text: "filter by name" });
     const d = make();
     await d.tick();
     const runId = tasks.get(a.id)?.runId ?? "";
-    writeFileSync(path.join(RunStore.open(target, runId).dir, "RUN_REPORT.md"), Array.from({ length: 100 }, (_, i) => `line ${String(i)}`).join("\n"));
+    writeFileSync(
+      path.join(RunStore.open(target, runId).dir, "RUN_REPORT.md"),
+      Array.from({ length: 100 }, (_, i) => `line ${String(i)}`).join("\n"),
+    );
     commits = 2;
     endRun(runId, "done");
     await d.tick();
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- mock assertion only
     expect(github.push).toHaveBeenCalledWith(target, `factory/${runId}`);
-    const [, req] = github.openPullRequest.mock.calls[0] as [string, { branch: string; base: string; title: string; body: string }];
+    const [, req] = github.openPullRequest.mock.calls[0] as [
+      string,
+      { branch: string; base: string; title: string; body: string },
+    ];
     expect(req).toMatchObject({ branch: `factory/${runId}`, base: "develop", title: "Add filter" });
     expect(req.body.split("\n")).toHaveLength(60);
     expect(tasks.get(a.id)).toMatchObject({ status: "done", prUrl: "https://github.com/o/repo/pull/7" });

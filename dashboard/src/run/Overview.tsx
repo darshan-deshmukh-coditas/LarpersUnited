@@ -50,7 +50,9 @@ export function Overview({ detail, onAnswer }: { detail: RunDetail; onAnswer?: (
           <CardDescription data-testid="headline">{detail.headline}</CardDescription>
         </CardHeader>
         <CardContent>
-          <p className="whitespace-pre-wrap">{detail.problem || detail.title || "No problem statement recorded."}</p>
+          <p className="whitespace-pre-wrap">
+            {detail.problem || detail.title || "No problem statement recorded."}
+          </p>
         </CardContent>
       </Card>
 

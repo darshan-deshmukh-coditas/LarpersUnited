@@ -32,7 +32,9 @@ beforeEach(() => {
   git(work, "push", "--quiet", "-u", "origin", "main");
   store = RunStore.create(work, { runId: "r1" });
 });
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+});
 
 function addRunCommit(): void {
   git(work, "checkout", "--quiet", "-b", "factory/r1");
@@ -49,7 +51,9 @@ function stubGh(prs: Map<string, string>, calls: string[][]): Runner {
     const branch = args[2] ?? "";
     if (args[1] === "view") {
       const url = prs.get(branch);
-      return Promise.resolve(url ? { code: 0, stdout: `${url}\n`, stderr: "" } : { code: 1, stdout: "", stderr: "no pr" });
+      return Promise.resolve(
+        url ? { code: 0, stdout: `${url}\n`, stderr: "" } : { code: 1, stdout: "", stderr: "no pr" },
+      );
     }
     if (args[1] === "create") {
       const head = args[args.indexOf("--head") + 1] ?? "";
@@ -78,7 +82,10 @@ describe("publishRun", () => {
 
   it("pushes the branch, opens a draft PR, then marks it ready when final", async () => {
     addRunCommit();
-    writeFileSync(path.join(store.dir, "SPEC.md"), "# Spec\n\n## Acceptance criteria\n\n- AC1 works\n\n## Other\n\nx\n");
+    writeFileSync(
+      path.join(store.dir, "SPEC.md"),
+      "# Spec\n\n## Acceptance criteria\n\n- AC1 works\n\n## Other\n\nx\n",
+    );
     const prs = new Map<string, string>();
     const calls: string[][] = [];
     const runner = stubGh(prs, calls);
@@ -106,7 +113,9 @@ describe("publishRun", () => {
   it("fails soft when gh fails", async () => {
     addRunCommit();
     const runner: Runner = (cmd, args, opts) =>
-      cmd === "gh" ? Promise.resolve({ code: 1, stdout: "", stderr: "gh: not logged in" }) : defaultRunner(cmd, args, opts);
+      cmd === "gh"
+        ? Promise.resolve({ code: 1, stdout: "", stderr: "gh: not logged in" })
+        : defaultRunner(cmd, args, opts);
     const r = await publishRun({ store }, { final: true, env: ON, runner });
     expect(r.github?.push?.ok).toBe(true);
     expect(r.github?.pr).toMatchObject({ ok: false });
@@ -115,7 +124,10 @@ describe("publishRun", () => {
   it("FACTORY_GITHUB_PR=off pushes only; FACTORY_GITHUB=off does nothing", async () => {
     addRunCommit();
     const calls: string[][] = [];
-    const r = await publishRun({ store }, { final: true, env: { ...ON, FACTORY_GITHUB_PR: "off" }, runner: stubGh(new Map(), calls) });
+    const r = await publishRun(
+      { store },
+      { final: true, env: { ...ON, FACTORY_GITHUB_PR: "off" }, runner: stubGh(new Map(), calls) },
+    );
     expect(r.github?.push?.ok).toBe(true);
     expect(r.github?.pr).toBeUndefined();
     expect(calls).toEqual([]);
@@ -129,8 +141,15 @@ describe("helpers", () => {
     expect(acceptanceSection("# S\n## Acceptance criteria\n- a\n- b\n## Next\n- c\n")).toBe("- a\n- b");
   });
   it("githubSettings defaults", () => {
-    expect(githubSettings({})).toEqual({ enabled: undefined, push: "end", pr: "auto", workspaces: undefined });
-    expect(githubSettings({ FACTORY_GITHUB: "off", FACTORY_GITHUB_PUSH: "each-card", FACTORY_GITHUB_PR: "ready" })).toMatchObject({
+    expect(githubSettings({})).toEqual({
+      enabled: undefined,
+      push: "end",
+      pr: "auto",
+      workspaces: undefined,
+    });
+    expect(
+      githubSettings({ FACTORY_GITHUB: "off", FACTORY_GITHUB_PUSH: "each-card", FACTORY_GITHUB_PR: "ready" }),
+    ).toMatchObject({
       enabled: false,
       push: "each-card",
       pr: "ready",

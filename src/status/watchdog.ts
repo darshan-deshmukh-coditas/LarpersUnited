@@ -48,7 +48,11 @@ export interface WatchdogOptions {
 }
 
 /** One check. Never throws. */
-export async function checkOnce(target: string, runId: string, options: WatchdogOptions): Promise<WatchdogCheck> {
+export async function checkOnce(
+  target: string,
+  runId: string,
+  options: WatchdogOptions,
+): Promise<WatchdogCheck> {
   const store = RunStore.open(target, runId);
   const now = options.now?.() ?? new Date();
   const last = lastFloorOk(store);

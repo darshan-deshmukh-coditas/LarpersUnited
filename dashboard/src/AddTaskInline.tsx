@@ -80,7 +80,8 @@ export function AddTaskInline({
     try {
       let p = project;
       if (!p) {
-        const res = (await poster(projectUrls.projects(), { source: target })) as Project | { project: Project };
+        const res = (await poster(projectUrls.projects(), { source: target })) as
+          Project | { project: Project };
         p = "project" in res ? res.project : res;
         setCreated(p);
         onProjectCreated?.();
@@ -89,11 +90,16 @@ export function AddTaskInline({
       setText("");
       setToast({
         ok: true,
-        text: live ? "Queued: the running run will pick it up." : "Queued: the next run on this repo picks it up.",
+        text: live
+          ? "Queued: the running run will pick it up."
+          : "Queued: the next run on this repo picks it up.",
       });
       setTick((t) => t + 1);
     } catch (e2) {
-      setToast({ ok: false, text: `Could not add the task: ${e2 instanceof Error ? e2.message : String(e2)}` });
+      setToast({
+        ok: false,
+        text: `Could not add the task: ${e2 instanceof Error ? e2.message : String(e2)}`,
+      });
     } finally {
       setBusy(false);
     }
@@ -109,7 +115,9 @@ export function AddTaskInline({
         <ListPlus className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <Input
           aria-label="Add task to this run"
-          placeholder={live ? "Add a task to this run (it is picked up while running)" : "Add a task to this repo"}
+          placeholder={
+            live ? "Add a task to this run (it is picked up while running)" : "Add a task to this repo"
+          }
           value={text}
           onChange={(e) => setText(e.target.value)}
           className="h-7 flex-1 text-[13px]"

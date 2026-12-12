@@ -16,8 +16,10 @@ const ROUTE_DIRS = /^(?:server|src|api)\//;
 const SOURCE = /\.(?:ts|js|mts|mjs|cts|cjs)$/;
 const TEST_FILE = /(?:\.test\.|\.spec\.|(?:^|\/)__tests__\/|(?:^|\/)tests?\/)/;
 const SKIP = /(?:^|\/)(?:node_modules|dist|dist-server|coverage|\.factory|\.sealed|var)\//;
-const ROUTE = /\b(?:app|router|api|server|[a-zA-Z_$]*[Rr]outer)\s*\.\s*(get|post|put|patch|delete)\s*\(\s*(['"`])([^'"`]+)\2/g;
-const ROUTE_START = /\b(?:app|router|api|server|[a-zA-Z_$]*[Rr]outer)\s*\.\s*(?:get|post|put|patch|delete)\s*\(/;
+const ROUTE =
+  /\b(?:app|router|api|server|[a-zA-Z_$]*[Rr]outer)\s*\.\s*(get|post|put|patch|delete)\s*\(\s*(['"`])([^'"`]+)\2/g;
+const ROUTE_START =
+  /\b(?:app|router|api|server|[a-zA-Z_$]*[Rr]outer)\s*\.\s*(?:get|post|put|patch|delete)\s*\(/;
 const HANDLER_LINES = 15;
 const EXCERPT_LINES = 5;
 
@@ -46,7 +48,10 @@ function excerptFrom(lines: string[], start: number): string {
   let depth = 0;
   for (let i = start; i < lines.length && out.length < EXCERPT_LINES; i++) {
     const line = lines[i] ?? "";
-    const text = i === start ? line.slice(line.search(/\bres\s*\.\s*(?:status\([^)]*\)\s*\.\s*)?(?:json|send)\s*\(/)) : line;
+    const text =
+      i === start
+        ? line.slice(line.search(/\bres\s*\.\s*(?:status\([^)]*\)\s*\.\s*)?(?:json|send)\s*\(/))
+        : line;
     out.push(i === start ? text.trim() : line.trimEnd());
     for (const ch of text) {
       if (ch === "(") depth++;
@@ -77,7 +82,9 @@ function testedShape(tests: { file: string; lines: string[] }[], method: string,
   for (const t of tests) {
     for (let i = 0; i < t.lines.length; i++) {
       const line = t.lines[i] ?? "";
-      const call = new RegExp(`\\.${method.toLowerCase()}\\s*\\(\\s*['"\`]/?${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
+      const call = new RegExp(
+        `\\.${method.toLowerCase()}\\s*\\(\\s*['"\`]/?${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`,
+      );
       if (!call.test(line)) continue;
       for (let j = i; j < Math.min(t.lines.length, i + 12); j++) {
         const a = t.lines[j] ?? "";
@@ -130,7 +137,9 @@ export function renderContracts(routes: readonly RouteContract[], cap = CONTRACT
   for (const r of routes) {
     const block = [
       `${r.method} ${r.path}  (${r.file}:${String(r.line)})`,
-      r.response === "" ? "  response: (not found in the handler)" : `  response as written:\n${indent(r.response)}`,
+      r.response === ""
+        ? "  response: (not found in the handler)"
+        : `  response as written:\n${indent(r.response)}`,
       ...(r.tested === "" ? [] : [`  existing test asserts: ${r.tested}`]),
     ].join("\n");
     if (out.length + block.length + 2 > cap) break;

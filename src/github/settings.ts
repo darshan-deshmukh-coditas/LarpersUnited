@@ -27,7 +27,7 @@ export function githubSettings(env: Env = process.env): GithubSettings {
   return {
     enabled,
     push: pick(env["FACTORY_GITHUB_PUSH"], ["each-card", "end", "off"] as const, "end"),
-    pr: pick(env["FACTORY_GITHUB_PR"], ["draft", "ready", "off"] as const, "auto" as never) as GithubSettings["pr"],
+    pr: pick(env["FACTORY_GITHUB_PR"], ["draft", "ready", "off"] as const, "auto" as never),
     workspaces,
   };
 }

@@ -245,7 +245,12 @@ function capDeep(value: unknown, cap: number, state: { truncated: boolean }): un
 
 /** The highest `seq` on disk: the last line of the active file, else of the newest rotated segment. */
 function lastSeq(dir: string): number {
-  const files = [path.join(dir, ACTIVE_FILE), ...rotatedSegments(dir).reverse().map((n) => path.join(dir, `verbose.${String(n)}.jsonl`))];
+  const files = [
+    path.join(dir, ACTIVE_FILE),
+    ...rotatedSegments(dir)
+      .reverse()
+      .map((n) => path.join(dir, `verbose.${String(n)}.jsonl`)),
+  ];
   for (const file of files) {
     const seq = lastSeqIn(file);
     if (seq !== undefined) return seq;
