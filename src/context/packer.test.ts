@@ -1,10 +1,15 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fixturePath } from "../../test/support/paths.js";
 import { FIXTURE_RULES } from "../../test/support/rules-fixture.js";
 import type { Card } from "../core/schemas.js";
+import { renderSpecMd } from "../agents/spec-doc.js";
+import { ITEMS_SPEC } from "../../test/support/items-spec.js";
+import { hooks, resetHooks } from "../orchestrator/hooks.js";
+import type { Worktree } from "../orchestrator/git.js";
+import { installPacker, specContext } from "./index.js";
 import type { ModelEntry } from "../router/models.js";
 import {
   MAX_FAILURE_LINES,
@@ -311,5 +316,48 @@ describe("M10.T21 sunset off", () => {
     expect(out.prompt).not.toMatch(/sunset/i);
     expect(out.prompt).not.toMatch(/\[UI-/);
     expect(out.tokens).toBeLessThanOrEqual(sessionBudget(SMALL));
+  });
+});
+
+describe("criteria text and API contract from the run's SPEC.md", () => {
+  it("prints the route table on the card when routes are given", () => {
+    const out = fitted(
+      pack(card(), MEDIUM, {
+        ...base,
+        criteria: { "AC-1": "Search users by name" },
+        routes: [{ method: "GET", path: "/users", request: "?q=", response: "User[]", status: "200" }],
+      }),
+    );
+    expect(out.prompt).toContain("- AC-1: Search users by name");
+    expect(out.prompt).toContain("API contract");
+    expect(out.prompt).toContain("- GET /users | request: ?q= | response: User[] | status: 200");
+  });
+
+  it("installPacker reads <runDir>/SPEC.md lazily and passes criteria text and routes", async () => {
+    const runDir = mkdtempSync(path.join(os.tmpdir(), "factory-run-"));
+    try {
+      installPacker({ runDir, map, sunsetPackageDir: PKG, rules: FIXTURE_RULES });
+      // SPEC.md is written after the packer is installed, as in line.ts.
+      writeFileSync(path.join(runDir, "SPEC.md"), renderSpecMd(ITEMS_SPEC));
+      expect(specContext(runDir).criteria?.["AC-1"]).toBe(ITEMS_SPEC.criteria[0]?.text);
+      const worktree = { dir: ROOT, target: ROOT } as unknown as Worktree;
+      const c = card({ criteria: ITEMS_SPEC.criteria.map((x) => x.id) });
+      const result = await hooks.pack(c, MEDIUM, { notes: [], attempt: 1, worktree });
+      expect(result.fits).toBe(true);
+      const prompt = result.fits ? result.prompt : "";
+      for (const criterion of ITEMS_SPEC.criteria) expect(prompt).toContain(`- ${criterion.id}: ${criterion.text}`);
+      const route = ITEMS_SPEC.api.routes[0];
+      if (route) {
+        expect(prompt).toContain("API contract");
+        expect(prompt).toContain(`- ${route.method} ${route.path}`);
+      }
+    } finally {
+      resetHooks();
+      rmSync(runDir, { recursive: true, force: true });
+    }
+  });
+
+  it("specContext gives nothing when SPEC.md is missing", () => {
+    expect(specContext(path.join(os.tmpdir(), "no-such-run-dir-xyz"))).toEqual({});
   });
 });

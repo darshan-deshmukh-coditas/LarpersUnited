@@ -40,12 +40,27 @@ export const ENV_VARS = [
   "ORGANISER_API_KEY",
   "ORGANISER_API_KEY_2",
   "ORGANISER_API_KEY_3",
+  // Single-model mode (event day: one organiser model in every pool). See docs/MODELS.md "One model only".
+  "FACTORY_MODEL_MODE",
+  "FACTORY_SINGLE_MODEL",
+  "FACTORY_SINGLE_BASE_URL",
+  "FACTORY_SINGLE_API_KEY",
+  "FACTORY_SINGLE_FORMAT",
+  "FACTORY_SINGLE_ALLOW_SAME_FAMILY_REVIEW",
+  "FACTORY_SINGLE_NO_MARKDOWN",
   // The organisers' central status URL (Buildathon: "posted to a central URL every few minutes").
   "STATUS_POST_URL",
   "STATUS_POST_TOKEN",
   "STATUS_POST_FORMAT",
   "FACTORY_TEST_CLAUDE",
   "FACTORY_TEST_CLAUDE_MAX_USD",
+  // GitHub: tokens for gh/git push (never handed to the coder), and the switches (src/github/settings.ts).
+  "GITHUB_TOKEN",
+  "GH_TOKEN",
+  "FACTORY_GITHUB",
+  "FACTORY_GITHUB_PUSH",
+  "FACTORY_GITHUB_PR",
+  "FACTORY_WORKSPACES",
 ] as const;
 export type EnvVar = (typeof ENV_VARS)[number];
 
@@ -93,6 +108,14 @@ export const FactoryConfigSchema = z.strictObject({
     .strictObject({
       /** Seconds one model call may take before the router tries the next model. */
       callTimeoutSeconds: z.number().positive().default(60),
+      /** Retries of a failed model call (NoModelAvailable, timeout, 429/5xx, bad JSON) before the station fails. */
+      retry: z
+        .strictObject({
+          tries: z.number().int().positive().default(6),
+          baseSeconds: z.number().nonnegative().default(15),
+          maxSeconds: z.number().nonnegative().default(120),
+        })
+        .prefault({}),
     })
     .prefault({}),
   spec: z.strictObject({ council: z.boolean().default(true) }).prefault({}),
@@ -128,6 +151,15 @@ export const FactoryConfigSchema = z.strictObject({
       concurrency: z.number().int().positive().default(2),
       /** How long the queue waits for an answer when only paused cards are left; then they park. */
       answerWaitMinutes: z.number().positive().default(60),
+    })
+    .prefault({}),
+  /** Unattended runs (event day): open questions get their default answer after a wait (status/auto-answer.ts). */
+  humans: z
+    .strictObject({
+      /** Auto-answer on. `FACTORY_UNATTENDED=1` turns it on too. */
+      unattended: z.boolean().default(false),
+      /** Seconds a question waits for a human before its default answer is applied. 0 disables. */
+      autoAnswerSeconds: z.number().int().nonnegative().default(300),
     })
     .prefault({}),
   harness: z

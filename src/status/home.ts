@@ -8,6 +8,7 @@
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { config, loadConfig, setConfig } from "../core/config.js";
+import { autoAnswerSettings } from "./auto-answer.js";
 import { DEFAULT_PORT, startDashboard, type DashboardServer } from "./server.js";
 
 export async function startHome(argv: readonly string[] = []): Promise<DashboardServer> {
@@ -21,7 +22,11 @@ export async function startHome(argv: readonly string[] = []): Promise<Dashboard
     team: settings.team,
     focusAt: settings.run.focusAt,
     freezeAt: settings.run.freezeAt,
+    // Projects and task queues: the dispatcher starts the next queued task when a project is free.
+    tasks: { log: (message) => process.stdout.write(`${message}\n`) },
     ...(settings.run.windowMinutes === undefined ? {} : { windowMinutes: settings.run.windowMinutes }),
+    // Unattended runs: open questions take their default answer after humans.autoAnswerSeconds.
+    autoAnswer: autoAnswerSettings(settings.humans),
   });
 }
 

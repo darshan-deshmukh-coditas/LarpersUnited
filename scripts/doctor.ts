@@ -426,7 +426,45 @@ export async function collect(options: Options): Promise<Check[]> {
       name: "models.yaml",
       status: "fail",
       detail: error instanceof Error ? error.message : String(error),
-      fix: "fix models.yaml (Anthropic endpoints and claude models are refused)",
+      fix: "fix models.yaml (Anthropic endpoints and claude models are refused), or the FACTORY_SINGLE_* vars",
+    });
+  }
+
+  // Which model mode is active (FACTORY_MODEL_MODE in .env or the shell).
+  const single = registry?.single;
+  add(
+    single
+      ? {
+          group: G,
+          name: "model mode",
+          status: "warn",
+          detail:
+            `SINGLE: ${single.ref} in every pool (format ${single.format}` +
+            `${single.baseUrl ? ", provider built from FACTORY_SINGLE_BASE_URL" : ", provider from models.yaml"}` +
+            `, key ${single.keyEnv}; same-family review ${single.allowSameFamilyReview ? "on" : "OFF"}` +
+            `, mark-down ${single.noMarkdown ? "off (retry with backoff)" : "ON"})`,
+          fix: "no fallback model: run `npm run doctor -- --probe`; set FACTORY_MODEL_MODE=multi to go back",
+        }
+      : { group: G, name: "model mode", status: "info", detail: "multi (the full roster in models.yaml)" },
+  );
+  if (single?.allowSameFamilyReview === false) {
+    add({
+      group: G,
+      name: "single-model family rule",
+      status: "fail",
+      detail: "FACTORY_SINGLE_ALLOW_SAME_FAMILY_REVIEW=0 with one model: no reviewer or test author can be picked",
+      fix: "set FACTORY_SINGLE_ALLOW_SAME_FAMILY_REVIEW=1",
+    });
+  }
+  if (single?.format === "custom") {
+    add({
+      group: G,
+      name: "single-model coder",
+      status: "fail",
+      detail:
+        "FACTORY_SINGLE_FORMAT=custom: the coder runs through OpenCode, which speaks only OpenAI-compatible APIs, " +
+        "so code cards cannot run (planning/review calls work through the router)",
+      fix: "ask the organisers for an OpenAI-compatible endpoint (/chat/completions), or put an OpenAI-compatible proxy in front and use FACTORY_SINGLE_FORMAT=openai",
     });
   }
 
@@ -759,6 +797,49 @@ export async function collect(options: Options): Promise<Check[]> {
         detail: `${row.status}${row.toolCall === null ? "" : row.toolCall ? ", tool call ok" : ", no tool call"}, ${String(row.ms)} ms${row.detail ? ` (${row.detail.slice(0, 160)})` : ""}`,
         fix: "check the key, the model id in models.yaml, or drop it from its pools",
       });
+    }
+    if (registry.single) {
+      const ref = registry.single.ref;
+      // JSON output: the planner, reviewers and gates all need parseable JSON (the repair retry helps, but costs a call).
+      try {
+        const reply = await router.callModel(ref, {
+          station: "understand",
+          timeoutMs: 60_000,
+          messages: [
+            { role: "system", content: "Reply with JSON only: no prose, no code fences." },
+            { role: "user", content: 'Return exactly {"ok": true, "n": 3}.' },
+          ],
+          params: { max_tokens: 64, temperature: 0 },
+        });
+        const text = reply.content.trim().replace(/^```[a-z]*\s*\n?|\n?```$/g, "");
+        const parsed = JSON.parse(text) as { ok?: unknown };
+        add({ group: G, name: "single model: JSON output", status: parsed.ok === true ? "ok" : "warn", detail: `${String(reply.ms)} ms: ${text.slice(0, 80)}` });
+      } catch (error) {
+        add({
+          group: G,
+          name: "single model: JSON output",
+          status: "warn",
+          detail: `no clean JSON (${(error instanceof Error ? error.message : String(error)).slice(0, 160)})`,
+          fix: "every JSON step will need the repair retry; check the model id and the response.content path",
+        });
+      }
+      // Coder path: OpenCode needs an inline OpenAI-compatible provider for this model.
+      const { openCodeConfig } = await importDist<typeof import("../src/router/opencode-config.js")>(
+        "router/opencode-config.js",
+      );
+      const provider = registry.provider(registry.single.provider);
+      const declared = openCodeConfig(registry, cfg.env)?.includes(`"${registry.single.id}"`) === true;
+      add(
+        provider.opencode !== undefined || declared
+          ? { group: G, name: "single model: coder path (OpenCode)", status: "ok", detail: `${ref} is declared for OpenCode` }
+          : {
+              group: G,
+              name: "single model: coder path (OpenCode)",
+              status: "fail",
+              detail: provider.api !== undefined ? "custom api format: OpenCode cannot call it" : `${provider.keyEnv} not set`,
+              fix: "use an OpenAI-compatible endpoint (FACTORY_SINGLE_FORMAT=openai + FACTORY_SINGLE_BASE_URL) and set the key",
+            },
+      );
     }
     const bad = unhealthyPools(registry, rows);
     add(

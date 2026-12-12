@@ -6,7 +6,7 @@ import { managerFixture, type ManagerFixture } from "../../../test/support/manag
 import { fixtureSpecText } from "../../../test/support/problem-fixture.js";
 import { readManifest, removeVault, vaultDir } from "../../gates/sealed-tests.js";
 import { NoModelAvailable, type Router } from "../../router/router.js";
-import { createTestAuthorStation, NO_DISTINCT_FAMILY, publicContracts } from "./station.js";
+import { createTestAuthorStation, isExportedData, loadAuthorPrompt, NO_DISTINCT_FAMILY, publicContracts } from "./station.js";
 
 const json = (value: unknown): { content: string } => ({ content: JSON.stringify(value) });
 
@@ -179,7 +179,9 @@ describe("test author station (M08.05)", () => {
       const { fx } = await setup({});
       const text = publicContracts(fx.repo.dir);
       expect(text).toContain("server/app.ts:");
-      expect(text).toContain("export const ITEMS: readonly Item[]");
+      expect(text).not.toContain("ITEMS");
+      expect(text).toContain("export function createApp(staticDir?: string): express.Express");
+      expect(text).toContain("export interface Item");
       expect(text).not.toContain("vite.config");
       expect(text).not.toContain("app.test");
     },
@@ -266,4 +268,24 @@ describe("test author station (M08.05)", () => {
     },
     LONG,
   );
+});
+
+describe("public contracts leave out module data", () => {
+  it("drops exported data and keeps functions, classes, types and app objects", () => {
+    expect(isExportedData("export const ITEMS: readonly Item[] = [")).toBe(true);
+    expect(isExportedData("export let count = 0;")).toBe(true);
+    expect(isExportedData("export const store = new Map<string, Item>();")).toBe(true);
+    expect(isExportedData("export const config = {")).toBe(true);
+    expect(isExportedData("export const byId: Record<string, Item> = {};")).toBe(true);
+    expect(isExportedData("export function createApp(): Express {")).toBe(false);
+    expect(isExportedData("export const createApp = (dir?: string) => {")).toBe(false);
+    expect(isExportedData("export const app = createApp();")).toBe(false);
+    expect(isExportedData("export class Repo {")).toBe(false);
+    expect(isExportedData("export interface Item {")).toBe(false);
+    expect(isExportedData("export type Id = string;")).toBe(false);
+  });
+
+  it("the prompt forbids importing or mutating application data", () => {
+    expect(loadAuthorPrompt()).toContain("Never import or mutate application data arrays or module state");
+  });
 });

@@ -78,8 +78,14 @@ export const QuestionSchema = z.object({
   answeredAt: isoTime.optional(),
   /** Cards paused until this is answered (M14 `ask`); every other card keeps going. */
   blocks: z.array(nonEmpty).optional(),
+  /** The asking agent's recommended answer, applied when an unattended run waits too long (auto-answer). */
+  defaultAnswer: z.string().optional(),
+  /** True when `answer` is the default answer applied by the auto-answer watcher. */
+  autoAnswered: z.boolean().optional(),
+  /** A human answer that arrived after the auto-answer: recorded, not acted on. */
+  lateAnswer: z.string().optional(),
 });
-export type Question = z.infer<typeof QuestionSchema>;
+export type Question =z.infer<typeof QuestionSchema>;
 
 export const CardStateSchema = z.object({
   status: z.enum(["queued", "building", "review", "committed", "parked", "paused"]),
@@ -89,6 +95,22 @@ export const CardStateSchema = z.object({
   parkedReason: z.string().optional(),
 });
 export type CardState = z.infer<typeof CardStateSchema>;
+
+/**
+ * A change request added while the run is going (`<run>/inbox/<id>.json`, see orchestrator/changes.ts).
+ * absorbed: folded into PROBLEM.md before the spec; planning/planned: new criteria and `CR<n>-` cards;
+ * rejected: not taken (freeze, loop cap, or it failed to plan), with a reason.
+ */
+export const ChangeRecordSchema = z.object({
+  id: nonEmpty,
+  at: isoTime,
+  status: z.enum(["pending", "absorbed", "planning", "planned", "rejected"]),
+  criteria: z.array(nonEmpty).optional(),
+  cards: z.array(nonEmpty).optional(),
+  reason: z.string().optional(),
+  warnings: z.array(z.string()).optional(),
+});
+export type ChangeRecord = z.infer<typeof ChangeRecordSchema>;
 
 /** `state.json`: everything needed to resume a run. */
 export const RunStateSchema = z.object({
@@ -116,6 +138,21 @@ export const RunStateSchema = z.object({
   ),
   questions: z.array(QuestionSchema),
   clock: z.object({ windowMinutes: z.number().positive().optional(), startedAt: isoTime }),
+  /** Change requests taken from the run's inbox, in arrival order. Absent until the first one. */
+  changes: z.array(ChangeRecordSchema).optional(),
+  /** Set when the target has a GitHub remote and the run published (src/github/publish.ts). */
+  github: z
+    .object({
+      url: z.string(),
+      owner: z.string(),
+      repo: z.string(),
+      base: z.string(),
+      push: z.object({ ok: z.boolean(), at: isoTime, error: z.string().optional() }).optional(),
+      pr: z
+        .object({ ok: z.boolean(), at: isoTime, url: z.string().optional(), draft: z.boolean().optional(), error: z.string().optional() })
+        .optional(),
+    })
+    .optional(),
 });
 export type RunState = z.infer<typeof RunStateSchema>;
 

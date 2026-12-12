@@ -52,6 +52,7 @@ function fakes(order: string[], over: Partial<PreflightDeps> = {}): PreflightDep
       return Promise.resolve(healthy());
     },
     missingTools: () => Promise.resolve([]),
+    githubCheck: () => Promise.resolve({ ok: false, note: "gh not logged in (fake)" }),
     install: (_t, sunset) => {
       order.push(`install:${sunset}`);
       return Promise.resolve({ ok: true, log: "installed" });
@@ -154,6 +155,17 @@ describe("Anthropic refused (M14.T02)", () => {
     expect(result.note).toMatch(/Anthropic/);
     expect(order).toEqual([]); // no router, no probe, nothing after
     expect(fx.events.countBy()["preflight.refused"]).toBe(1);
+  });
+});
+
+describe("github note", () => {
+  it("records a non-fatal gh note and keeps going", async () => {
+    fx = await lineFixture({ env: { ...POTATO, ENV: "dev", ...SUNSET } });
+    const order: string[] = [];
+    const result = await createPreflightStation(fakes(order)).run(fx.ctx);
+    expect(result.ok).toBe(true);
+    expect(order).toContain("baseline");
+    expect(readFileSync(path.join(fx.store.logsDir, "github.json"), "utf8")).toContain("gh not logged in (fake)");
   });
 });
 

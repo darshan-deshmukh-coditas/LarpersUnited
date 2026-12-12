@@ -21,6 +21,7 @@ import { fileLayer, repoView, renderRepoView, type RepoView } from "./repo-view.
 import { problemSentences, parseSpecMd, renderSpecMd, sentenceMap, type SpecDoc } from "./spec-doc.js";
 import { PROBLEM_FILE, type AgentContext } from "./spec.js";
 import { loadSunsetInfo, type SunsetPlanInfo } from "./sunset-info.js";
+import { withModelRetry } from "../router/retry.js";
 
 export const PLANNER_POOL = "think-L";
 /** Share of the `code-S` context a card may fill (the rest is the coder's own output and tool use). */
@@ -269,33 +270,37 @@ export async function planCards(
   options: PlanOptions,
 ): Promise<PlannedResult> {
   const sunsetOn = options.services.sunset === "on";
-  const result = await ctx.router.call({
-    pool: PLANNER_POOL,
-    station: "plan",
-    schema: PlanOutputSchema,
-    messages: [
-      { role: "system", content: plannerSystemPrompt(options.services, spec.api.needsLogin) },
-      {
-        role: "user",
-        content: [
-          section("SPEC", renderSpecMd(spec)),
-          section("REPO VIEW", renderRepoView(view)),
-          ...(options.repoMap ? [section("REPO MAP", options.repoMap)] : []),
-          ...(sunsetOn ? [section("COMPONENT INDEX", options.sunset?.indexText ?? "")] : []),
-          ...(options.problems && options.problems.length > 0
-            ? [
-                section(
-                  "PROBLEMS",
-                  `Your last plan had these problems. Fix them all:\n${problemLines(options.problems)
-                    .map((l) => `- ${l}`)
-                    .join("\n")}`,
-                ),
-              ]
-            : []),
-        ].join("\n\n"),
-      },
-    ],
-  });
+  const result = await withModelRetry(
+    () =>
+      ctx.router.call({
+        pool: PLANNER_POOL,
+        station: "plan",
+        schema: PlanOutputSchema,
+        messages: [
+          { role: "system", content: plannerSystemPrompt(options.services, spec.api.needsLogin) },
+          {
+            role: "user",
+            content: [
+              section("SPEC", renderSpecMd(spec)),
+              section("REPO VIEW", renderRepoView(view)),
+              ...(options.repoMap ? [section("REPO MAP", options.repoMap)] : []),
+              ...(sunsetOn ? [section("COMPONENT INDEX", options.sunset?.indexText ?? "")] : []),
+              ...(options.problems && options.problems.length > 0
+                ? [
+                    section(
+                      "PROBLEMS",
+                      `Your last plan had these problems. Fix them all:\n${problemLines(options.problems)
+                        .map((l) => `- ${l}`)
+                        .join("\n")}`,
+                    ),
+                  ]
+                : []),
+            ].join("\n\n"),
+          },
+        ],
+      }),
+    { label: "planner", station: "plan" },
+  );
 
   let cards = result.output.cards.map((c) => toCard(c, view));
   const addSetup = wantsSetup(options) && cards.some(isFrontendCard);

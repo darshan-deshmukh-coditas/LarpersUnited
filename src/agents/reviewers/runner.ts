@@ -13,6 +13,7 @@ import type { Router } from "../../router/router.js";
 import { loadPrompt } from "../prompts.js";
 import { pickReviewerModel, REVIEWER_POOLS, type PickReviewerOptions } from "./select.js";
 import { SeveritySchema, type Finding, type ReviewerName } from "./types.js";
+import { withModelRetry } from "../../router/retry.js";
 
 /** What a reviewer model returns: findings without `reviewer`, which the factory stamps. */
 export const ReviewerOutputSchema = z.object({
@@ -90,15 +91,19 @@ export async function runReviewer(options: RunReviewerOptions): Promise<Reviewer
   const { router, reviewer, card, coderModel, prompt } = options;
   const coderFamily = router.family(coderModel);
   await pickReviewerModel(router, reviewer, coderModel, { ...options, cardId: card.id });
-  const result = await router.call({
-    pool: REVIEWER_POOLS[reviewer],
-    station: "review",
-    cardId: card.id,
-    messages: prompt.messages,
-    notFamily: coderFamily,
-    ...(reviewer === "ui" ? { needs: ["vision"] as const } : {}),
-    schema: ReviewerOutputSchema,
-  });
+  const result = await withModelRetry(
+    () =>
+      router.call({
+        pool: REVIEWER_POOLS[reviewer],
+        station: "review",
+        cardId: card.id,
+        messages: prompt.messages,
+        notFamily: coderFamily,
+        ...(reviewer === "ui" ? { needs: ["vision"] as const } : {}),
+        schema: ReviewerOutputSchema,
+      }),
+    { label: `reviewer-${reviewer}`, station: "review" },
+  );
   return {
     reviewer,
     model: result.model,

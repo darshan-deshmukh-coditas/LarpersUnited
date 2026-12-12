@@ -14,6 +14,7 @@ import { PlannedCardSchema } from "./plan.js";
 import { loadPrompt, section } from "./prompts.js";
 import { renderRepoView, type RepoView } from "./repo-view.js";
 import type { SpecDoc } from "./spec-doc.js";
+import { withModelRetry } from "../router/retry.js";
 
 export const FIX_PRIORITY = 1000;
 const MAX_MESSAGE_LINES = 6;
@@ -141,26 +142,35 @@ export function createFixer(deps: FixerDeps): Fixer {
   return {
     async fromFailures(failures, spec) {
       const call = (problems: string[]) =>
-        deps.router.call({
-          pool: CHECKER_POOL,
-          station: "plan",
-          schema: FixOutputSchema,
-          messages: [
-            { role: "system", content: loadPrompt("fixer.md") },
-            {
-              role: "user",
-              content: [
-                section("MODE", "failures"),
-                section("CRITERIA", spec.criteria.map((c) => `${c.id}: ${c.text}`).join("\n")),
-                section("FAILURES", failureBlock(failures)),
-                ...(deps.view ? [section("REPO VIEW", renderRepoView(deps.view, 150))] : []),
-                ...(problems.length > 0
-                  ? [section("PROBLEMS", `Your last answer had these problems:\n- ${problems.join("\n- ")}`)]
-                  : []),
-              ].join("\n\n"),
-            },
-          ],
-        });
+        withModelRetry(
+          () =>
+            deps.router.call({
+              pool: CHECKER_POOL,
+              station: "plan",
+              schema: FixOutputSchema,
+              messages: [
+                { role: "system", content: loadPrompt("fixer.md") },
+                {
+                  role: "user",
+                  content: [
+                    section("MODE", "failures"),
+                    section("CRITERIA", spec.criteria.map((c) => `${c.id}: ${c.text}`).join("\n")),
+                    section("FAILURES", failureBlock(failures)),
+                    ...(deps.view ? [section("REPO VIEW", renderRepoView(deps.view, 150))] : []),
+                    ...(problems.length > 0
+                      ? [
+                          section(
+                            "PROBLEMS",
+                            `Your last answer had these problems:\n- ${problems.join("\n- ")}`,
+                          ),
+                        ]
+                      : []),
+                  ].join("\n\n"),
+                },
+              ],
+            }),
+          { label: "fixer", station: "plan" },
+        );
       const pathProblems = (cards: { id: string; allowedFiles: string[] }[]): string[] =>
         cards.flatMap((c) => {
           const bad = badFiles(c.allowedFiles, deps.view);
@@ -205,30 +215,39 @@ export function createFixer(deps: FixerDeps): Fixer {
 
     async replan(card, notes) {
       const ask = async (problems: string[]): Promise<Card[]> => {
-        const result = await deps.router.call({
-          pool: CHECKER_POOL,
-          station: "plan",
-          cardId: card.id,
-          schema: ReplanOutputSchema,
-          messages: [
-            { role: "system", content: loadPrompt("fixer.md") },
-            {
-              role: "user",
-              content: [
-                section("MODE", "replan"),
-                section("CARD", JSON.stringify(card, null, 2)),
-                section(
-                  "NOTES",
-                  notes.map((n, i) => `### Attempt ${String(i + 1)}\n${mask(n)}`).join("\n\n"),
-                ),
-                ...(deps.view ? [section("REPO VIEW", renderRepoView(deps.view, 150))] : []),
-                ...(problems.length > 0
-                  ? [section("PROBLEMS", `Your last answer had these problems:\n- ${problems.join("\n- ")}`)]
-                  : []),
-              ].join("\n\n"),
-            },
-          ],
-        });
+        const result = await withModelRetry(
+          () =>
+            deps.router.call({
+              pool: CHECKER_POOL,
+              station: "plan",
+              cardId: card.id,
+              schema: ReplanOutputSchema,
+              messages: [
+                { role: "system", content: loadPrompt("fixer.md") },
+                {
+                  role: "user",
+                  content: [
+                    section("MODE", "replan"),
+                    section("CARD", JSON.stringify(card, null, 2)),
+                    section(
+                      "NOTES",
+                      notes.map((n, i) => `### Attempt ${String(i + 1)}\n${mask(n)}`).join("\n\n"),
+                    ),
+                    ...(deps.view ? [section("REPO VIEW", renderRepoView(deps.view, 150))] : []),
+                    ...(problems.length > 0
+                      ? [
+                          section(
+                            "PROBLEMS",
+                            `Your last answer had these problems:\n- ${problems.join("\n- ")}`,
+                          ),
+                        ]
+                      : []),
+                  ].join("\n\n"),
+                },
+              ],
+            }),
+          { label: "replan", station: "plan" },
+        );
         const out = result.output.cards.map((c, i, all) =>
           toCard(c, {
             kind: card.kind,

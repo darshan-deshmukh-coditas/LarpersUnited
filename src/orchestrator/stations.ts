@@ -24,6 +24,7 @@ import type { RunContext, Station, StationResult } from "../core/station.js";
 import { runOver, runSpend } from "./ceilings.js";
 import { phase as clockPhase, runClock, type Phase } from "./clock.js";
 import { CardQueue, type CardRunner } from "./queue.js";
+import { CHANGE_LOOPS_FILE, ChangeIntake, MAX_CHANGE_LOOPS, type ChangePlanner } from "./changes.js";
 import { ask } from "./questions.js";
 import type { AcceptanceStation } from "../agents/reviewers/acceptance.js";
 import { INTEGRATION_CHECK } from "../release/checks.js";
@@ -101,6 +102,10 @@ export interface LineDeps {
   queue?: { pollMs?: number; answerWaitMs?: number };
   /** The line phase; default: run clock plus run ceilings from `state.json` and `cost.jsonl`. */
   phase?: (ctx: RunContext) => Phase;
+  /** Plans a change request that arrives after the spec (orchestrator/changes.ts). Absent: such changes are rejected. */
+  planChange?: ChangePlanner;
+  /** Rounds back to build for change requests. Default `MAX_CHANGE_LOOPS`. */
+  maxChangeLoops?: number;
 }
 
 export const LOOPS_FILE = "logs/loops.json";
@@ -231,9 +236,74 @@ export function buildStationList(cfg: FactoryConfig, deps: LineDeps): LineStatio
     };
   };
 
+  // Change requests: one intake per run folder (the same list may serve a resumed run).
+  const intakes = new Map<string, ChangeIntake>();
+  const intakeFor = (ctx: RunContext): ChangeIntake => {
+    let intake = intakes.get(ctx.store.dir);
+    if (!intake) {
+      intake = new ChangeIntake(ctx, {
+        ...(deps.planChange ? { planner: deps.planChange } : {}),
+        phase: () => phaseOf(ctx),
+      });
+      intakes.set(ctx.store.dir, intake);
+    }
+    return intake;
+  };
+  const maxChangeLoops = deps.maxChangeLoops ?? MAX_CHANGE_LOOPS;
+
+  /** Plan pending change requests and send the line back to build, within its own round cap. */
+  const takeChanges = async (ctx: RunContext): Promise<StationResult | undefined> => {
+    const intake = intakeFor(ctx);
+    if (!intake.busy()) return undefined;
+    if (phaseOf(ctx) === "freeze") {
+      await intake.drain().then((cards) => dropChangeCards(ctx, cards));
+      intake.rejectPending("freeze: the run clock froze, no new cards start");
+      return undefined;
+    }
+    const loops = readJson<{ count: number }>(ctx.store, CHANGE_LOOPS_FILE, { count: 0 });
+    if (loops.count >= maxChangeLoops) {
+      intake.rejectPending(`no change rounds left (${String(maxChangeLoops)} used)`);
+      return undefined;
+    }
+    const cards = await intake.drain();
+    if (cards.length === 0) return undefined;
+    queueCards(ctx, cards);
+    ctx.store.writeText(CHANGE_LOOPS_FILE, `${JSON.stringify({ count: loops.count + 1 })}\n`);
+    ctx.events.append({
+      runId: ctx.store.runId,
+      station: "build",
+      type: "line.loop",
+      data: { round: loops.count + 1, why: `change requests: ${String(cards.length)} card(s)`, changes: true },
+    });
+    return { ok: true, next: "build", note: `${String(cards.length)} change card(s) queued` };
+  };
+
+  /** Cards planned for a change that can no longer start (freeze). */
+  const dropChangeCards = (ctx: RunContext, cards: readonly Card[]) => {
+    if (cards.length === 0) return;
+    queueCards(ctx, cards);
+    dropCards(ctx, cards, "freeze: planned after the run clock froze");
+  };
+
+  /** A station after build: changes waiting before it run, or arriving while it ran, loop back to build. */
+  const withChanges =
+    (run: (ctx: RunContext) => Promise<StationResult>) =>
+    async (ctx: RunContext): Promise<StationResult> => {
+      const before = await takeChanges(ctx);
+      if (before) return before;
+      const result = await run(ctx);
+      if (!result.ok || result.next !== undefined) return result;
+      const after = await takeChanges(ctx);
+      return after ? { ...after, note: `${result.note ?? "ok"}; ${after.note ?? ""}` } : result;
+    };
+
   const list: LineStation[] = [
     station("understand", ["preflight"], (ctx) => deps.preflight.run(ctx)),
-    station("specify", ["spec"], (ctx) => deps.spec.run(ctx)),
+    station("specify", ["spec"], (ctx) => {
+      // Changes that came in before the spec are part of the problem.
+      intakeFor(ctx).absorb();
+      return deps.spec.run(ctx);
+    }),
     station("plan", ["sealed-tests", "plan", "plan-checker"], async (ctx) => {
       const [sealed, plan] = await Promise.all([deps.sealedTests.run(ctx), deps.plan.run(ctx)]);
       if (!sealed.ok) return { ok: false, note: `sealed tests: ${sealed.note ?? "failed"}` };
@@ -259,6 +329,7 @@ export function buildStationList(cfg: FactoryConfig, deps: LineDeps): LineStatio
           });
         },
         answerWaitMs: deps.queue?.answerWaitMs ?? cfg.queue.answerWaitMinutes * 60_000,
+        intake: { poll: () => intakeFor(ctx).poll(), busy: () => intakeFor(ctx).busy() },
         ...(deps.queue?.pollMs === undefined ? {} : { pollMs: deps.queue.pollMs }),
       });
       for (const card of readCards(ctx.store)) queue.add(card);
@@ -268,7 +339,7 @@ export function buildStationList(cfg: FactoryConfig, deps: LineDeps): LineStatio
         note: `${String(result.committed.length)} committed, ${String(result.parked.length)} parked${result.froze ? " (frozen)" : ""}`,
       };
     }),
-    station("test", ["integration"], async (ctx) => {
+    station("test", ["integration"], withChanges(async (ctx) => {
       const result = await deps.integration.run(ctx);
       const failures = result.failures ?? [];
       const regressionRed = failures.some((f) => f.source === "regression");
@@ -299,8 +370,8 @@ export function buildStationList(cfg: FactoryConfig, deps: LineDeps): LineStatio
       return regressionRed
         ? { ok: false, note: `regression still red after the last fix round: ${result.note ?? ""}` }
         : { ok: true, note: `shipping without ${sealedCriteria.join(", ") || "nothing"}` };
-    }),
-    station("review", ["acceptance"], async (ctx) => {
+    })),
+    station("review", ["acceptance"], withChanges(async (ctx) => {
       const result = await deps.acceptance.run(ctx);
       // M11 returns `ok: false` with fix cards for gaps; `ok: false` with none means it was blocked.
       if (!result.ok && result.cards.length === 0)
@@ -316,14 +387,14 @@ export function buildStationList(cfg: FactoryConfig, deps: LineDeps): LineStatio
       if (result.cards.length > 0) dropCards(ctx, result.cards, "no fix rounds left");
       setGate(ctx, "acceptance", true);
       return { ok: true, note: result.note ?? "acceptance done" };
-    }),
-    station("deploy", ["merge-gate", "deploy"], async (ctx) => {
+    })),
+    station("deploy", ["merge-gate", "deploy"], withChanges(async (ctx) => {
       const gate = await deps.mergeGate.run(ctx);
       if (!gate.ok) return { ok: false, note: gate.note ?? "merge gate failed" };
       const deployed = await deps.deploy.run(ctx);
       return fromRollback(ctx, deployed) ?? deployed;
-    }),
-    station("watch", [...(watchOn ? (["watch"] as const) : []), "report"], async (ctx) => {
+    })),
+    station("watch", [...(watchOn ? (["watch"] as const) : []), "report"], withChanges(async (ctx) => {
       if (watchOn && phaseOf(ctx) !== "freeze") {
         const watched = await deps.watch.run(ctx);
         const looped = fromRollback(ctx, watched);
@@ -332,7 +403,7 @@ export function buildStationList(cfg: FactoryConfig, deps: LineDeps): LineStatio
       }
       await deps.report(ctx.store);
       return { ok: true, note: "RUN_REPORT.md written" };
-    }),
+    })),
   ];
   return list;
 }

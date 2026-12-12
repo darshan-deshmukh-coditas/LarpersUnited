@@ -1,7 +1,7 @@
 // The Multica-style workspace, built with shadcn/ui (Radix + Tailwind) like Multica itself: an icon
 // rail, a "Work" sidebar of views and runs (Multica's projects), one kanban board across every run, and
 // a detail panel with the card's activity. The factory's own UI never uses Sunset UI.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Ban,
   Bot,
@@ -31,11 +31,16 @@ import {
   type CardDetail,
   type CardRow,
   type CardStatus,
+  type Criterion,
   type FactoryEvent,
   type Fetcher,
   type RunSummary,
 } from "./api";
 import { PrCard } from "./Output";
+import { Timeline } from "./activity/Timeline";
+import { AgentChip, CriterionChip, StatusChip } from "./card/CardChips";
+import { CardFacts } from "./card/CardFacts";
+import { isPlaceholderCommand, isPlaceholderPath } from "./card/placeholder";
 import { CARD_STATUS_TEXT, LIFECYCLE_TEXT, RUNGS } from "./ui";
 import { shortModel } from "./Views";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -292,6 +297,8 @@ export function Sidebar({
   onRun,
   onCard,
   onNew,
+  projects,
+  viewsOff = false,
 }: {
   board: BoardData | null;
   view: ViewId;
@@ -300,6 +307,10 @@ export function Sidebar({
   onRun: (runId: string) => void;
   onCard: (runId: string, cardId: string) => void;
   onNew: () => void;
+  /** The Projects section (Projects.tsx), shown between Views and Runs. */
+  projects?: ReactNode;
+  /** No view is highlighted (a project is open). */
+  viewsOff?: boolean;
 }) {
   const cards = board?.cards ?? [];
   const live = liveRunIds(board?.runs ?? []);
@@ -327,7 +338,7 @@ export function Sidebar({
         <ul className="mb-4 space-y-px">
           {views.map((v) => (
             <li key={v.id}>
-              <SideItem on={runId === undefined && view === v.id} onClick={() => onView(v.id)}>
+              <SideItem on={!viewsOff && runId === undefined && view === v.id} onClick={() => onView(v.id)}>
                 <v.icon className="size-4 text-muted-foreground" />
                 <span className="flex-1 truncate">{v.label}</span>
                 <span className="text-xs text-muted-foreground tabular-nums">{v.count}</span>
@@ -335,6 +346,8 @@ export function Sidebar({
             </li>
           ))}
         </ul>
+
+        {projects}
 
         <div className="flex items-center justify-between px-2 pb-1 text-[11.5px] font-medium text-muted-foreground">
           Runs
@@ -710,6 +723,21 @@ export const EVENT_TEXT: Record<string, (d: Data, e: FactoryEvent) => string> = 
   "watch.quiet": (d) => `the live app stayed quiet (${count(num(d.polls), "health check")})`,
   "watch.problem": (d) => `found a problem in the live app: ${text(d.problem)}`,
   "watch.skipped": (d) => `skipped the watch: ${text(d.why)}`,
+  // GitHub target repo and change requests
+  "github.clone": (d) => `cloned ${text(d.repo ?? d.url, "the target repo")}${d.branch ? ` (branch ${text(d.branch)})` : ""}`,
+  "github.sync": (d) => `pulled the latest ${text(d.branch, "changes")} from GitHub${d.sha ? ` (${String(d.sha).slice(0, 7)})` : ""}`,
+  "github.push": (d) => `pushed ${text(d.branch, "the run branch")} to GitHub${d.sha ? ` at ${String(d.sha).slice(0, 7)}` : ""}`,
+  "github.pr": (d) =>
+    `opened a pull request${d.number ? ` #${String(d.number)}` : ""}${d.title ? `: ${text(d.title)}` : ""}${d.url ? ` (${text(d.url)})` : ""}`,
+  "github.failed": (d) => `could not reach GitHub: ${text(d.reason ?? d.message, "no reason recorded")}`,
+  "change.received": (d) => `received a change request${(d.text ?? d.title) ? `: ${text(d.text ?? d.title)}` : ""}`,
+  "change.planned": (d) =>
+    `planned the change as ${count(Array.isArray(d.cards) ? d.cards.length : num(d.cards), "card")}`,
+  "change.rejected": (d) => `turned the change request down: ${text(d.reason ?? d.why, "no reason recorded")}`,
+  "question.auto_answered": (d) =>
+    `answered its own question${d.question ? ` "${text(d.question)}"` : ""}${d.answer ? `: ${text(d.answer)}` : ""}`,
+  "plan.warnings": (d) =>
+    `noted ${count(Array.isArray(d.problems) ? d.problems.length : 0, "warning")} on the plan${Array.isArray(d.problems) && d.problems.length > 0 ? `: ${text(d.problems[0])}` : ""}`,
 };
 
 /** The event name in words ("card some thing"), when no sentence is written for it. Never the data. */
@@ -721,15 +749,7 @@ export function eventLine(e: FactoryEvent): string {
   return known ? known(d, e) : inWords(e.type);
 }
 
-function eventActor(e: FactoryEvent): string {
-  if (e.type.startsWith("review") || e.type.startsWith("acceptance")) return "Review Agent";
-  if (e.type.includes("gate")) return "Gate";
-  if (e.type.startsWith("model.")) return "Model call";
-  if (e.type.startsWith("card.") || e.type.startsWith("harness.")) return "Coder Agent";
-  return "Factory";
-}
-
-const EVENT_TONE: Record<string, string> = {
+export const EVENT_TONE: Record<string, string> = {
   "card.gate.pass": "text-emerald-700",
   "gate.pass": "text-emerald-700",
   "card.gate.fail": "text-red-700",
@@ -747,6 +767,9 @@ const EVENT_TONE: Record<string, string> = {
   "card.stuck": "text-amber-800",
   "plan.rejected": "text-amber-800",
   "model.down": "text-amber-800",
+  "change.rejected": "text-red-700",
+  "github.failed": "text-red-700",
+  "plan.warnings": "text-amber-800",
 };
 
 function Prop({ children, tone }: { children: ReactNode; tone?: string }) {
@@ -756,6 +779,19 @@ function Prop({ children, tone }: { children: ReactNode; tone?: string }) {
       className={cn("h-5 gap-1 rounded-md font-normal", tone ? STATUS_BADGE[tone] : "")}
     >
       {children}
+    </Badge>
+  );
+}
+
+/** A5: a red badge for an allowed file or test command that is a description, not a real path/command. */
+function NotReal({ what }: { what: "file" | "command" }) {
+  return (
+    <Badge
+      variant="outline"
+      className="h-4 rounded-md border-red-200 bg-red-50 px-1 text-[10px] font-medium text-red-700"
+      title={`The planner wrote a description here, not a real ${what === "file" ? "file path" : "command"}.`}
+    >
+      not a real {what}
     </Badge>
   );
 }
@@ -809,6 +845,23 @@ export function CardPanel({
     };
   }, [fetcher, runId, cardId]);
 
+  // The criterion texts for the AC-n popovers live in the run view, not the card payload.
+  const [criteria, setCriteria] = useState<Criterion[]>([]);
+  useEffect(() => {
+    let alive = true;
+    setCriteria([]);
+    (fetcher(urls.run(runId)) as Promise<{ criteria?: Criterion[] }>)
+      .then((r) => {
+        if (alive) setCriteria(r.criteria ?? []);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [fetcher, runId]);
+  const callsRef = useRef<HTMLDivElement>(null);
+  const scrollToCalls = () => callsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+
   const row = data?.row;
   const agent = row ? agentOf(row) : undefined;
   const activity = (data?.events ?? []).filter((e) => e.type !== "model.call" && e.type !== "model.start");
@@ -853,18 +906,28 @@ export function CardPanel({
           <div className="px-[18px] pt-4 pb-6">
             <h2 className="mb-3 text-[17px] leading-snug font-semibold">{cleanTitle(row.title)}</h2>
             <div className="flex flex-wrap gap-1.5">
-              <Prop tone={CARD_STATUS_TEXT[row.status].tone}>{CARD_STATUS_TEXT[row.status].label}</Prop>
+              <StatusChip status={row.status} parkedReason={row.parkedReason}>
+                <Prop tone={CARD_STATUS_TEXT[row.status].tone}>{CARD_STATUS_TEXT[row.status].label}</Prop>
+              </StatusChip>
               <Prop>{KIND[row.kind].label}</Prop>
-              {agent && (
-                <Prop>
-                  <AgentAvatar name={agent.name} className="size-3.5" /> {agent.name}
-                  {agent.model ? ` · ${agent.model}` : ""}
-                </Prop>
-              )}
+              {agent &&
+                (data.calls.length > 0 ? (
+                  <AgentChip onClick={scrollToCalls}>
+                    <Prop>
+                      <AgentAvatar name={agent.name} className="size-3.5" /> {agent.name}
+                      {agent.model ? ` · ${agent.model}` : ""}
+                    </Prop>
+                  </AgentChip>
+                ) : (
+                  <Prop>
+                    <AgentAvatar name={agent.name} className="size-3.5" /> {agent.name}
+                    {agent.model ? ` · ${agent.model}` : ""}
+                  </Prop>
+                ))}
               {row.criteria.map((c) => (
-                <Prop key={c} tone="info">
-                  {c}
-                </Prop>
+                <CriterionChip key={c} id={c} criterion={criteria.find((x) => x.id === c)}>
+                  <Prop tone="info">{c}</Prop>
+                </CriterionChip>
               ))}
               {row.contextTier && <Prop>tier {row.contextTier}</Prop>}
               <Prop>{row.attempts} attempts</Prop>
@@ -888,29 +951,27 @@ export function CardPanel({
                 />
               </div>
             )}
-            {row.parkedReason && (
-              <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-[12.5px] text-red-700">
-                Parked: {row.parkedReason}
-              </p>
-            )}
+            <CardFacts data={data} running={inProgress && live} />
             {data.card && (
               <dl className="mt-4 space-y-2.5 text-[12.5px]">
                 <div>
                   <dt className="mb-1 text-[11.5px] text-muted-foreground">Files the coder may change</dt>
                   <dd className="flex flex-col gap-0.5">
                     {data.card.allowedFiles.map((f) => (
-                      <code key={f} className="w-fit rounded bg-muted px-1.5 py-px font-mono text-[11.5px]">
-                        {f}
-                      </code>
+                      <span key={f} className="inline-flex items-center gap-1.5">
+                        <code className="w-fit rounded bg-muted px-1.5 py-px font-mono text-[11.5px]">{f}</code>
+                        {isPlaceholderPath(f) && <NotReal what="file" />}
+                      </span>
                     ))}
                   </dd>
                 </div>
                 <div>
                   <dt className="mb-1 text-[11.5px] text-muted-foreground">Test command</dt>
-                  <dd>
+                  <dd className="inline-flex items-center gap-1.5">
                     <code className="rounded bg-muted px-1.5 py-px font-mono text-[11.5px]">
                       {data.card.testCommand}
                     </code>
+                    {isPlaceholderCommand(data.card.testCommand) && <NotReal what="command" />}
                   </dd>
                 </div>
                 {data.card.dependsOn.length > 0 && (
@@ -923,21 +984,7 @@ export function CardPanel({
             )}
 
             <Section>Activity</Section>
-            {activity.length === 0 && <p className="text-sm text-muted-foreground">No activity yet.</p>}
-            <ol className="relative space-y-3 text-[12.5px]">
-              {activity.map((e, i) => (
-                <li key={i} className="grid grid-cols-[18px_1fr_auto] items-start gap-2">
-                  <AgentAvatar name={eventActor(e)} className="mt-px" />
-                  <span className="min-w-0 break-words">
-                    <span className="font-medium">{eventActor(e)}</span>{" "}
-                    <span className={EVENT_TONE[e.type] ?? "text-muted-foreground"}>{eventLine(e)}</span>
-                  </span>
-                  <time className="text-[11px] whitespace-nowrap text-muted-foreground" title={e.ts}>
-                    {formatTime(e.ts)}
-                  </time>
-                </li>
-              ))}
-            </ol>
+            <Timeline events={activity} reviews={data.reviews} />
 
             {data.reviews.length > 0 && (
               <>
@@ -987,7 +1034,7 @@ export function CardPanel({
             )}
 
             {data.calls.length > 0 && (
-              <>
+              <div ref={callsRef} className="scroll-mt-2">
                 <Section>
                   Model calls{" "}
                   <span className="font-normal text-muted-foreground">
@@ -1006,7 +1053,7 @@ export function CardPanel({
                     ))}
                   </tbody>
                 </table>
-              </>
+              </div>
             )}
           </div>
         </div>

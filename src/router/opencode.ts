@@ -11,6 +11,7 @@ import path from "node:path";
 import { FACTORY_ROOT } from "../core/config.js";
 import type { StationName } from "../core/schemas.js";
 import type { RouterLog } from "./usage.js";
+import { logCommand } from "../telemetry/index.js";
 
 export interface OpenCodeOptions {
   /** The git worktree the agent works in (the process `cwd`). */
@@ -134,6 +135,20 @@ export async function runOpenCode(options: OpenCodeOptions): Promise<OpenCodeRes
 
   const ms = Date.now() - started;
   const parsed = parseTranscript(transcript);
+  // telemetry hook: the coder's prompt and full stdout/stderr transcript into logs/verbose.jsonl
+  logCommand("coder.opencode", {
+    command: [bin, ...args].join(" "),
+    cwd: options.worktree,
+    code: timedOut ? null : exitCode,
+    ms,
+    timedOut,
+    stdin: options.prompt,
+    output: transcript,
+    model: options.model,
+    agent: options.agent,
+    station: options.usage?.station,
+    cardId: options.usage?.cardId,
+  });
   if (options.usage) {
     const { log, station, cardId, provider } = options.usage;
     log.call({

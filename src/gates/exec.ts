@@ -7,6 +7,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
+import { logCommand } from "../telemetry/index.js";
 
 export interface ExecResult {
   code: number;
@@ -48,7 +49,9 @@ export async function exec(
     });
   });
   clearTimeout(timer);
-  return { code: timedOut ? 124 : code, output, ms: Date.now() - started, timedOut };
+  const result = { code: timedOut ? 124 : code, output, ms: Date.now() - started, timedOut };
+  logCommand("gate.command", { command, cwd, ...result }); // telemetry hook: gate command, exit code, output
+  return result;
 }
 
 export function killTree(pid: number | undefined): void {

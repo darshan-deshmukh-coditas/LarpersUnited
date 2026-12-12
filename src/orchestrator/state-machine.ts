@@ -7,6 +7,7 @@
  */
 import type { StationName } from "../core/schemas.js";
 import type { RunContext, Station } from "../core/station.js";
+import { logError } from "../telemetry/index.js";
 
 export type PipelineResult = { status: "done" } | { status: "failed"; station: StationName; note?: string };
 
@@ -52,6 +53,7 @@ export async function runPipeline(ctx: RunContext, stations: readonly Station[])
     try {
       result = await station.run(ctx);
     } catch (error) {
+      logError("station.error", error, { station: station.name }); // telemetry hook: the error with its stack
       const message = error instanceof Error ? error.message : String(error);
       events.append({
         runId,

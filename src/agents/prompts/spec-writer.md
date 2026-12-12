@@ -15,6 +15,10 @@ Rules
 4. `api`: `needsLogin` is true only if the problem needs sign-in. `loginRoutes` is [] unless needsLogin
    (then ["/auth/login", "/auth/callback"]). `routes` lists each route with method, path, request and
    response shapes and the status codes. Only routes the problem needs.
+   Existing API responses are fixed contracts: if the REPO SUMMARY lists a route under EXISTING ROUTES, reuse
+   its exact response shape as written there (e.g. `{ items: [...] }` stays a wrapper object, never a bare
+   array; keep every key). If the requirement needs a different shape, say so explicitly as a change in
+   `assumptions` ("Changes GET /x response from ... to ...").
 5. `uiStates`: for each data view give the loading, empty, error and success state in a few words.
 6. `assumptions`: every choice you made that the problem does not state. `openQuestions`: only real
    behaviour questions you could not settle (normally empty).

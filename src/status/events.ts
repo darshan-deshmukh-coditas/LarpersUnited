@@ -7,6 +7,7 @@
 import Database from "better-sqlite3";
 import { mask } from "../context/truncate.js";
 import { FactoryEventSchema, type FactoryEvent } from "../core/schemas.js";
+import { mirrorEvent } from "../telemetry/index.js";
 
 interface Row {
   id: number;
@@ -115,6 +116,7 @@ export class EventLog extends EventReader {
       mask(valid.type),
       JSON.stringify(data),
     );
+    mirrorEvent(this.raw.name, { ...valid, data }); // telemetry hook: every event into logs/verbose.jsonl
     return { ...valid, data };
   }
 }
