@@ -26,6 +26,8 @@ export const PLANNER_POOL = "think-L";
 /** Share of the `code-S` context a card may fill (the rest is the coder's own output and tool use). */
 export const CARD_BUDGET_SHARE = 0.6;
 export const SETUP_CARD_ID = "C-SETUP";
+/** One plan plus up to 3 re-plans, while each re-plan reduces the checker's problems. */
+export const MAX_PLAN_ATTEMPTS = 4;
 export const AUTH_RULE_IDS = Array.from({ length: 9 }, (_, i) => `AUTH-0${String(i + 1)}`);
 export const AUTH_SPLIT_COMPONENT = "AuthSplit";
 
@@ -51,7 +53,7 @@ export interface PlanOptions {
   services: Pick<Services, "potato" | "sunset">;
   repoMap?: string;
   sunset?: SunsetPlanInfo | undefined;
-  /** Problems from the last attempt, for the one re-plan. */
+  /** Problems from the last attempt, for the re-plan. */
   problems?: readonly PlanProblem[];
 }
 
@@ -414,12 +416,17 @@ export function createPlanStation(deps: PlanStationDeps): Station {
       try {
         let problems: PlanProblem[] = [];
         let cards: Card[] = [];
-        for (let attempt = 1; attempt <= 2; attempt++) {
+        // Re-plan with the checker's problems while it keeps getting better: free planners often
+        // fix most problems per round but leave a different one (rehearsal 2026-12-12: 4 -> 1, 5 -> 1).
+        let attempts = 0;
+        let previous = Number.POSITIVE_INFINITY;
+        for (let attempt = 1; attempt <= MAX_PLAN_ATTEMPTS; attempt++) {
+          attempts = attempt;
           const planned = await planCards(agent, spec, view, {
             services,
             sunset,
             ...(repoMap === undefined ? {} : { repoMap }),
-            ...(attempt === 2 ? { problems } : {}),
+            ...(attempt > 1 ? { problems } : {}),
           });
           cards = planned.cards;
           const options: CheckOptions = {
@@ -439,11 +446,18 @@ export function createPlanStation(deps: PlanStationDeps): Station {
             type: "plan.rejected",
             data: { attempt, problems: problemLines(problems) },
           });
+          // A re-plan that did not reduce the problems will not converge: stop (after the first re-plan).
+          if (attempt >= 2 && problems.length >= previous) break;
+          previous = problems.length;
         }
         if (problems.length > 0) {
-          return blocked(`The plan still has ${String(problems.length)} problem(s) after one re-plan.`, {
-            problems: problemLines(problems),
-          });
+          const replans = attempts - 1;
+          return blocked(
+            `The plan still has ${String(problems.length)} problem(s) after ${String(replans)} re-plan${replans === 1 ? "" : "s"}.`,
+            {
+              problems: problemLines(problems),
+            },
+          );
         }
         for (const card of cards) ctx.store.writeCard(card);
         ctx.store.writeText(
