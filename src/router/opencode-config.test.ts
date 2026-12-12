@@ -25,6 +25,22 @@ describe("openCodeConfig", () => {
     expect(Object.keys(config.provider)).toEqual(["nvidia"]); // no groq or zai key, and Zen is built in
   });
 
+  it("pins OpenCode's hidden title helper to the Zen free model, so a session does not hang on a slow provider", () => {
+    const config = JSON.parse(openCodeConfig(registry, { NVIDIA_API_KEY: "k" }) ?? "null") as {
+      small_model?: string;
+    };
+    expect(config.small_model).toBe("opencode/deepseek-v4.1-flash-free");
+  });
+
+  it("falls back to the first declared coder model when no built-in model can run", () => {
+    const noZen = loadModels();
+    (noZen.provider("opencode-zen") as { anonymous?: boolean }).anonymous = false;
+    const config = JSON.parse(openCodeConfig(noZen, { NVIDIA_API_KEY: "k" }) ?? "null") as {
+      small_model?: string;
+    };
+    expect(config.small_model).toMatch(/^nvidia\//);
+  });
+
   it("leaves out a provider with a custom request format, which OpenCode cannot speak", () => {
     const custom = loadModels();
     (custom.provider("nvidia") as { api?: unknown }).api = { path: "/generate" };

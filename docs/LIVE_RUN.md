@@ -32,6 +32,7 @@ node --env-file=.env dist/cli.js run "$DEMO" --problem test/fixtures/problems/it
 | `OPENROUTER_API_KEY` | openrouter: think-L, review-M, vision | Recommended |
 | `GROQ_API_KEY` | groq: review-M, fast | Recommended |
 | `OPENCODE_API_KEY` | opencode-zen: code-S (first coder choice) | Recommended |
+| `OPENAI_API_KEY` | openai: **paid**, last place in the think-L, think-M, review-M, vision and fast pools only (never code-S), capped at 100 calls a day in `models.yaml` | Optional. Needs billing credit on the OpenAI account (`insufficient_quota` without it); the router then just moves on |
 | `ZAI_API_KEY` | zai: code-S, fast | Optional |
 | `ZHIPU_API_KEY` | same value as `ZAI_API_KEY`: the name OpenCode itself reads for z.ai | Only if `ZAI_API_KEY` is set |
 | `POTATO_CLIENT_ID`, `POTATO_CLIENT_SECRET`, `POTATO_REDIRECT_URI`, `POTATO_BASE_URL`, `ENV` (=`dev`) | Potato login checks | Optional (`services.potato: auto` turns it off when unset) |

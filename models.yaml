@@ -47,6 +47,16 @@ providers:
     rpd: 1000
     tpm: 300000
     maxPromptTokens: 128000
+  # PAID (OpenAI): only ever last in a pool, so it is used after every free model has failed. The caps below
+  # bound the spend: at most 100 calls a day and 100K tokens a minute, about a few tens of cents a day on the
+  # mini models. Never in code-S (coding sessions loop and spend the most). Remove it from the pools to stop it.
+  openai:
+    baseUrl: https://api.openai.com/v1
+    keyEnv: OPENAI_API_KEY
+    rpm: 20
+    rpd: 100
+    tpm: 100000
+    maxPromptTokens: 128000
 
   # ---- Hackathon organiser API (only a key and a request/response example given) ----
   # Uncomment, set ORGANISER_API_KEY in .env, list its models below, add "*@organiser" to the pools.
@@ -191,6 +201,20 @@ models:
       context: 128000,
       caps: { tools: true, vision: false, toolChoice: true, jsonMode: true },
     }
+  - {
+      id: gpt-4.1-mini,
+      provider: openai,
+      family: gpt,
+      context: 128000,
+      caps: { tools: true, vision: true, toolChoice: true, jsonMode: true },
+    }
+  - {
+      id: gpt-4o-mini,
+      provider: openai,
+      family: gpt,
+      context: 128000,
+      caps: { tools: true, vision: true, toolChoice: true, jsonMode: true },
+    }
   # Short form for many fallbacks: "<id>@<provider>" (family guessed from the id, 128K context, no caps).
   # - "tier-large@organiser"
 
@@ -204,6 +228,7 @@ pools:
       "openai/gpt-oss-120b@groq",
       "mistralai/mistral-large-4-1t-a52b@nvidia",
       "z-ai/glm-5.3-flash@nvidia",
+      gpt-4.1-mini@openai,
     ]
   think-M:
     [
@@ -216,6 +241,7 @@ pools:
       "nvidia/nemotron-3-ultra-550b-a55b@nvidia",
       "qwen/qwen3.8-27b@groq",
       gemini-4-hydrogen@google,
+      gpt-4.1-mini@openai,
     ]
   code-S:
     [
@@ -231,9 +257,23 @@ pools:
       "mistralai/mistral-large-4-1t-a52b@nvidia",
       "openai/gpt-oss-120b@groq",
       "google/gemma-4-31b-it:free@openrouter",
+      gpt-4.1-mini@openai,
     ]
-  vision: [gemini-3.8-flash@google, gemini-4-hydrogen@google, "nemotron-3.5-super-vl:free@openrouter"]
-  fast: ["openai/gpt-oss-20b@groq", "z-ai/glm-5.3-flash@nvidia", "gemma-4-31b-it@google", glm-4.5-flash@zai]
+  vision:
+    [
+      gemini-3.8-flash@google,
+      gemini-4-hydrogen@google,
+      "nemotron-3.5-super-vl:free@openrouter",
+      gpt-4.1-mini@openai,
+    ]
+  fast:
+    [
+      "openai/gpt-oss-20b@groq",
+      "z-ai/glm-5.3-flash@nvidia",
+      "gemma-4-31b-it@google",
+      glm-4.5-flash@zai,
+      gpt-4o-mini@openai,
+    ]
 
 rules:
   reviewer_family_must_differ_from: coder

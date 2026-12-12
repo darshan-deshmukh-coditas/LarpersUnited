@@ -1,11 +1,11 @@
 // M02.T18: runOpenCode against a fake `opencode` shim.
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MemoryLog } from "../../test/support/router-fixture.js";
 import { REPO_ROOT } from "../../test/support/paths.js";
-import { parseTranscript, runOpenCode, type OpenCodeOptions } from "./opencode.js";
+import { needsShell, parseTranscript, runOpenCode, shellQuote, type OpenCodeOptions } from "./opencode.js";
 
 const SHIM = path.join(REPO_ROOT, "test", "support", "fake-opencode.js");
 let worktree: string;
@@ -85,6 +85,38 @@ describe("runOpenCode (M02.T18)", () => {
     });
     expect(log.calls[0]?.tokensOut).toBeGreaterThan(0);
   });
+});
+
+describe("starting OpenCode from a path with a space", () => {
+  it("quotes a command that has a space, once, and leaves other commands alone", () => {
+    expect(shellQuote("C:\\software factory\\opencode.cmd")).toBe('"C:\\software factory\\opencode.cmd"');
+    expect(shellQuote('"C:\\a b\\opencode.cmd"')).toBe('"C:\\a b\\opencode.cmd"');
+    expect(shellQuote("C:\\nospace\\opencode.cmd")).toBe("C:\\nospace\\opencode.cmd");
+    expect(shellQuote("opencode")).toBe("opencode");
+  });
+
+  it("uses a shell for a .cmd or .bat file on Windows only", () => {
+    expect(needsShell("C:\\x\\opencode.cmd", "win32")).toBe(true);
+    expect(needsShell("C:\\x\\run.BAT", "win32")).toBe(true);
+    expect(needsShell("C:\\x\\node.exe", "win32")).toBe(false);
+    expect(needsShell("/usr/bin/opencode.cmd", "linux")).toBe(false);
+  });
+
+  it.runIf(process.platform === "win32")(
+    "starts a .cmd shim that lives in a folder with a space in its name",
+    async () => {
+      const dir = path.join(worktree, "software factory", "bin");
+      mkdirSync(dir, { recursive: true });
+      const shim = path.join(dir, "opencode.cmd");
+      writeFileSync(shim, "@echo off\r\necho shim ran %*\r\n");
+      const result = await runOpenCode({ ...base(), bin: shim, binArgs: [] });
+      expect(result.transcript).not.toContain("is not recognized");
+      expect(result.exitCode).toBe(0);
+      expect(result.transcript).toContain(
+        "shim ran run --model opencode/deepseek-v4.1-flash-free --agent build",
+      );
+    },
+  );
 });
 
 describe("parseTranscript", () => {
