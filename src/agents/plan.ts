@@ -444,7 +444,8 @@ export function createPlanStation(deps: PlanStationDeps): Station {
               ? { problems: checkPlan(cards, spec, options) }
               : await planChecker(agent, cards, spec, options);
           problems = [...planned.problems, ...checked.problems];
-          if (problems.length === 0) break;
+          // Only style (soft) problems left: accept the plan now; a re-plan is another slow model call.
+          if (hardProblems(problems).length === 0) break;
           ctx.events.append({
             runId: ctx.store.runId,
             station: "plan",
