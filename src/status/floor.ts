@@ -122,7 +122,14 @@ export function floorState(target: string, runId: string, now: Date = new Date()
   else if (status === "done") nowText = "Finished";
   else if (snapshot.task.total > 0)
     nowText = `${snapshot.station}: card ${String(snapshot.task.index)}/${String(snapshot.task.total)} ${snapshot.task.title}`;
-  else nowText = `${snapshot.station}: ${snapshot.task.title}`;
+  else {
+    // No cards yet (preflight, spec, plan): say what the last event was, so the screen never looks frozen.
+    const last = events.at(-1);
+    const data = (last?.data ?? {}) as { step?: unknown; name?: unknown; model?: unknown; command?: unknown };
+    const what = [data.step, data.name, data.command].find((v) => typeof v === "string" && v.trim() !== "") as string | undefined;
+    const verb = last ? last.type.replace(/[._]/g, " ") : "starting";
+    nowText = `${snapshot.station}: ${verb}${what ? ` (${what})` : ""}${typeof data.model === "string" ? ` with ${data.model}` : ""}`;
+  }
 
   const github = state.github as { url?: string; repo?: string; pr?: { url?: string } } | undefined;
   const links: Record<string, string> = {};

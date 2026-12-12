@@ -85,6 +85,8 @@ export const ENV_VARS = [
   // Card queue: build independent cards at once (the DAG in queue.ts). Overrides factory.config.yaml.
   "FACTORY_PARALLEL",
   "FACTORY_CONCURRENCY",
+  "FACTORY_CALL_TIMEOUT_SECONDS",
+  "FACTORY_CARD_MINUTES",
   "FACTORY_ISSUES_SINCE",
   "FACTORY_ISSUES_POLL_SECONDS",
 ] as const;
@@ -297,6 +299,12 @@ export function loadConfig(options: LoadOptions = {}): Config {
   if (parallelFlag) factory.queue.parallel = ["on", "1", "true", "yes"].includes(parallelFlag);
   const concurrency = Number(env.FACTORY_CONCURRENCY);
   if (Number.isInteger(concurrency) && concurrency > 0) factory.queue.concurrency = concurrency;
+  // Slow event model: FACTORY_CALL_TIMEOUT_SECONDS (one model call), FACTORY_CARD_MINUTES (a card's whole budget;
+  // each coder attempt gets it divided by card.maxAttempts).
+  const callTimeout = Number(env.FACTORY_CALL_TIMEOUT_SECONDS);
+  if (Number.isFinite(callTimeout) && callTimeout > 0) factory.models.callTimeoutSeconds = callTimeout;
+  const cardMinutes = Number(env.FACTORY_CARD_MINUTES);
+  if (Number.isFinite(cardMinutes) && cardMinutes > 0) factory.card.maxMinutes = cardMinutes;
   const secrets = [...new Set([...Object.values(fileValues), ...Object.values(env)])].filter(
     (value): value is string => typeof value === "string" && value !== "",
   );

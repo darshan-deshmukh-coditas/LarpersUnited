@@ -13,3 +13,4 @@ node_modules/
 dist/
 coverage/
 tools/floor-mock/received/
+logs/

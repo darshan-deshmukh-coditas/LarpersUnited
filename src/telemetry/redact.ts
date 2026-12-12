@@ -30,6 +30,7 @@ const PATTERNS: readonly { name: string; re: RegExp }[] = [
   { name: "openai", re: /\bsk-[A-Za-z0-9_-]{16,}/g },
   { name: "google", re: /\bAIza[0-9A-Za-z_-]{30,}/g },
   { name: "nvidia", re: /\bnvapi-[A-Za-z0-9_-]{20,}/g },
+  { name: "llm_token", re: /\bllm_[A-Za-z0-9_-]{12,}/g },
   { name: "groq", re: /\bgsk_[A-Za-z0-9]{20,}/g },
   { name: "slack", re: /\bxox[abposr]-[A-Za-z0-9-]{10,}/g },
   { name: "jwt", re: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g },

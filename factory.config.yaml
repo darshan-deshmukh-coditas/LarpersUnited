@@ -18,13 +18,15 @@ ceilings:
 # Per-card ceilings. Going over moves the card to the next ladder rung or parks it (§5).
 card:
   maxTokens: 200000
-  maxMinutes: 20
+  # 60 min / 5 attempts = 12 min per coder session: the event model writes ~12-15 tokens/s.
+  maxMinutes: 60
   maxAttempts: 5
 
 # Model calls. Free-tier models can need minutes to write a whole test file; 60 s made the sealed-test
 # author time out on every model, so a call may take up to 4 minutes before the router moves on.
 models:
-  callTimeoutSeconds: 240
+  # Event model (shared GPUs, ~12-15 tokens/s): a long reply takes minutes. FACTORY_CALL_TIMEOUT_SECONDS overrides.
+  callTimeoutSeconds: 600
 
 # Optional Coditas services: auto follows the credentials in .env.
 services:
