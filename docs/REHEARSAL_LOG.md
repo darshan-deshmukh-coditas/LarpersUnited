@@ -199,3 +199,14 @@ Gaurav asked not to run the rehearsal again for now; the work moved to the dashb
 - Run `20261212-044444-0c5d3a` on `Documents\Hackathon\Todo` (problem: a basic todo app) stopped at understand: `npm ci failed`. The folder was an empty git repo (no package.json, no commits). Fix: preflight step `seed` copies the starter app into an empty target and commits it.
 - Dashboard went white when opening/starting a run. Cause: server process from 08:25 (pre-pull code, no `activity` in `/api/run`) serving the rebuilt page; `StatusLine` crashed on `activity.sinceSeconds`. Fix: render the status line only when `activity` exists, plus a top-level error boundary. Restart the server after every pull.
 
+
+## 2026-12-12 ~09:55 IST: run 4 resumed with the re-plan fix (#21), stopped at plan again
+
+- **Run:** `20261212-020858-aff57c`, free models only.
+- **Result:** plan stopped with "3 problem(s) after 3 re-plans" (attempt 4, station time 365 s).
+- **Models:**
+  - the strong planners were rate-limited (gemini-4-hydrogen and gemini-3.8-flash, both 429) or timed out (kimi-k3.1-pro, 45 s, marked down for 5 min);
+  - every re-plan ended up on `openai/gpt-oss-120b@groq` (about 3 s, 1.9k tokens in, 1.5k out).
+- **Problems the checker kept finding** were semantic, e.g. "C-03 wires keystrokes to a server request but does not implement the case-insensitive match AC-3 needs".
+- **Conclusion:** on free models the planner can't satisfy the semantic checker. Do TODO B2 in HANDOVER.md: make the semantic and style findings warnings, and block only on coverage, real files and overlap. Until then, use a stronger planner, or keep Haiku on the plan step as a fallback.
+- The dashboard server (127.0.0.1:4317) is running; the run process is stopped.
