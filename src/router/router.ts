@@ -7,7 +7,7 @@
 import { z } from "zod";
 import type { StationName } from "../core/schemas.js";
 import { estimateTokens, hasImages, stripUnsupported, type ChatMessage } from "./capabilities.js";
-import { chat, ModelCallError, type ChatResult, type ChatToolCall } from "./client.js";
+import { chat, ModelCallError, type ApiFormat, type ChatResult, type ChatToolCall } from "./client.js";
 import { CLAUDE_CLI_BASE, claudeCliChat } from "./claude-cli.js";
 import type { Budgets } from "./budgets.js";
 import type { Cap, ModelEntry, ModelRegistry } from "./models.js";
@@ -230,6 +230,7 @@ export class Router {
               baseUrl: provider.baseUrl,
               apiKey: this.env[provider.keyEnv],
               request,
+              ...(provider.api ? { api: provider.api as ApiFormat } : {}),
               timeoutMs: options.timeoutMs ?? this.timeoutMs,
               ...(this.fetchImpl ? { fetch: this.fetchImpl } : {}),
             });

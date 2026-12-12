@@ -47,6 +47,35 @@ providers:
     tpm: 300000
     maxPromptTokens: 128000
 
+  # ---- Hackathon organiser API (only a key and a request/response example given) ----
+  # Uncomment, set ORGANISER_API_KEY in .env, list its models below, add "*@organiser" to the pools.
+  # Leave `api` out if the organiser's API is OpenAI-compatible. Guide: docs/MODELS.md.
+  # organiser:
+  #   baseUrl: https://api.organiser.example/v1
+  #   keyEnv: ORGANISER_API_KEY
+  #   rpm: 60
+  #   rpd: 5000
+  #   tpm: 1000000
+  #   maxPromptTokens: 128000
+  #   api:
+  #     path: /generate                       # appended to baseUrl (default /chat/completions)
+  #     auth: { header: x-api-key }           # default: Authorization: Bearer <key>
+  #     request:                              # the body, with placeholders
+  #       model: "{{model}}"
+  #       system: "{{system}}"
+  #       messages: "{{messagesNoSystem}}"
+  #       max_tokens: "{{maxTokens}}"
+  #     response:
+  #       content: output.text                # path to the reply text
+  #       tokensIn: usage.input_tokens
+  #       tokensOut: usage.output_tokens
+
+  # ---- Optional free providers: uncomment once the key is in .env, then check the model ids ----
+  # cerebras: { baseUrl: https://api.cerebras.ai/v1, keyEnv: CEREBRAS_API_KEY, rpm: 30, rpd: 14400, tpm: 60000, maxPromptTokens: 64000 }
+  # mistral: { baseUrl: https://api.mistral.ai/v1, keyEnv: MISTRAL_API_KEY, rpm: 60, rpd: 5000, tpm: 500000, maxPromptTokens: 128000 }
+  # sambanova: { baseUrl: https://api.sambanova.ai/v1, keyEnv: SAMBANOVA_API_KEY, rpm: 20, rpd: 2000, tpm: 200000, maxPromptTokens: 64000 }
+  # github: { baseUrl: https://models.github.ai/inference, keyEnv: GITHUB_MODELS_TOKEN, rpm: 15, rpd: 150, tpm: 100000, maxPromptTokens: 8000 }
+
 models:
   - {
       id: gemini-4-hydrogen,
@@ -161,6 +190,10 @@ models:
       context: 128000,
       caps: { tools: true, vision: false, toolChoice: true, jsonMode: true },
     }
+  # Short form for many fallbacks: "<id>@<provider>" (family guessed from the id, 128K context, no caps).
+  # - "tier-large@organiser"
+
+# A pool entry "*@<provider>" means every model of that provider, in the order listed above.
 pools:
   think-L:
     [

@@ -138,3 +138,12 @@ The drafts disagreed on the loading and error states. Answered: no count until t
 - **Claude test spend for the night:** about $0.35.
 
 **Result of the rehearsal:** with every model answering (Haiku), the line works end to end. The remaining defects are in the factory, not the models: (1) the test author writes an API test for a UI criterion, and generated UI specs go missing from the vault; (2) fix cards name files that do not exist; (3) the review rule packs do not follow the target app; (4) the API stored a file path as the problem text (fixed); (5) the watcher missed questions (fixed).
+
+## 2026-12-12 morning — fixes from the rehearsal (no new run)
+
+Gaurav asked not to run the rehearsal again for now; the work moved to the dashboard and the model setup.
+
+- **Why the UI specs went missing:** the test author's red check never had an app URL, so every `ui/*.spec.ts` reported "UI tests not run: no app URL", counted as broken, and was deleted. Only the API test survived, which is why AC-1 got an API test for a UI criterion. **Fix:** a UI spec the red check cannot run is now kept as `unchecked` (event `sealed.unchecked`); integration starts the app and runs it there. The author's prompt now says a criterion about what a page shows gets a UI test.
+- **Why the fix cards named missing files:** `line.ts` built the fixer without the repo map, so it guessed paths (`src/routes/items.*`, `TBD`). **Fix:** the fixer gets `repoView(target)`; paths with wildcards, placeholders, or a folder the repo lacks are sent back once; if they are still bad, they are dropped (falling back to `nearestPattern`).
+- `pick.test.ts` M02.T05/T06 updated for the current think-M pool.
+- No model was called for any of this.

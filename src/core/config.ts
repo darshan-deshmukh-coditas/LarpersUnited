@@ -29,6 +29,15 @@ export const ENV_VARS = [
   "GROQ_API_KEY",
   "OPENCODE_API_KEY",
   "ZAI_API_KEY",
+  // Optional free providers (wired in models.yaml once a key is set).
+  "CEREBRAS_API_KEY",
+  "MISTRAL_API_KEY",
+  "SAMBANOVA_API_KEY",
+  "GITHUB_MODELS_TOKEN",
+  // Keys the hackathon organisers hand out (a provider in models.yaml names one as keyEnv).
+  "ORGANISER_API_KEY",
+  "ORGANISER_API_KEY_2",
+  "ORGANISER_API_KEY_3",
   "FACTORY_TEST_CLAUDE",
   "FACTORY_TEST_CLAUDE_MAX_USD",
 ] as const;

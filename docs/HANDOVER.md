@@ -1,8 +1,37 @@
 # Handover — keep this file current
 
-Last updated: 2026-12-11, about 22:00 IST. Branch: `integrate-real-modules`. Merged to main: PRs #17 and #18. Every commit after #18 is pushed to this branch but **not PR'd yet**.
+Last updated: 2026-12-12 morning IST. Branch: `integrate-real-modules`. Merged to main: PRs #17 and #18. Every commit after #18 is pushed to this branch but **not PR'd yet**.
 
-**For Mohit (morning of 2026-12-12):** Gaurav went to sleep about 22:05 with the rehearsal running unattended. Claude Code kept watching it on autopilot (it wakes only when the run stops or ends), fixed whatever it could, and logged each step in `docs/REHEARSAL_LOG.md`. Start there: the last entries say where the run got to. If the run is stopped, read the end of `logs/factory.log` in the run folder, fix or answer, then resume (see "Steer the run" below). The dashboard is at http://127.0.0.1:4317, if the home server is still up; otherwise run `node dist/status/home.js`.
+## What changed on 2026-12-12 (read first)
+
+1. **Rehearsal defects fixed, without a new run** (Gaurav: no rehearsal for now). UI sealed tests are no longer deleted by the red check. The fixer gets the repo map and real paths only. Details are in the last entry of `docs/REHEARSAL_LOG.md`.
+2. **New dashboard: a Multica-style workspace on shadcn/ui.** It uses Radix, Tailwind v4, Lucide icons and the Geist font. Gaurav asked for Multica's look: clean, light, lots of information.
+   - Left icon rail: New, Inbox (questions across every run), Work.
+   - "Work" sidebar:
+     - Views: All cards, Agents' work, Needs you.
+     - Runs, Multica's "projects": colour, short id, done/total, question count and live state; a live run lists its working cards under it.
+   - One kanban across all runs (`GET /api/board`):
+     - columns Todo, Build, Code review, Needs you, Done, Parked, each with the owning agent;
+     - each card shows its key, run tag, "Working" badge (live runs only), criteria, gate result, assignee and model, and "2m ago";
+     - empty columns collapse.
+   - A card opens a right-hand panel (Escape closes it): property chips, allowed files, a plain-language Activity feed, reviews and model calls.
+   - A run opens its own board with a stats strip (progress, step, cards, criteria, tests, calls, cost, time). It also has two tabs, **Overview** and **Details**: these are the old Simple and Detailed views, with their CSS scoped under `.legacy`.
+   - **Several runs can go at once.** Only a second run on the *same project* gets 409, because the git index and worktrees would clash.
+   - Code: `dashboard/src/App.tsx` and `dashboard/src/Workspace.tsx`. shadcn components are in `dashboard/src/components/ui` (`components.json`, style radix-nova).
+   - Never Sunset UI.
+3. **Models are configurable for the hackathon** (organisers may give only a key and a request/response example). Guide: `docs/MODELS.md`.
+   - A provider in `models.yaml` may have an `api` block with:
+     - the path;
+     - the auth header (or the key in the query string);
+     - extra headers;
+     - a JSON request template with `{{model}}`, `{{messages}}`, `{{system}}`, `{{user}}`, `{{prompt}}`, `{{maxTokens}}` and the like;
+     - dot-paths for the reply text and the token counts.
+   - Bulk fallbacks:
+     - a model may be listed as just `"id@provider"` (family guessed);
+     - `"*@provider"` in a pool means every model of that provider.
+   - New key slots: `ORGANISER_API_KEY` (and `_2`, `_3`), `CEREBRAS_API_KEY`, `MISTRAL_API_KEY`, `SAMBANOVA_API_KEY` and `GITHUB_MODELS_TOKEN`. Commented example blocks are in `models.yaml`.
+
+**Overnight note for Mohit (2026-12-11, now done):** Gaurav went to sleep about 22:05 with the rehearsal running unattended. Claude Code kept watching it on autopilot (it wakes only when the run stops or ends), fixed whatever it could, and logged each step in `docs/REHEARSAL_LOG.md`. Start there: the last entries say where the run got to. If the run is stopped, read the end of `logs/factory.log` in the run folder, fix or answer, then resume (see "Steer the run" below). The dashboard is at http://127.0.0.1:4317, if the home server is still up; otherwise run `node dist/status/home.js`.
 
 **Demo-day requirement (from Gaurav):** while the live run is going, progress updates must be sent to the committee at a set interval. The run must not sit on a question unnoticed: the watcher must wake on questions, and a periodic status line must go out. The reporter already writes `status.md` in the run folder every few minutes; we still need to decide how it reaches the committee (channel and interval) and to test it.
 
@@ -30,16 +59,16 @@ Every session: read this file first, and update it before you stop (what changed
 ## Current state
 
 - **Suite (before tonight's rehearsal fixes):** fast and slow projects green, plus e2e 1/1; tsc, lint and prettier clean.
-- **Known failures now:** `src/router/pick.test.ts` M02.T05 and T06 still expect the old 3-model think-M pool. Update them to the current pool.
+- **Known failures now:** none known (pick.test.ts fixed 2026-12-12). Note: `server.test.ts` cut-3 fails if a dashboard server is already on port 4317; stop it before `npm test`.
 - **Doctor:** 29 ok, 4 warn, 0 fail. It reports "Ready for a live run".
-- **Dashboard** (http://127.0.0.1:4317; start with `npm run dashboard`, or `node dist/status/home.js` after a build). Plain React and hand-written CSS, **never Sunset UI** (Sunset is only for apps the factory builds). It has:
+- **Dashboard** (http://127.0.0.1:4317; start with `npm run dashboard`, or `node dist/status/home.js` after a build). shadcn/ui since 2026-12-12 (see the top of this file), **never Sunset UI** (Sunset is only for apps the factory builds). The old views it kept as run tabs have:
   - Simple and Detailed views;
   - a Simple-view work board with assignee chips;
   - a card drawer;
   - Start, Answer, Resume and Stop (`POST /api/runs/:id/stop` kills the process tree);
   - the `factory dashboard` CLI subcommand.
 
-## Rehearsal (live run) — in progress
+## Rehearsal (2026-12-11 night) — finished; kept for reference
 
 - **Run:** `20261211-165816-0dae36` (started 22:30; two earlier runs abandoned: see the log).
 - **Target:** `C:\Users\Coditas-Admin\Desktop\factory-rehearsal\sample-app` (a git copy of `test/fixtures/sample-app`).
@@ -73,7 +102,7 @@ The user approved it so that the rehearsal proves the happy path, i.e. that the 
 - **Watcher:** `C:\Users\Coditas-Admin\Desktop\factory-rehearsal\watch.sh` wakes on a new question, on the process ending, or after 10 minutes idle. Run it in the background.
 - **Before the demo:** set `FACTORY_TEST_CLAUDE=` (empty) and delete `var/claude-test-spend.json`.
 
-## Rehearsal result (22:55) — read first
+## Rehearsal result (22:55)
 
 Run `20261211-165816-0dae36` went **end to end** and reached `done`: understand, spec, plan, build, test, review, deploy and watch. All 6 cards are committed on branch `factory/20261211-165816-0dae36` in the sample app. The only fault was a broken sealed acceptance test written by the test author. Gaurav approved replacing it; the corrected test passes **3/3** on the final code (run by hand, because the run had already finished). Details and the defect list are in the 22:55 entry of `docs/REHEARSAL_LOG.md`.
 
@@ -81,33 +110,29 @@ Next for the rehearsal: fix the test author (a UI criterion gets a UI test; no g
 
 ## Next (in order)
 
-1. **Finish the rehearsal** to the end, using Haiku wherever a free model fails. Log every stop in `docs/REHEARSAL_LOG.md`.
-2. **Fix `pick.test.ts`,** run `npm test`, then open a PR for this branch and merge it. Check GitHub CI on main.
-3. **Configurable models for the hackathon.** The organisers may supply tiers, API keys and their own request/response format.
-   - Bulk-add 10–20 fallback models per pool, easily.
-   - Add a request/response adapter per provider.
-   - Fast failover:
-     - mark a model down for a few minutes after a 503 or timeout;
-     - first-try timeout of about 20–25 s, instead of 60 s;
-     - on invalid JSON, try the next model, not only one repair;
-     - save the raw output on failure.
-   - Wire in the optional providers once their keys are in `.env`: Cerebras, Mistral, SambaNova, GitHub Models. Each needs a `models.yaml` provider, an entry in `ENV_VARS` in `src/core/config.ts`, and a probe.
-4. **Dashboard redesign,** once the rehearsal works. Target: a Multica-style kanban board (multica.ai; research notes in the user's repo `gaurav-tupe-coditas/LarpersUnited`, `docs/research/`), sleek and shadcn-like, **no Sunset UI**.
-   - Run many runs at once on one board: remove the one-active-run 409.
-   - Show the card diff in the drawer.
-   - Animate cards as they move between columns.
-   - Close the questions dialog on Escape.
-   - Fix preflight showing "Done" when it stopped the run.
-5. **Factory fixes found in the rehearsal:**
-   - rule packs (backend/frontend Codisoc rules, the reviewer's 401/403 checks) must follow the target app, not apply to every app;
-   - the dashboard and the watcher must surface an open question immediately, and the demo needs periodic progress updates to the committee;
+1. **Open a PR for this branch and merge it** (self-merge allowed), then check GitHub CI on main.
+2. **When the organisers' API details arrive:** follow `docs/MODELS.md`, then `npm run build` and `npm run doctor -- --probe`.
+3. **Fast failover** (not done yet):
+   - mark a model down for a few minutes after a 503 or a timeout;
+   - first-try timeout of about 20–25 s instead of 60 s;
+   - on invalid JSON, try the next model rather than only one repair;
+   - save the raw output on failure.
+4. **Dashboard follow-ups:**
+   - the card diff in the panel;
+   - fix preflight showing "Done" when it stopped the run;
+   - `/api/board` takes about 5 s with 4 runs (it builds a full run detail per run): cache it or build only the card rows;
+   - a "Report" tab instead of sending the Report button to Overview;
+   - make Overview and Details native shadcn (they are still the old CSS).
+5. **Committee progress updates for the demo:** decide the channel and the interval, then send `status.md` on a timer while a run is going.
+6. **Factory fixes still open:**
+   - rule packs (Codisoc backend/frontend rules, the reviewer's 401/403 checks) must follow the target app;
    - the spec judge should drop off-topic drafts instead of raising questions;
-   - Sunset should follow the target app (whether it depends on `@coditas-ai/sunset-ui`), not a global switch;
-   - check the suspicious sealed test `api/user.test.ts`, which has no criteria;
+   - Sunset should follow the target app, not a global switch;
+   - check the suspicious sealed test `api/user.test.ts`;
    - add the coder transcript to the envelope.
-6. **Wiring gaps, not blocking the demo:**
+7. **One clean rehearsal run**, only when Gaurav asks. Before the demo: set `FACTORY_TEST_CLAUDE=` (empty) and delete `var/claude-test-spend.json`.
+8. **Wiring gaps, not blocking the demo:**
    - the UI reviewer gets no screenshots;
    - login tests are not wired into integration;
-   - the planner doesn't use the M10 repo map;
    - `rules/coditas/JOURNEYS.md` has no "Key journeys" section;
    - per-card gates are not recorded run-wide.
