@@ -453,6 +453,19 @@ describe("answering a question starts the run again (answerAndResume)", () => {
     expect(launched).toHaveLength(0);
   });
 
+  it("keeps the answer and reports, without throwing, when the restart cannot launch (factory not built)", () => {
+    const broken: ActionDeps = {
+      launcher: () => {
+        throw new ActionError(503, "The factory is not built. Run npm run build first.");
+      },
+      isAlive: () => false,
+    };
+    const result = answerAndResume(run.store, { questionId: "q-1", text: "Skip it." }, broken);
+    expect(result).toMatchObject({ questionId: "q-1", resumed: false });
+    expect(result.note).toContain("could not restart the run: The factory is not built");
+    expect(answered("q-1")).toBe(true);
+  });
+
   it("refuses an unknown or already answered question and starts nothing", () => {
     expect(() => answerAndResume(run.store, { questionId: "q-404", text: "x" }, deps())).toThrow(ActionError);
     answerAndResume(run.store, { questionId: "q-1", text: "first" }, deps());
