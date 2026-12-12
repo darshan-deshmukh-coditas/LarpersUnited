@@ -290,6 +290,9 @@ export function parseModels(
   let raw = expandShortcuts(input);
   const single = env === undefined ? undefined : singleModelSettings(env, raw);
   if (single) raw = applySingleModel(raw, single);
+  else if (env !== undefined && (env["FACTORY_MODEL_MODE"] ?? "").trim().toLowerCase() === "mixed") {
+    raw = applyMixedModel(raw, singleModelSettings({ ...env, FACTORY_MODEL_MODE: "single" }, raw) as SingleModelSettings);
+  }
   // Guard first, so an Anthropic entry gives ForbiddenProvider rather than a schema complaint.
   scanForbidden(raw);
   const result = ModelsFileSchema.safeParse(raw);
@@ -372,8 +375,8 @@ export function singleModelSettings(
 ): SingleModelSettings | undefined {
   const mode = (env["FACTORY_MODEL_MODE"] ?? "").trim().toLowerCase();
   if (mode !== "single") {
-    if (mode !== "multi" && mode !== "") {
-      throw new ModelsConfigError(`FACTORY_MODEL_MODE must be multi or single, not "${mode}"`);
+    if (mode !== "multi" && mode !== "mixed" && mode !== "") {
+      throw new ModelsConfigError(`FACTORY_MODEL_MODE must be multi, mixed or single, not "${mode}"`);
     }
     return undefined;
   }
@@ -468,6 +471,34 @@ function applySingleModel(raw: unknown, single: SingleModelSettings): unknown {
     pools: Object.fromEntries(POOL_NAMES.map((name) => [name, [single.ref]])),
     ...(file.rules === undefined ? {} : { rules: file.rules }),
   };
+}
+
+/**
+ * Mixed mode (FACTORY_MODEL_MODE=mixed): the full multi-model roster plus the event model (FACTORY_SINGLE_*).
+ * The event model goes LAST in every pool by default: the faster free models answer first, and once their
+ * small budgets run out (or they fail) every call falls to the event model. FACTORY_MIXED_EVENT=first puts
+ * it first instead.
+ */
+function applyMixedModel(raw: unknown, single: SingleModelSettings): unknown {
+  const file = (raw !== null && typeof raw === "object" ? raw : {}) as {
+    providers?: Record<string, unknown>;
+    models?: unknown[];
+    pools?: Record<string, unknown>;
+  };
+  const one = applySingleModel(raw, single) as { providers: Record<string, unknown>; models: unknown[] };
+  const first = /^first$/i.test(process.env["FACTORY_MIXED_EVENT"] ?? "");
+  const pools: Record<string, unknown> = {};
+  for (const name of new Set([...Object.keys(file.pools ?? {}), ...POOL_NAMES])) {
+    const list = (Array.isArray(file.pools?.[name]) ? (file.pools?.[name] as unknown[]) : []).filter(
+      (ref) => ref !== single.ref,
+    );
+    pools[name] = first ? [single.ref, ...list] : [...list, single.ref];
+  }
+  const models = (Array.isArray(file.models) ? file.models : []).filter((m) => {
+    const entry = m as { id?: unknown; provider?: unknown } | null;
+    return !(entry?.id === single.id && entry.provider === single.provider);
+  });
+  return { ...file, providers: { ...file.providers, ...one.providers }, models: [...models, ...one.models], pools };
 }
 
 function scanForbidden(raw: unknown): void {
