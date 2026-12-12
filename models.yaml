@@ -89,6 +89,20 @@ providers:
 
 models:
   - {
+      id: "qwen/qwen4-35b-a3b",
+      provider: openrouter,
+      family: qwen,
+      context: 128000,
+      caps: { tools: true, vision: false, toolChoice: true, jsonMode: true },
+    }
+  - {
+      id: "meta/muse-ember",
+      provider: openrouter,
+      family: muse,
+      context: 128000,
+      caps: { tools: true, vision: false, toolChoice: true, jsonMode: true },
+    }
+  - {
       id: "deepseek/deepseek-v4.1-flash",
       provider: openrouter,
       family: deepseek,
@@ -266,6 +280,7 @@ pools:
     [
       "deepseek/deepseek-v4.1-flash@openrouter",
       "z-ai/glm-5.3-flash@openrouter",
+      "qwen/qwen4-35b-a3b@openrouter",
       gemini-4-hydrogen@google,
       "moonshotai/kimi-k3.1-pro@nvidia",
       "nvidia/nemotron-3-ultra-550b-a55b:free@openrouter",
@@ -278,6 +293,7 @@ pools:
     [
       "deepseek/deepseek-v4.1-flash@openrouter",
       "z-ai/glm-5.3-flash@openrouter",
+      "qwen/qwen4-35b-a3b@openrouter",
       "moonshotai/kimi-k3.1-pro@nvidia",
       "z-ai/glm-5.3-flash@nvidia",
       gemini-3.8-flash@google,
@@ -293,6 +309,7 @@ pools:
     [
       "deepseek/deepseek-v4.1-flash@openrouter",
       "z-ai/glm-5.3-flash@openrouter",
+      "qwen/qwen4-35b-a3b@openrouter",
       deepseek-v4.1-flash-free@opencode-zen,
       "z-ai/glm-5.3-flash@nvidia",
       "moonshotai/kimi-k3.1-pro@nvidia",
@@ -302,6 +319,7 @@ pools:
     ]
   review-M:
     [
+      "meta/muse-ember@openrouter",
       "z-ai/glm-5.3-flash@openrouter",
       "deepseek/deepseek-v4.1-flash@openrouter",
       "mistralai/mistral-large-4-1t-a52b@nvidia",
@@ -318,6 +336,7 @@ pools:
     ]
   fast:
     [
+      "qwen/qwen4-35b-a3b@openrouter",
       "z-ai/glm-5.3-flash@openrouter",
       "deepseek/deepseek-v4.1-flash@openrouter",
       "openai/gpt-oss-20b@groq",
