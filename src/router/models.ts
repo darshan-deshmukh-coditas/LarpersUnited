@@ -489,13 +489,17 @@ function applyMixedModel(raw: unknown, single: SingleModelSettings): unknown {
     pools?: Record<string, unknown>;
   };
   const one = applySingleModel(raw, single) as { providers: Record<string, unknown>; models: unknown[] };
-  const first = /^first$/i.test(process.env["FACTORY_MIXED_EVENT"] ?? "");
+  // "first": the event model leads every pool. "coder" (default): it leads only the coder pool (code-S),
+  // where it is the most reliable OpenCode coder; the free models lead thinking, review and fast calls.
+  // "last": it is only the overflow everywhere.
+  const where = (process.env["FACTORY_MIXED_EVENT"] ?? "").trim().toLowerCase() || "coder";
   const pools: Record<string, unknown> = {};
   for (const name of new Set([...Object.keys(file.pools ?? {}), ...POOL_NAMES])) {
     const list = (Array.isArray(file.pools?.[name]) ? (file.pools?.[name] as unknown[]) : []).filter(
       (ref) => ref !== single.ref,
     );
-    pools[name] = first ? [single.ref, ...list] : [...list, single.ref];
+    const lead = where === "first" || (where === "coder" && name === "code-S");
+    pools[name] = lead ? [single.ref, ...list] : [...list, single.ref];
   }
   const models = (Array.isArray(file.models) ? file.models : []).filter((m) => {
     const entry = m as { id?: unknown; provider?: unknown } | null;
