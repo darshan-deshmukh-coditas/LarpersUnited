@@ -233,6 +233,17 @@ export async function postFloor(
       body: "",
     };
   }
+  // A copy of every post goes to our own local Floor (FACTORY_FLOOR_MIRROR_URL, default the mock on 8787;
+  // "off" turns it off). Fire and forget, with a dummy token: the real token never leaves for the mirror.
+  const mirror = (process.env["FACTORY_FLOOR_MIRROR_URL"] ?? "http://127.0.0.1:8787/v1/events").trim();
+  if (mirror && !/^(0|off|false|no)$/i.test(mirror) && mirror !== target.url) {
+    void doFetch(mirror, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer ft_local_mirror" },
+      body,
+      signal: AbortSignal.timeout(FLOOR_TIMEOUT_MS),
+    }).catch(() => undefined);
+  }
   const started = Date.now();
   try {
     const response = await doFetch(target.url, {
