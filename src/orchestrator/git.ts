@@ -6,7 +6,7 @@
  * head. The target's `node_modules` is linked in (a junction on Windows) and survives resets.
  */
 import { execFile } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readdirSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { FACTORY_ROOT } from "../core/config.js";
@@ -122,7 +122,30 @@ export async function createWorktree(options: CreateWorktreeOptions): Promise<Wo
   mkdirSync(path.dirname(dir), { recursive: true });
   await git(target, ["worktree", "add", "--detach", dir, startCommit]);
   linkNodeModules(target, dir);
+  copyLocalEnv(target, dir, options.cardId);
   return { target, dir, startCommit };
+}
+
+/**
+ * Copy the target's untracked local `.env` into the worktree (git ignores it, so it never reaches a commit),
+ * so the card's checks find the same database and settings as the baseline. A TEST_DATABASE_URL whose
+ * database ends in `_test` gets a per-card name (`<db>_<card>_test`): parallel cards reset their own test
+ * database instead of each other's.
+ */
+function copyLocalEnv(target: string, dir: string, cardId: string): void {
+  const source = path.join(target, ".env");
+  const dest = path.join(dir, ".env");
+  if (!existsSync(source) || existsSync(dest)) return;
+  try {
+    const card = cardId.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const text = readFileSync(source, "utf8").replace(
+      /^(TEST_DATABASE_URL=.*\/)([A-Za-z0-9_]+)_test(\s*)$/m,
+      (_m, head: string, db: string, tail: string) => `${head}${db}_${card}_test${tail}`,
+    );
+    writeFileSync(dest, text);
+  } catch {
+    // best effort
+  }
 }
 
 /** Link the target's `node_modules` into the worktree so checks can run without an install. */
@@ -272,7 +295,7 @@ function unquote(name: string): string {
 /** Back to `startCommit`: hard reset and remove every untracked file except `node_modules`. */
 export async function reset(worktree: Pick<Worktree, "dir" | "startCommit">): Promise<void> {
   await git(worktree.dir, ["reset", "--hard", "--quiet", worktree.startCommit]);
-  await git(worktree.dir, ["clean", "-fdxq", "-e", "node_modules", "-e", "/node_modules"]);
+  await git(worktree.dir, ["clean", "-fdxq", "-e", "node_modules", "-e", "/node_modules", "-e", "/.env"]);
 }
 
 /**
