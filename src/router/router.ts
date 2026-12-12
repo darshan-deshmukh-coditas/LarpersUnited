@@ -107,7 +107,8 @@ export const SINGLE_RETRY_DELAYS_MS: readonly number[] = [2_000, 5_000, 10_000, 
 
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_COOLDOWN_MS = 30_000;
-const DEFAULT_FAILOVER_TIMEOUT_MS = 45_000;
+// 45 s cut every plan call short (a whole plan is several thousand tokens); FACTORY_FAILOVER_SECONDS overrides.
+const DEFAULT_FAILOVER_TIMEOUT_MS = Math.max(30, Number(process.env["FACTORY_FAILOVER_SECONDS"] ?? 180) || 180) * 1000;
 const DEFAULT_DOWN_MS = 5 * 60_000;
 const DEFAULT_SCHEMA_MODELS = 3;
 const REPAIR_POOL = "fast";
