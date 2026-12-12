@@ -27,6 +27,7 @@ import { writeFailureNote } from "./failure-note.js";
 import {
   advanceBranch,
   commitAll,
+  snapshotPush,
   createWorktree,
   diff as gitDiff,
   headOf,
@@ -336,6 +337,17 @@ export async function runCard(ctx: CardLoopContext, original: Card): Promise<Car
       // A session that ended early (timeout, or OpenCode exiting non-zero on a 502/503 from the slow
       // shared server) may already have written the card. Trust the diff: the gates judge that code
       // instead of throwing it away unseen.
+      // Commit and push whatever this session wrote, pass or fail, to factory/<runId>-<cardId> on GitHub
+      // (FACTORY_WIP_PUSH=off turns it off). The card's own commit still lands on the run branch when it passes.
+      if (!/^(0|off|false|no)$/i.test(process.env["FACTORY_WIP_PUSH"] ?? "")) {
+        const wip = await snapshotPush(
+          tree.dir,
+          tree.startCommit,
+          `factory/${store.runId}-${card.id}`,
+          `${card.id} attempt ${String(attemptNo)}: ${card.title} (${model.ref}, ${step.ok ? "done" : step.reason})`,
+        );
+        if (wip) emit("wip_pushed", { attempt: attemptNo, commit: wip, branch: `factory/${store.runId}-${card.id}` });
+      }
       const interrupted = !step.ok && (step.reason === "timeout" || step.reason === "coder-exit");
       let work: { diff: Diff; why: string } | undefined;
       if (step.ok) {

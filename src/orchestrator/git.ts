@@ -251,6 +251,39 @@ export async function reset(worktree: Pick<Worktree, "dir" | "startCommit">): Pr
   await git(worktree.dir, ["clean", "-fdxq", "-e", "node_modules", "-e", "/node_modules"]);
 }
 
+/**
+ * Commit everything the coder wrote and push it to `refs/heads/<branch>` on origin, WITHOUT touching the
+ * worktree's HEAD or index (a private index file and commit-tree), so the card loop's diff, landing and
+ * reset are unchanged. Each call adds one commit on top of the branch's previous snapshot. Never throws.
+ */
+export async function snapshotPush(dir: string, base: string, branch: string, message: string): Promise<string | undefined> {
+  const index = path.join(dir, "..", `.${path.basename(dir)}.snapshot-index`);
+  const env = { ...process.env, GIT_INDEX_FILE: index };
+  const run = (args: string[]) =>
+    execFileAsync("git", [...IDENTITY, ...args], { cwd: dir, env, windowsHide: true, maxBuffer: 64 * 1024 * 1024 }).then(
+      (r) => r.stdout.trim(),
+    );
+  try {
+    await run(["read-tree", base]);
+    await run(["add", "-A"]);
+    const tree = await run(["write-tree"]);
+    const remote = `refs/heads/${branch}`;
+    let parent = base;
+    const prev = await run(["ls-remote", "origin", remote]).catch(() => "");
+    const prevSha = prev.split(/\s+/)[0];
+    if (prevSha) {
+      await run(["fetch", "--quiet", "origin", remote]).catch(() => "");
+      parent = (await run(["rev-parse", "--verify", "--quiet", `${prevSha}^{commit}`]).catch(() => "")) || base;
+      if (parent !== base && (await run(["rev-parse", `${parent}^{tree}`]).catch(() => "")) === tree) return parent;
+    }
+    const commit = await run(["commit-tree", tree, "-p", parent, "-m", message]);
+    await run(["push", "--quiet", "--force", "origin", `${commit}:${remote}`]);
+    return commit;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Stage everything and commit. Returns the new commit. */
 export async function commitAll(dir: string, message: string): Promise<string> {
   await git(dir, ["add", "-A"]);
