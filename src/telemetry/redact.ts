@@ -16,7 +16,7 @@ import { existsSync, readFileSync } from "node:fs";
 export const MIN_SECRET_LENGTH = 6;
 
 /** Env var names whose values are settings, not secrets, even when `.env.example` lists them. */
-const NOT_SECRET = /^(?:ENV|NODE_ENV|.*_FORMAT|.*_ENABLED|FACTORY_TEST_CLAUDE|FACTORY_TEST_CLAUDE_MAX_USD)$/;
+const NOT_SECRET = /^(?:ENV|NODE_ENV|.*_FORMAT|.*_ENABLED|.*_MODEL|.*_MODE|.*_MINUTES|.*_SECONDS|.*_CONCURRENCY|.*_PARALLEL|.*_MAIN|.*_PR|.*_ISSUES|.*_VERBOSE|.*_SINCE|FACTORY_TEST_CLAUDE|FACTORY_TEST_CLAUDE_MAX_USD)$/;
 
 /** Name shapes that always count as secret. */
 const SECRET_NAME = /(?:_API_KEY|_KEY|_TOKEN|SECRET|PASSWORD|_PAT|_URL)$|SECRET|PASSWORD|TOKEN/i;
