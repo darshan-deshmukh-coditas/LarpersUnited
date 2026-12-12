@@ -19,6 +19,10 @@ export class MemoryLog implements RouterLog {
   event(event: RouterEvent): void {
     this.events.push(event);
   }
+  readonly raws: { name: string; text: string }[] = [];
+  raw(name: string, text: string): void {
+    this.raws.push({ name, text });
+  }
   types(): string[] {
     return this.events.map((event) => event.type);
   }

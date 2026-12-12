@@ -52,7 +52,7 @@ describe("call with fallback", () => {
     expect(result.model).toBe("c1@pc");
     expect(Date.now() - started).toBeLessThan(300 + 500);
     expect(log.calls.map((c) => c.status)).toEqual(["server", "timeout", "ok"]);
-    expect(log.types()).toEqual(["model.fallback", "model.fallback"]);
+    expect(log.types()).toEqual(["model.down", "model.fallback", "model.down", "model.fallback"]);
   });
 
   it("treats a malformed provider reply as a server error and moves on", async () => {
@@ -166,7 +166,7 @@ describe("call with a schema", () => {
   });
 
   it("M02.T13: still invalid after the repair throws SchemaError with the raw output", async () => {
-    const { router } = makeRouter(llm);
+    const { router } = makeRouter(llm, { schemaModels: 1 });
     llm.script("a1", { content: "not json" }).script("f1", { content: "still {not json" });
     const error = await router.call({ ...base, schema: Schema }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(SchemaError);
@@ -175,11 +175,74 @@ describe("call with a schema", () => {
   });
 
   it("throws SchemaError when the fast pool is unavailable", async () => {
-    const { router, budgets } = makeRouter(llm);
+    const { router, budgets } = makeRouter(llm, { schemaModels: 1 });
     budgets.cooldown("pf", 60_000);
     llm.script("a1", { content: "nope" });
     const error = await router.call({ ...base, schema: Schema }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(SchemaError);
     expect((error as SchemaError).raw).toBe("nope");
+  });
+});
+
+describe("fast failover (hackathon)", () => {
+  const Schema = z.object({ name: z.string(), n: z.number() });
+
+  it("a model that answered 5xx is skipped by the next calls, then tried again after downMs", async () => {
+    let clock = 1_000_000;
+    const { router, log } = makeRouter(llm, { downMs: 60_000, now: () => clock });
+    llm.script("a1", { fault: "500" });
+    expect((await router.call(base)).model).toBe("b1@pb");
+    expect(router.downModels()).toEqual(["a1@pa"]);
+    expect((await router.call(base)).model).toBe("b1@pb");
+    expect(llm.requestsFor("a1")).toHaveLength(1);
+    expect(log.types()).toContain("model.down");
+    clock += 61_000;
+    expect(router.downModels()).toEqual([]);
+    expect((await router.call(base)).model).toBe("a1@pa");
+  });
+
+  it("a down model is still used when nothing else is left", async () => {
+    const { router, budgets } = makeRouter(llm);
+    llm.script("a1", { fault: "500" });
+    await router.call(base);
+    budgets.cooldown("pb", 60_000);
+    budgets.cooldown("pc", 60_000);
+    expect((await router.call(base)).model).toBe("a1@pa");
+  });
+
+  it("waits only failoverTimeoutMs while another model is left, the full timeout on the last one", async () => {
+    const { router, log } = makeRouter(llm, { timeoutMs: 2000, failoverTimeoutMs: 150 });
+    llm.script("a1", { delayMs: 600, content: "late a" }).script("b1", { delayMs: 600, content: "late b" });
+    llm.script("c1", { delayMs: 400, content: "slow but fine" });
+    const started = Date.now();
+    const result = await router.call(base);
+    expect(result.model).toBe("c1@pc");
+    expect(result.output).toBe("slow but fine");
+    expect(log.calls.map((c) => c.status)).toEqual(["timeout", "timeout", "ok"]);
+    expect(Date.now() - started).toBeLessThan(150 * 2 + 400 + 800);
+  });
+
+  it("output still invalid after the repair goes to the next model; the bad reply is kept", async () => {
+    const { router, log } = makeRouter(llm);
+    llm
+      .script("a1", { content: "not json" })
+      .script("f1", { content: "still not json" }, { content: '{"name":"b","n":2}' });
+    llm.script("b1", { content: '{"name":"b","n":2' });
+    const result = await router.call({ ...base, schema: Schema });
+    expect(result.output).toEqual({ name: "b", n: 2 });
+    expect(result.model).toBe("b1@pb");
+    expect(log.types()).toContain("model.next_after_invalid");
+    expect(log.raws.map((r) => r.text)).toEqual(["not json", '{"name":"b","n":2']);
+  });
+
+  it("gives up with SchemaError after schemaModels models", async () => {
+    const { router } = makeRouter(llm, { schemaModels: 2 });
+    llm
+      .script("a1", { content: "x" })
+      .script("b1", { content: "y" })
+      .script("f1", { content: "z" }, { content: "w" });
+    const error = await router.call({ ...base, schema: Schema }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(SchemaError);
+    expect(llm.requestsFor("c1")).toHaveLength(0);
   });
 });
