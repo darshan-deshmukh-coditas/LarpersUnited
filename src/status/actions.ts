@@ -9,7 +9,7 @@
  * The process's pid goes to `logs/process.json`, its output to `logs/factory.log`.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, realpathSync, statSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { FACTORY_ROOT } from "../core/config.js";
@@ -135,7 +135,10 @@ export function startRun(
     ...(deps.windowMinutes === undefined ? {} : { windowMinutes: deps.windowMinutes }),
     ...(deps.now ? { now: deps.now() } : {}),
   });
-  store.writeText("PROBLEM.md", `${parsed.data.problem}\n`);
+  // A single-line value naming an existing .md file is a path: store the file's text, not the path.
+  const problem = parsed.data.problem;
+  const isPath = !problem.includes("\n") && /\.md$/i.test(problem) && existsSync(problem);
+  store.writeText("PROBLEM.md", `${isPath ? readFileSync(problem, "utf8").trim() : problem}\n`);
   new RunIndex(deps.indexFile).record({
     runId: store.runId,
     target: store.target,

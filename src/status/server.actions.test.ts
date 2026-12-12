@@ -292,12 +292,31 @@ describe("dashboard actions: start, answer, resume", () => {
       title: "Risk filters",
       lifecycle: "running",
     });
-    // Already running: resume is refused, and so is a second run (build hooks are process-global).
+    // Already running: resume is refused, and so is a second run on the SAME project (git index and
+    // worktrees would clash). Runs on other projects may go side by side (the board shows them all).
     expect((await post(`/api/runs/${runId}/resume`, {})).status).toBe(409);
     const second = await post("/api/runs", { target: repo, problem: "Another thing" });
     expect(second.status).toBe(409);
-    expect(((await second.json()) as { error: string }).error).toMatch(/already in progress/);
+    expect(((await second.json()) as { error: string }).error).toMatch(/already in progress on this project/);
     expect(launched).toHaveLength(1);
+    // A run on ANOTHER project starts alongside, and the board shows both runs' cards together.
+    const repo2 = mkdtempSync(path.join(os.tmpdir(), "factory-home2-"));
+    try {
+      execFileSync("git", ["init", "-q"], { cwd: repo2 });
+      const parallel = await post("/api/runs", { target: repo2, problem: "# Second app\n\nA second thing." });
+      expect(parallel.status).toBe(201);
+      const { runId: runId2 } = (await parallel.json()) as { runId: string };
+      expect(launched).toHaveLength(2);
+      const board = (await (await fetch(`${url}/api/board`)).json()) as {
+        runs: RunSummary[];
+        cards: unknown[];
+      };
+      const ids = board.runs.map((r) => r.runId);
+      expect(ids).toContain(runId);
+      expect(ids).toContain(runId2);
+    } finally {
+      rmSync(repo2, { recursive: true, force: true });
+    }
     // Let the fake process end so the next tests can act.
     alive.clear();
   });

@@ -24,7 +24,13 @@ import path from "node:path";
 import { chromium } from "playwright";
 import { FACTORY_ROOT, type Config } from "../core/config.js";
 import type { RunStore } from "../core/run-store.js";
-import { resolveServices, type PotatoMode, type Services, type SunsetMode } from "../core/services.js";
+import {
+  resolveServices,
+  type PotatoMode,
+  type Services,
+  type SunsetMode,
+  userNpmrcHasSunsetToken,
+} from "../core/services.js";
 import type { RunContext, Station, StationResult } from "../core/station.js";
 import { capture } from "../gates/baseline.js";
 import type { Baseline } from "../gates/baseline-schema.js";
@@ -114,7 +120,10 @@ export async function defaultInstall(
     if (value !== undefined && env[name] === undefined) env[name] = value;
   }
   let log = "";
-  if (sunset === "on") {
+  // A token already in ~/.npmrc is enough: npm ci uses it, so the login (which needs the
+  // username and password) is skipped.
+  const hasAccount = env.NPM_THERIXAI_USERNAME !== undefined && env.NPM_THERIXAI_USERNAME !== "";
+  if (sunset === "on" && (hasAccount || !userNpmrcHasSunsetToken())) {
     const own = path.join(target, "scripts", "npm-login.sh");
     const script = existsSync(own) ? own : path.join(FACTORY_ROOT, "scripts", "npm-login.sh");
     const login = await runCommand(bashPath(), [script], { cwd: target, env });

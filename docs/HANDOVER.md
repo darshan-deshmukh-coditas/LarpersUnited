@@ -1,116 +1,152 @@
-# Factory handover
+# Handover — keep this file current
 
-## December 12 (later): production wiring finished
+Last updated: 2026-12-12 morning IST. Branch: `integrate-real-modules`. Merged to main: PRs #17 and #18. Every commit after #18 is pushed to this branch but **not PR'd yet**.
 
-Branch `finish-wiring` (one commit on top of `283eea3`; nothing pushed). The three wiring gaps from the update below are closed:
+## 2026-12-12 unattended session (branch `finish-wiring`, merged with `origin/integrate-real-modules`; not pushed)
 
-- **Login tests run in integration.** `src/orchestrator/login.ts` + `integration.ts`: when the sealed vault holds M05's login file, the station picks the app's port first, starts the Potato **stub** on it, starts the app copy with the stub's `POTATO_*` env (`startApp` now takes `env`), runs the 7 tests and turns each failure into a `login` failure (test number, rule, expected/observed, never test source) that becomes a fix card. Sign-in routes come from SPEC.md's `loginRoutes`; the protected page/API default to `/dashboard` and `/api/me` because the spec has no field for them. If the app cannot start the tests are skipped with an `integration.note` event, as for the UI tests.
-- **Per-card gate results reach the merge gate.** `recordGateRun` (`src/release/checks.ts`) writes every gate that let a card land into `state.gates` (with the test count for `run-checks`). The merge gate now requires every registered gate for the services that are on, plus `integration` and `acceptance` (`line.ts`).
-- **The UI reviewer gets its evidence.** `src/orchestrator/ui-review.ts`: for a card that touches a page/form/table/overlay, the app starts from the card's worktree in dev mode, the harness takes screenshots at 375 and 1440 px and runs axe (and Sunset's screen checks when Sunset is on), and the vision model reviews them. `reviewCard`'s `gates` and `ui` deps now receive the worktree context. Capture is skipped with a `review.ui_skipped` event when the app, the browser or a vision model is unavailable: the UI review is a cut-2 extra and never costs a card an attempt. Only page `/` is captured.
-- **Email sign-in next to SSO** in the `login-good` fixture (opt-in `emailLogin` option; `EMAIL_LOGIN_USER` / `EMAIL_LOGIN_PASSWORD` env in `server.js`): scrypt-hashed passwords, signed HttpOnly session cookie, one generic error, 5 failures lock an email for 15 minutes. Without the option the app is SSO only and the 7 login tests are unchanged. It is **not** wired into the planner or the rule cards (generated apps still get Potato SSO only).
-- **Dashboard redesign** (`dashboard/`): Coditas brand palette, Urbanist + Inter bundled via `@fontsource-variable`, light and dark, responsive to 375 px. Behaviour and test ids are unchanged. ESLint ignores `dashboard/` (pre-existing).
-- **Config for a machine with only free model keys:** `services.sunset` is `auto` (was `on`, which stops preflight without registry credentials); the `fast` and `vision` pools got extra fallbacks (`models.yaml`), because the free tiers answer 503/429/timeouts intermittently and a pool with one model fails the probe.
-- A `.env` template exists locally (git-ignored). Potato and Sunset values are blank, so both services are off.
+Machine: Darshan's (free-tier keys only: Gemini, NVIDIA, OpenRouter; no Potato, no Sunset, no Groq/Zen/z.ai keys). Potato and Sunset are off; nothing in this session costs money. The dashboard is Gaurav's workspace UI (a restyle done in this session was dropped in the merge).
 
-## December 12 update
+- **The coder could not run at all on free keys, and now can.** OpenCode 1.19.6 only knows its own Zen provider (`opencode models` lists 12 `opencode/*-free` models), so `--model nvidia/z-ai/glm-5.3-flash` died in 100 ms with `ProviderModelNotFoundError`; every card parked. `src/router/opencode-config.ts` now declares each keyed, OpenAI-compatible coder provider inline through `OPENCODE_CONFIG_CONTENT` (key as `{env:NAME}`, never the value); `openCodeEnv(env, registry)` adds it. Providers with a custom `api` block are skipped. Zen's `-free` models work through the CLI with no key and are refused over plain HTTP, so `anonymous: true` on `opencode-zen` makes them count as keyed and the probe does not call them.
+- **Login tests run in integration** (`src/orchestrator/login.ts`, `integration.ts`): the Potato stub starts on the app copy's port, the app gets its `POTATO_*` env (`startApp` takes `env`), the 7 tests run, failures become `login` failures and fix cards. Protected page/API default to `/dashboard` and `/api/me` (the spec has no field for them).
+- **Per-card gate results reach the merge gate:** `recordGateRun` writes each gate that let a card land into `state.gates`; the merge gate requires every registered gate plus `integration` and `acceptance`.
+- **The UI reviewer gets screenshots:** `src/orchestrator/ui-review.ts` starts the app from the card's worktree (dev mode), takes screenshots at 375 and 1440 px, runs axe (and Sunset's checks when on) and hands them to the vision model. Page `/` only. Any infrastructure failure skips it with `review.ui_skipped`; it never costs a card an attempt.
+- **Email sign-in next to SSO** in `test/fixtures/login-good` (opt-in `emailLogin`; scrypt, signed cookie, lockout after 5). Not wired into the planner or rule cards.
+- **`models.callTimeoutSeconds`** (config, default 60, set to 240 in `factory.config.yaml`): free models can take minutes to write a whole test file. It is the full timeout of Gaurav's failover (a non-final attempt still waits at most 45 s).
+- **The test author retries** (`retry` dep: 4 tries, 30 s steps) when no model is free, instead of blocking the run on the first 503.
+- `services.sunset` is `auto`; `fast` and `vision` pools have extra fallbacks. The `think-M` fallbacks Gaurav added match what this session found.
+- Gotcha: a shell started from Codex had broken `GIT_CONFIG_*` variables (`fatal: unable to parse command-line config`); `env -u GIT_CONFIG_COUNT git ...` works around it.
 
-PRs #17 and #18 are on `main` at `7a7655f`. The dashboard command and Stop button, slow test project, and fixture cache changes are already on that branch. The local work below builds on that commit.
+## What changed on 2026-12-12 (read first)
 
-- Preflight saves the M10 repository map in the run folder. The planner reads it on both planning attempts. Older runs can resume with their existing file listing.
-- Detailed mode's Logs tab includes masked coder prompt snapshots from `logs/prompts/`, named by card and attempt.
-- Release smoke tests pick up a target's optional `journeys/login.spec.ts` and `journeys/primary-flow.spec.ts`. Additional journeys can be listed in `release.journeys`.
-- A dashboard rehearsal in Edge launched the real factory CLI against a scratch Git target. Preflight asked about missing Sunset registry credentials. The answer submitted through the UI was still present after reload. Answering a question saves the response. A stopped run requires Resume after the underlying problem is resolved.
-- The status timing check, the M07.T09 envelope check in `src/agents/spec.test.ts`, and the integration suite including M08.T10 passed locally.
+1. **Rehearsal defects fixed, without a new run** (Gaurav: no rehearsal for now). UI sealed tests are no longer deleted by the red check. The fixer gets the repo map and real paths only. Details are in the last entry of `docs/REHEARSAL_LOG.md`.
+2. **New dashboard: a Multica-style workspace on shadcn/ui.** It uses Radix, Tailwind v4, Lucide icons and the Geist font. Gaurav asked for Multica's look: clean, light, lots of information.
+   - Left icon rail: New, Inbox (questions across every run), Work.
+   - "Work" sidebar:
+     - Views: All cards, Agents' work, Needs you.
+     - Runs, Multica's "projects": colour, short id, done/total, question count and live state; a live run lists its working cards under it.
+   - One kanban across all runs (`GET /api/board`):
+     - columns Todo, Build, Code review, Needs you, Done, Parked, each with the owning agent;
+     - each card shows its key, run tag, "Working" badge (live runs only), criteria, gate result, assignee and model, and "2m ago";
+     - empty columns collapse.
+   - A card opens a right-hand panel (Escape closes it): property chips, allowed files, a plain-language Activity feed, reviews and model calls.
+   - A run opens its own board with a stats strip (progress, step, cards, criteria, tests, calls, cost, time). It also has two tabs, **Overview** and **Details**: these are the old Simple and Detailed views, with their CSS scoped under `.legacy`.
+   - **Several runs can go at once.** Only a second run on the *same project* gets 409, because the git index and worktrees would clash.
+   - Code: `dashboard/src/App.tsx` and `dashboard/src/Workspace.tsx`. shadcn components are in `dashboard/src/components/ui` (`components.json`, style radix-nova).
+   - Never Sunset UI.
+3. **Models are configurable for the hackathon** (organisers may give only a key and a request/response example). Guide: `docs/MODELS.md`.
+   - A provider in `models.yaml` may have an `api` block with:
+     - the path;
+     - the auth header (or the key in the query string);
+     - extra headers;
+     - a JSON request template with `{{model}}`, `{{messages}}`, `{{system}}`, `{{user}}`, `{{prompt}}`, `{{maxTokens}}` and the like;
+     - dot-paths for the reply text and the token counts.
+   - Bulk fallbacks:
+     - a model may be listed as just `"id@provider"` (family guessed);
+     - `"*@provider"` in a pool means every model of that provider.
+   - New key slots: `ORGANISER_API_KEY` (and `_2`, `_3`), `CEREBRAS_API_KEY`, `MISTRAL_API_KEY`, `SAMBANOVA_API_KEY` and `GITHUB_MODELS_TOKEN`. Commented example blocks are in `models.yaml`.
 
-The open production wiring work is the UI reviewer's screenshot and gate inputs, integration login tests, and recording per-card gate results for the merge gate. A provider-backed build and deployment rehearsal still needs credentials.
+**Overnight note for Mohit (2026-12-11, now done):** Gaurav went to sleep about 22:05 with the rehearsal running unattended. Claude Code kept watching it on autopilot (it wakes only when the run stops or ends), fixed whatever it could, and logged each step in `docs/REHEARSAL_LOG.md`. Start there: the last entries say where the run got to. If the run is stopped, read the end of `logs/factory.log` in the run folder, fix or answer, then resume (see "Steer the run" below). The dashboard is at http://127.0.0.1:4317, if the home server is still up; otherwise run `node dist/status/home.js`.
 
-## December 11 handover (historical)
+**Demo-day requirement (from Gaurav):** while the live run is going, progress updates must be sent to the committee at a set interval. The run must not sit on a question unnoticed: the watcher must wake on questions, and a periodic status line must go out. The reporter already writes `status.md` in the run folder every few minutes; we still need to decide how it reaches the committee (channel and interval) and to test it.
 
-Branch: `integrate-real-modules` (from `main` @ c534893, after merging PRs #12–#16). **All work below is uncommitted** until the next session commits it (step 1 of the plan).
+Every session: read this file first, and update it before you stop (what changed, what is running, what is next). The run-by-run detail lives in `docs/REHEARSAL_LOG.md`.
 
-## Read this first: environment gotchas
+## Environment gotchas (read before running anything)
 
-- **Run vitest from an UPPERCASE drive path:** `cd "C:/Users/Coditas-Admin/Desktop/LarpersUnited"`. A lowercase `c:\` cwd (the default Claude Code cwd here) makes every test file fail with "Vitest failed to find the runner". Same failure inside `.claude/worktrees/*` (nested node_modules) — work in the main checkout.
-- **Never run two heavy test runs at once** (e2e, harness, release, m06). They fight over ports and the 4-core machine; with `hookTimeout` 300 s and e2e 900 s, collisions look like hour-long hangs.
-- **Leftover processes:** a timing script `scratchpad/timeall.sh` kept spawning per-file vitest runs after its agent ended. It was killed at handover; verify none remain (`Get-CimInstance Win32_Process | ? { $_.CommandLine -match 'timeall|eslint|vitest' }`). Before a full run, check for leftover processes: `Get-CimInstance Win32_Process -Filter "Name='node.exe'"`. Earlier agents leaked a sunset-app Vite dev server and a per-file timing loop (`timeout.exe 300 node ... --reporter=json --outputFile=...scratchpad/json/...`). Kill those.
-- Never commit `.env` or secrets (global rule). There is no `.env` on this machine yet.
+- **Run vitest from an UPPERCASE path:** `cd "C:/Users/Coditas-Admin/Desktop/LarpersUnited"`. A lowercase `c:\` cwd makes every file fail with "failed to find the runner". Never run tests inside `.claude/worktrees`.
+- **One heavy test run at a time** (e2e, harness, release, m06). Before a full run, kill leftover node, vitest, eslint and vite processes.
+- **Test commands:**
+  - `npm test` runs the default and slow projects.
+  - `npm run test:fast` and `npm run test:slow` run one project each.
+  - The slow project runs files one at a time.
+- **Never `git worktree remove --force`** on a checkout with a `node_modules` junction. It wipes the shared cache at `var/cache/fixture-deps`. Use `removeWorktree` from `src/orchestrator/git.ts`.
+- **The doctor reads `dist/`:** run `npm run build` after source changes, then `npm run doctor -- --probe`.
+- **gitleaks and semgrep are installed**, but this shell's PATH may be stale. Add these folders to PATH:
+  - `C:\Users\Coditas-Admin\AppData\Local\Microsoft\WinGet\Packages\Gitleaks.Gitleaks_Microsoft.Winget.Source_8wekyb3d8bbwe`
+  - `C:\Users\Coditas-Admin\AppData\Local\Programs\Python\Python313\Scripts`
+- **Secrets:**
+  - Never commit `.env` or any secret value (global rule). `.env` exists locally and holds the user's keys.
+  - The Sunset registry token is in the user's `~/.npmrc`. With that token present and no NPM vars set, preflight skips `npm-login.sh`.
+  - The Potato callback is `http://localhost:4400/auth/callback`.
+- **Self-merge allowed:** Claude may open and merge its own PRs in this repo.
 
-## What was done
+## Current state
 
-1. **Merged** PRs #13 (M13), #14 (M12), #15 (M11), #16 (M14, conflicts in `src/cli.ts` and `test/support/fake-llm.ts` resolved). No branch protection on main.
-2. **Stubs removed; real modules wired** (`src/orchestrator/stubs/` deleted):
-   - `src/orchestrator/line.ts`: real M10 `installPacker`, M11 `installReviewer` and `createAcceptanceStation` (coder models are the `code-S` pool), M12 merge gate (`required: ["integration","acceptance"]`), deploy and watch, M13 `writeRunReport`, M07 replan hook, Potato stub lifecycle (`previewPotato`, `withTeardown`), and **`.env` keys passed to the OpenCode child** (`openCodeEnv`, which also maps `ZAI_API_KEY` to `ZHIPU_API_KEY`). Tests: `src/orchestrator/line.test.ts`.
-   - `src/orchestrator/stations.ts`: real result semantics. M11/M12 queue their own fix cards; the line only decides whether to loop (`fromRollback`). The integration gate records the `tests` count, which the merge gate requires. `dropCards` parks queued fix cards when no fix round is left.
-   - `src/orchestrator/queue.ts`: after a replan split, dependents are re-pointed to the last part.
-   - `src/orchestrator/preflight.ts`: real `buildRepoMap` and `writeAgentsMd`.
-   - `src/cli.ts`: real reporter (detached process, killed on stop), `maybeStartDashboard`, `writeRunReport`.
-   - `src/status/trail.ts`: uses M11 `NOTES_FILE`, `SERVICES_FILE`, and M12 rollback event `deploy.rolled_back`.
-3. **Tests updated:** `test/support/line-deps.ts` fakes now mimic real M11/M12; orchestrator line tests pass (11/11). `test/e2e/pipeline.test.ts` uses the real M10–M13 modules plus a real local-preview deploy and **passed (1/1, ~665 s)**. `test/fixtures/e2e/script.json` answers the reviewer, acceptance and watch prompts.
-4. **Test speed:** the "cycle" was 4 test files importing `ITEMS_SPEC` from `spec.test.ts`, which re-ran the whole spec suite 5×. Moved to `test/support/items-spec.ts`.
-5. **Added:**
-   - `.github/workflows/ci.yml` (never run yet)
-   - `scripts/doctor.ts` + `npm run doctor` (`--probe`, `--target <dir>`); `scripts/doctor.test.ts` is unverified
-   - `docs/LIVE_RUN.md` (demo runbook)
-   - `docs/FACTORY_GUIDE.md` updated with module wiring
-   - `plans/*/STUBS.md` turned into integration logs
-   - `demo/` (4 problems + `README.md` script)
-   - `docs/PITCH.md`
-6. **Dashboard: the core is built; it is meant to be the ONLY interface.**
-   - **Start:** `npm run dashboard` builds the factory and the dashboard, then starts the home server on http://127.0.0.1:4317. `npm run dashboard:serve` starts it if both are already built.
-   - **How runs launch:** each run is a separate detached process, `node dist/cli.js resume <runId> --target <target>`, so `npm run build` must come first (otherwise the start button returns 503). Only one active run at a time (409); the build hooks are process-global.
-   - **Read routes (GET):**
-     - `/api/health`, `/api/runs`, `/api/stages`, `/api/run?run=`
-     - `/api/cards/:id`, `/api/spec`, `/api/report`, `/api/questions`, `/api/envelopes`, `/api/logs/:name`
-     - the old `/api/snapshot|events|models` still work
-   - **Write routes (POST):** loopback Host only, Origin must match, JSON content type, zod-validated.
-     - `POST /api/runs {target, problem}`
-     - `POST /api/runs/:id/answer {questionId, text}`
-     - `POST /api/runs/:id/resume`
-   - **UI:**
-     - Simple mode (default): plain headline, progress bar, steps, criteria checklist, questions, preview link, resume, report.
-     - Detailed mode: clickable pipeline with explanations, KPI tiles, and tabs for Overview, Cards (with a drawer per card), Timeline (filterable), Models & cost, Spec & report, and Logs.
-     - Top bar: run picker, a questions badge, and a New-run form (folder, problem, .md upload).
-   - **Files:**
-     - server: `src/status/{run-view,actions,home,server}.ts`, `src/status/server.actions.test.ts`
-     - dashboard: `dashboard/src/{Views,ui,Markdown,App,api}.tsx/ts`
-     - also: `run-report.ts` (exports `criteriaStatus`), `package.json` scripts
-   - **Verified:**
-     - dashboard: vitest 5/5, tsc clean, `npm run build` OK
-     - root: tsc clean
-     - `src/status`: 34/35 tests; the failure was `cli.status.test.ts` timing (minutes ticking). It is now masked, but the masked version has not been re-run.
-   - **NOT done or verified:**
-     - never opened in a browser; a real launch from the UI has not been done (tests use a fake launcher)
-     - no `factory dashboard` CLI subcommand (call `startHome` from `src/status/home.ts`)
-     - no Stop-run button
-     - prompts are not shown (the trail doesn't store them)
-     - runs started outside the dashboard have no `logs/process.json`; their running/stalled state is guessed
+- **Suite (before tonight's rehearsal fixes):** fast and slow projects green, plus e2e 1/1; tsc, lint and prettier clean.
+- **Known failures now:** none known (pick.test.ts fixed 2026-12-12). Note: `server.test.ts` cut-3 fails if a dashboard server is already on port 4317; stop it before `npm test`.
+- **Doctor:** 29 ok, 4 warn, 0 fail. It reports "Ready for a live run".
+- **Dashboard** (http://127.0.0.1:4317; start with `npm run dashboard`, or `node dist/status/home.js` after a build). shadcn/ui since 2026-12-12 (see the top of this file), **never Sunset UI** (Sunset is only for apps the factory builds). The old views it kept as run tabs have:
+  - Simple and Detailed views;
+  - a Simple-view work board with assignee chips;
+  - a card drawer;
+  - Start, Answer, Resume and Stop (`POST /api/runs/:id/stop` kills the process tree);
+  - the `factory dashboard` CLI subcommand.
 
-## Known open items (priority order)
+## Rehearsal (2026-12-11 night) — finished; kept for reference
 
-1. **Commit and push** this branch, then open a PR to main.
-2. **Dashboard:**
-   - re-run `npx vitest run --project default src/status src/cli.status.test.ts`
-   - then `npm run build && npm run dashboard` and open http://127.0.0.1:4317 in a browser
-   - start a real run from the UI against a scratch target (fake keys are fine, to see it reach preflight and stop with a question); check that the question shows and can be answered
-   - add the `factory dashboard` subcommand and a Stop-run button
-3. **`src/cli.status.test.ts`:** the timing flake is masked; confirm it passes.
-   - Last lead verification run (`src/orchestrator src/agents src/cli.status.test.ts`, under heavy machine load): **200/201 passed**.
-   - The only failure was `src/orchestrator/integration.test.ts` M08.T10: it got `{source:"regression", test:"test count"}` instead of the sealed AC-4 failure. Not touched by our changes; probably load/timeout making the suite count drop below baseline. Re-run it alone and fix it if it is real.
-4. **`src/agents/plan.test.ts`:** "M07.T09 saves every model output as an envelope" failed once (`['spec-writer','spec-writer']` vs 3 entries). Re-run now that the spec suite isn't duplicated; fix it if it is real.
-5. **Formatting:** ~30 files fail `prettier --check`. Run `npx prettier --write` on the changed files once edits settle. Lint (`npm run lint`) has no result yet: it took more than 15 min, and the one finished attempt failed only because `-f unix` is no longer bundled with ESLint (use the default formatter or `-f compact`). Check that the eslint ignores exclude `.claude/worktrees/**`, `var/**` and `dashboard/dist`.
-6. **Full suite:** run once, alone: `npm test`. Then do the speed work the investigation proposed:
-   - a `slow` vitest project for the harness/perf, app-runner, run-harness, m06, red-green, run-checks/baseline, release deploy/rollback/docker and msw-states tests
-   - a cached `tmpRepo` git template
-   - `maxWorkers` 2–3
-7. **Live demo blockers** (`docs/LIVE_RUN.md`):
-   - no `.env`: needs provider keys, at least NVIDIA and Gemini, plus Groq, OpenRouter and OpenCode
-   - install `gitleaks` (`winget install Gitleaks.Gitleaks`) and `semgrep` (`pip install semgrep`)
-   - run `npm run build`, then `npm run doctor -- --probe`
-   - copy the sample app outside the repo as the target
-   - do a full rehearsal run tonight (30–75 min) and keep it as a fallback
+- **Run:** `20261211-165816-0dae36` (started 22:30; two earlier runs abandoned: see the log).
+- **Target:** `C:\Users\Coditas-Admin\Desktop\factory-rehearsal\sample-app` (a git copy of `test/fixtures/sample-app`).
+- **Problem:** `demo/01-item-count/PROBLEM.md`.
+- **Steps:**
+  - understand ✓, specify ✓ (4 acceptance criteria, copied word for word), plan ✓ (4 cards, sealed tests written);
+  - **build in progress** on the Haiku coder: at 21:57, card C-01 was coded and in review; C-02 to C-04 were queued. Claude spend was $0.05 over 14 calls;
+  - then test, review, deploy and watch.
+- **Stops so far:** 9. Every one is logged with its cause and fix in `docs/REHEARSAL_LOG.md`. Most were free-model failures: no healthy model, 503s, 60 s timeouts, invalid JSON. Two were config mistakes: the registry login, and `sunset: on` for a plain React app (now `auto` again).
+- **Steer the run through the dashboard API.** Every POST needs the headers `Content-Type: application/json` and `Origin: http://127.0.0.1:4317`:
+  - `POST /api/runs/<id>/answer {"questionId","text"}`
+  - `POST /api/runs/<id>/resume`
+  - `POST /api/runs/<id>/stop`
+- **Watch it:** `state.json`, `cost.jsonl` and `logs/factory.log` under `<target>/.factory/runs/<id>/`.
+
+### TEST-ONLY Claude path (turn OFF before the demo)
+
+The user approved it so that the rehearsal proves the happy path, i.e. that the factory works when every model answers. Free-provider flakiness gets fixed separately.
+
+- **Switch:** `FACTORY_TEST_CLAUDE=1` in `.env`. The spend cap is `FACTORY_TEST_CLAUDE_MAX_USD`, default $1. Spend is tracked in `var/claude-test-spend.json`. At the cap, or when the CLI reports a usage limit, Claude switches off for good and the free models take over.
+- **Code:**
+  - `src/router/claude-cli.ts`: `addClaudeTestModels`, the `claudeCliChat` router path and the `runClaudeCoder` coder;
+  - hooked into `router.ts` (`send`), `line.ts` (`makeRouter`) and `coder-step.ts`.
+- **Models:**
+  - Claude Haiku 5.5 first in every pool;
+  - Claude Sonnet 5.5 only as a second choice in think-L;
+  - **no Opus**; the user wants their usage kept low.
+- **Coder:** Haiku runs as `claude -p` in the card's worktree, with Read, Edit, Write, Glob, Grep and npm/npx/node Bash. It has its own family `claude-coder` so the Haiku reviewer is still allowed: a test shortcut around the family rule.
+- **Normally:** the "no Claude at run time" rule still holds. `models.yaml` refuses Claude, and the pitch promises that.
+- **Test mode also relaxes review:** only blocker findings block a card; major findings become notes. The rule packs assume Codisoc conventions that the sample app lacks (see the 22:20 entry in the log).
+- **Watcher:** `C:\Users\Coditas-Admin\Desktop\factory-rehearsal\watch.sh` wakes on a new question, on the process ending, or after 10 minutes idle. Run it in the background.
+- **Before the demo:** set `FACTORY_TEST_CLAUDE=` (empty) and delete `var/claude-test-spend.json`.
+
+## Rehearsal result (22:55)
+
+Run `20261211-165816-0dae36` went **end to end** and reached `done`: understand, spec, plan, build, test, review, deploy and watch. All 6 cards are committed on branch `factory/20261211-165816-0dae36` in the sample app. The only fault was a broken sealed acceptance test written by the test author. Gaurav approved replacing it; the corrected test passes **3/3** on the final code (run by hand, because the run had already finished). Details and the defect list are in the 22:55 entry of `docs/REHEARSAL_LOG.md`.
+
+Next for the rehearsal: fix the test author (a UI criterion gets a UI test; no generated test may go missing) and the fix-card `allowedFiles`, then do one clean run that ends with every criterion done and no manual steps. Restart the dashboard server first: `node dist/status/home.js` (it still runs the old code).
+
+## Next (in order)
+
+1. **Open a PR for this branch and merge it** (self-merge allowed), then check GitHub CI on main.
+2. **When the organisers' API details arrive:** follow `docs/MODELS.md`, then `npm run build` and `npm run doctor -- --probe`.
+3. **Fast failover** (not done yet):
+   - mark a model down for a few minutes after a 503 or a timeout;
+   - first-try timeout of about 20–25 s instead of 60 s;
+   - on invalid JSON, try the next model rather than only one repair;
+   - save the raw output on failure.
+4. **Dashboard follow-ups:**
+   - the card diff in the panel;
+   - fix preflight showing "Done" when it stopped the run;
+   - `/api/board` takes about 5 s with 4 runs (it builds a full run detail per run): cache it or build only the card rows;
+   - a "Report" tab instead of sending the Report button to Overview;
+   - make Overview and Details native shadcn (they are still the old CSS).
+5. **Committee progress updates for the demo:** decide the channel and the interval, then send `status.md` on a timer while a run is going.
+6. **Factory fixes still open:**
+   - rule packs (Codisoc backend/frontend rules, the reviewer's 401/403 checks) must follow the target app;
+   - the spec judge should drop off-topic drafts instead of raising questions;
+   - Sunset should follow the target app, not a global switch;
+   - check the suspicious sealed test `api/user.test.ts`;
+   - add the coder transcript to the envelope.
+7. **One clean rehearsal run**, only when Gaurav asks. Before the demo: set `FACTORY_TEST_CLAUDE=` (empty) and delete `var/claude-test-spend.json`.
 8. **Wiring gaps, not blocking the demo:**
-   - the UI reviewer never runs: no screenshots or gate output are fed to `installReviewer`
-   - login tests are not wired into integration
-   - the planner doesn't use the M10 repo map
-   - `rules/coditas/JOURNEYS.md` has no "Key journeys" section
-   - per-card gates are not recorded run-wide (the merge gate checks only integration and acceptance)
+   - the UI reviewer gets no screenshots;
+   - login tests are not wired into integration;
+   - `rules/coditas/JOURNEYS.md` has no "Key journeys" section;
+   - per-card gates are not recorded run-wide.

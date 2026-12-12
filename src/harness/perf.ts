@@ -94,7 +94,15 @@ export function routeFindings(stats: RouteStats, budgets: Budgets): PerfFinding[
  * Lighthouse on the mobile profile; returns the largest contentful paint in ms, or undefined
  * when Lighthouse could not measure one. Lighthouse drives its own Chromium over the debugging port.
  */
-export async function measureLcp(url: string): Promise<number | undefined> {
+/**
+ * `throttling`: `simulate` (Lighthouse's default, an estimate from a model of the load) or `provided`
+ * (the timings the browser actually saw). The factory uses the default; a test that needs a
+ * deterministic answer uses `provided`.
+ */
+export async function measureLcp(
+  url: string,
+  options: { throttling?: "simulate" | "provided" } = {},
+): Promise<number | undefined> {
   const port = await pickFreePort();
   const browser = await chromium.launch({
     headless: true,
@@ -107,6 +115,7 @@ export async function measureLcp(url: string): Promise<number | undefined> {
       logLevel: "error",
       onlyCategories: ["performance"],
       formFactor: "mobile",
+      ...(options.throttling ? { throttlingMethod: options.throttling } : {}),
     });
     const value = result?.lhr.audits["largest-contentful-paint"]?.numericValue;
     return typeof value === "number" ? Math.round(value) : undefined;

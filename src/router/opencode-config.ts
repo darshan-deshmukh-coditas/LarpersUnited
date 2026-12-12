@@ -31,6 +31,7 @@ export function openCodeConfig(
   for (const model of registry.pool(pool)) {
     const provider = registry.provider(model.provider);
     if (provider.opencode !== undefined) continue; // known to OpenCode already
+    if (provider.api !== undefined) continue; // a custom request format: OpenCode cannot speak it
     if (!env[provider.keyEnv]) continue; // no key: the router never picks this model
     const entry = (providers[provider.name] ??= {
       npm: "@ai-sdk/openai-compatible",

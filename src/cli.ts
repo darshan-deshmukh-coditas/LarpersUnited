@@ -22,7 +22,7 @@ import { runPipeline, type PipelineResult } from "./orchestrator/state-machine.j
 import { noopStations } from "./orchestrator/stations.js";
 import { EventLog } from "./status/events.js";
 import { renderStatus } from "./status/render.js";
-import { spawnReporter } from "./status/reporter.js";
+import { finalReport, postOption, spawnReporter } from "./status/reporter.js";
 import { writeRunReport } from "./status/run-report.js";
 import { startHome } from "./status/home.js";
 import { maybeStartDashboard } from "./status/server.js";
@@ -43,7 +43,7 @@ export interface CliDeps {
   /** The station list for one run (M14 `defaultLine`); wins over `stations`. */
   line?: (store: RunStore, events: EventLog) => Station[];
   /** Start the status reporter at `run` and `resume` (M13). */
-  reporter?: (store: RunStore) => { stop(): void };
+  reporter?: (store: RunStore) => { stop(): void | Promise<void> };
   /** Start the dashboard when `dashboard.enabled` (M13, cut-3). */
   dashboard?: (store: RunStore) => Promise<{ close(): Promise<void> }>;
   /** Write `RUN_REPORT.md` when a run stops early (M13). */
@@ -179,7 +179,7 @@ async function drive(
     );
     if (result.status === "failed") await deps.report?.(store).catch(() => undefined);
   } finally {
-    reporter?.stop();
+    await reporter?.stop();
     await dashboard?.close();
     events.close();
   }
@@ -288,13 +288,18 @@ export const BINARY_DEPS: CliDeps = {
   reporter: (store) => {
     const pid = spawnReporter({ store, config: config() });
     return {
-      stop: () => {
-        if (pid === undefined) return;
-        try {
-          process.kill(pid);
-        } catch {
-          // Already gone.
+      stop: async () => {
+        if (pid !== undefined) {
+          try {
+            process.kill(pid);
+          } catch {
+            // Already gone.
+          }
         }
+        // The final block, posted from here because the killed reporter cannot.
+        await finalReport(store.target, store.runId, { team: config().factory.team, ...postOption() }).catch(
+          () => undefined,
+        );
       },
     };
   },

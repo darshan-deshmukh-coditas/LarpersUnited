@@ -1,5 +1,5 @@
 // Small shared UI pieces: pills, KPI tiles, progress bars, info tips, legends and glossaries.
-import { useEffect, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { CardStatus, Lifecycle, StageStatus } from "./api";
 
 export const LIFECYCLE_TEXT: Record<Lifecycle, { label: string; tone: string; help: string }> = {
@@ -230,38 +230,3 @@ export const EVENT_HELP: Record<string, string> = {
   "model.call": "A model call was made.",
   "model.fallback": "A model failed; the router fell back to another.",
 };
-
-const ICON_PATHS = {
-  factory: "M3 21V9l6 4V9l6 4V4h4v17H3z M8 17h2 M13 17h2",
-  mail: "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z M3 7l9 6 9-6",
-  external: "M14 4h6v6 M20 4l-9 9 M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5",
-  close: "M6 6l12 12 M18 6L6 18",
-} as const;
-
-/** Small inline SVG icons (decorative; the surrounding text carries the meaning). */
-export function Icon({ name }: { name: keyof typeof ICON_PATHS }) {
-  return (
-    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d={ICON_PATHS[name]} />
-    </svg>
-  );
-}
-
-export function Loading() {
-  return (
-    <p className="empty loading" role="status">
-      Loading…
-    </p>
-  );
-}
-
-/** Close a dialog or drawer with the Escape key. */
-export function useEscape(onClose: () => void) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-}

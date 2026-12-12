@@ -46,6 +46,14 @@ const BROKEN = apiTest(
   "../../server/nope.js",
 );
 
+const UI_SPEC = `import { test, expect } from "playwright/test";
+test.describe("AC-5", () => {
+  test("shows a count", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByText("3 items")).toBeVisible();
+  });
+});`;
+
 let root: string;
 beforeEach(() => {
   root = mkdtempSync(path.join(os.tmpdir(), "factory-vault-"));
@@ -145,6 +153,7 @@ describe("runner and red check (M08.03, M08.04)", () => {
         { path: "api/fail.test.ts", content: FAILING, criteria: ["AC-4"] },
         { path: "api/pass.test.ts", content: PASSING, criteria: ["AC-0"] },
         { path: "api/broken.test.ts", content: BROKEN, criteria: ["AC-9"] },
+        { path: "ui/count.spec.ts", content: UI_SPEC, criteria: ["AC-5"] },
       ],
       { root },
     );
@@ -157,13 +166,15 @@ describe("runner and red check (M08.03, M08.04)", () => {
     expect(red.dropped).toEqual(["api/pass.test.ts"]);
     expect(red.broken).toEqual(["api/broken.test.ts"]);
     expect(red.brokenMessages["api/broken.test.ts"]).toMatch(/nope/);
+    // no app URL for the red check: the UI spec cannot run, so it stays for integration
+    expect(red.unchecked).toEqual(["ui/count.spec.ts"]);
     expect(events).toContainEqual({
       type: "sealed.dropped",
       data: { file: "api/pass.test.ts", why: "passes on the base commit: proves nothing" },
     });
 
     const manifest = readManifest(vault);
-    expect(manifest.files.map((f) => f.path)).toEqual(["api/fail.test.ts"]);
+    expect(manifest.files.map((f) => f.path)).toEqual(["api/fail.test.ts", "ui/count.spec.ts"]);
     expect(manifest.redCheckedAt).toBeDefined();
     expect(verifyVault(vault).ok).toBe(true);
     // the copy is gone and the target is untouched

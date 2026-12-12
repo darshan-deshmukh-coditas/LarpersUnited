@@ -79,3 +79,72 @@ describe("Anthropic guard (M02.T02)", () => {
     expect(() => parseModels(raw)).toThrow(ForbiddenProvider);
   });
 });
+
+describe("shortcuts for many fallbacks (hackathon tiers)", () => {
+  const base = {
+    providers: {
+      organiser: {
+        baseUrl: "https://org.test/v1",
+        keyEnv: "ORGANISER_API_KEY",
+        rpm: 60,
+        rpd: 5000,
+        tpm: 1_000_000,
+        maxPromptTokens: 128_000,
+      },
+    },
+    models: [
+      "tier-large@organiser",
+      "meta/llama-5-70b@organiser",
+      { id: "qwen-9", provider: "organiser", family: "qwen", context: 32_000 },
+    ],
+    pools: {
+      "think-L": ["*@organiser"],
+      "think-M": ["qwen-9@organiser", "*@organiser"],
+      "code-S": ["meta/llama-5-70b@organiser"],
+      "review-M": ["tier-large@organiser"],
+      vision: ["tier-large@organiser"],
+      fast: ["qwen-9@organiser"],
+    },
+  };
+
+  it("a model may be just id@provider: family guessed, 128K context, no caps", () => {
+    const registry = parseModels(base);
+    expect(registry.model("meta/llama-5-70b@organiser")).toMatchObject({ family: "llama", context: 128_000 });
+    expect(registry.model("tier-large@organiser").caps.tools).toBe(false);
+  });
+
+  it("*@provider in a pool means every model of that provider, in order, without duplicates", () => {
+    const registry = parseModels(base);
+    expect(registry.pool("think-L").map((m) => m.ref)).toEqual([
+      "tier-large@organiser",
+      "meta/llama-5-70b@organiser",
+      "qwen-9@organiser",
+    ]);
+    expect(registry.pool("think-M").map((m) => m.ref)[0]).toBe("qwen-9@organiser");
+    expect(registry.pool("think-M")).toHaveLength(3);
+  });
+
+  it("the Anthropic guard still sees short entries", () => {
+    expect(() => parseModels({ ...base, models: [...base.models, "claude-x@organiser"] })).toThrow(
+      ForbiddenProvider,
+    );
+  });
+
+  it("a provider can carry its own request/response format", () => {
+    const registry = parseModels({
+      ...base,
+      providers: {
+        organiser: {
+          ...base.providers.organiser,
+          api: {
+            path: "/generate",
+            auth: { header: "x-api-key" },
+            request: { q: "{{prompt}}" },
+            response: { content: "out" },
+          },
+        },
+      },
+    });
+    expect(registry.provider("organiser").api?.path).toBe("/generate");
+  });
+});

@@ -11,7 +11,7 @@
  * and validate their input with zod. Every other method is 405. `dashboard.enabled: false` (cut-3)
  * starts nothing during a run; `status.md` and `factory status` work without it.
  */
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
@@ -46,6 +46,8 @@ import {
   runsIn,
   specView,
   tryOpen,
+  type CardRow,
+  type RunSummary,
   type ViewOptions,
 } from "./run-view.js";
 import { openQuestions, readSnapshot, testRun, type StatusSnapshot } from "./snapshot.js";
@@ -266,6 +268,49 @@ function viewOptions(options: ServerOptions): ViewOptions {
   };
 }
 
+/** Same project folder: paths compared without case on Windows and without trailing slashes. */
+export function sameTarget(a: string, b: string): boolean {
+  const norm = (p: string) => {
+    let full = path.resolve(p);
+    try {
+      full = realpathSync.native(full); // the run store keeps the real path (no 8.3 short names)
+    } catch {
+      /* a folder that is gone: compare as written */
+    }
+    const r = full.replace(/[\\/]+$/, "");
+    return process.platform === "win32" ? r.toLowerCase() : r;
+  };
+  return norm(a) === norm(b);
+}
+
+export const BOARD_MAX_RUNS = 8;
+
+export interface BoardView {
+  /** The runs on the board: every active or unfinished run, then the newest finished ones, at most 8. */
+  runs: RunSummary[];
+  cards: (CardRow & { runId: string })[];
+}
+
+/** One board across runs (Multica-style): every card of the runs worth watching, tagged with its run. */
+export function boardView(options: ServerOptions): BoardView {
+  const all = listRuns(options.indexFile, extraRuns(options), viewOptions(options)).filter((r) => !r.missing);
+  const live = all.filter((r) => r.active || (r.lifecycle !== "done" && r.lifecycle !== "stopped"));
+  const rest = all.filter((r) => !live.includes(r));
+  const runs = [...live, ...rest].slice(0, BOARD_MAX_RUNS);
+  const cards: BoardView["cards"] = [];
+  for (const run of runs) {
+    const store = tryOpen(run.target, run.runId);
+    if (!store) continue;
+    try {
+      for (const card of runDetail(store, viewOptions(options)).cards)
+        cards.push({ ...card, runId: run.runId });
+    } catch {
+      /* a run folder mid-write: show it next poll */
+    }
+  }
+  return { runs, cards };
+}
+
 /** Runs the server knows outside the index: its own run, or every run in its target. */
 function extraRuns(options: ServerOptions): { target: string; runId: string }[] {
   const target = options.target;
@@ -381,11 +426,20 @@ async function handlePost(
     ...(options.now === undefined ? {} : { now: options.now }),
   };
   const body = await readBody(req);
-  // Build hooks are process-global, so each run gets its own process, and only one runs at a time.
-  const busy = listRuns(options.indexFile, extraRuns(options), viewOptions(options)).find((r) => r.active);
+  // Build hooks are process-global, so each run gets its own process: many runs can go at once (the
+  // Multica-style board shows them side by side). Two runs on the SAME project would fight over its git
+  // index and worktrees, so only that is refused.
+  const active = listRuns(options.indexFile, extraRuns(options), viewOptions(options)).filter(
+    (r) => r.active,
+  );
+  const busyOn = (target: unknown): RunSummary | undefined =>
+    typeof target === "string" ? active.find((r) => sameTarget(r.target, target)) : undefined;
+  const requestedTarget =
+    body !== null && typeof body === "object" ? (body as { target?: unknown }).target : undefined;
+  const busy = busyOn(requestedTarget);
   if (isRunsRoute && busy) {
     sendJson(res, 409, {
-      error: `A run is already in progress (${busy.runId}). Wait for it to finish, or open it to follow along.`,
+      error: `A run is already in progress on this project (${busy.runId}). Wait for it to finish, or open it to follow along.`,
     });
     return;
   }
@@ -408,9 +462,10 @@ async function handlePost(
     return;
   }
   const detail = runDetail(store, viewOptions(options));
-  if (busy && busy.runId !== store.runId) {
+  const other = active.find((r) => r.runId !== store.runId && sameTarget(r.target, store.target));
+  if (other) {
     sendJson(res, 409, {
-      error: `Another run is in progress (${busy.runId}); resume this one when it finishes.`,
+      error: `Another run is in progress on this project (${other.runId}); resume this one when it finishes.`,
     });
     return;
   }
@@ -437,6 +492,10 @@ function handleGet(res: ServerResponse, url: URL, options: ServerOptions, distDi
   }
   if (p === "/api/runs") {
     sendJson(res, 200, listRuns(options.indexFile, extraRuns(options), viewOptions(options)));
+    return;
+  }
+  if (p === "/api/board") {
+    sendJson(res, 200, boardView(options));
     return;
   }
   if (p === "/api/stages") {

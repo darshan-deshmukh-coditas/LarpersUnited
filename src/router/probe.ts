@@ -5,6 +5,7 @@
  * text is "no tool-calling"; one that errors is "down". Both are dropped from their pools for the run.
  * A model whose caps say no tools is checked with a plain text probe.
  */
+import { CLAUDE_CLI_BASE } from "./claude-cli.js";
 import type { RunStore } from "../core/run-store.js";
 import type { StationName } from "../core/schemas.js";
 import { ModelCallError } from "./client.js";
@@ -43,13 +44,21 @@ const PING_TOOL = {
 /** Probe every model in every pool. Throws `ForbiddenProvider` first if any endpoint is Anthropic. */
 export async function probeModels(router: Router, options: ProbeOptions = {}): Promise<ProbeRow[]> {
   const { registry } = router;
+  // TEST-ONLY Claude models (FACTORY_TEST_CLAUDE) are neither checked nor probed.
+  const isTest = (providerName: string): boolean =>
+    registry.providers.get(providerName)?.baseUrl === CLAUDE_CLI_BASE;
   for (const provider of registry.providers.values()) {
+    if (provider.baseUrl === CLAUDE_CLI_BASE) continue;
     assertAllowed({ baseUrl: provider.baseUrl, names: [provider.name] });
   }
-  for (const model of registry.models.values()) assertAllowed({ names: [model.id, model.family] });
+  for (const model of registry.models.values()) {
+    if (!isTest(model.provider)) assertAllowed({ names: [model.id, model.family] });
+  }
 
   const inPools = new Set([...registry.pools.values()].flat().map((model) => model.ref));
-  const models = [...registry.models.values()].filter((model) => inPools.has(model.ref));
+  const models = [...registry.models.values()].filter(
+    (model) => inPools.has(model.ref) && !isTest(model.provider),
+  );
   const rows = await Promise.all(models.map((model) => probeOne(router, model, options)));
 
   for (const row of rows) if (row.status !== "healthy") router.markUnhealthy(row.model);

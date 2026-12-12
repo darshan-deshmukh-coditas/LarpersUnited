@@ -25,6 +25,12 @@ describe("openCodeConfig", () => {
     expect(Object.keys(config.provider)).toEqual(["nvidia"]); // no groq or zai key, and Zen is built in
   });
 
+  it("leaves out a provider with a custom request format, which OpenCode cannot speak", () => {
+    const custom = loadModels();
+    (custom.provider("nvidia") as { api?: unknown }).api = { path: "/generate" };
+    expect(openCodeConfig(custom, { NVIDIA_API_KEY: "k" })).toBeUndefined();
+  });
+
   it("returns nothing when no coder model needs a config", () => {
     expect(openCodeConfig(registry, {})).toBeUndefined();
     expect(openCodeConfig(registry, { OPENCODE_API_KEY: "z" })).toBeUndefined();

@@ -54,8 +54,29 @@ const CapsSchema = z.strictObject({
 export type Caps = z.infer<typeof CapsSchema>;
 export type Cap = keyof Caps;
 
+/** A provider's own HTTP format (see `ApiFormat` in client.ts). */
+const ApiSchema = z.strictObject({
+  path: z.string().optional(),
+  auth: z
+    .union([z.literal("none"), z.strictObject({ header: z.string().min(1), prefix: z.string().optional() })])
+    .optional(),
+  headers: z.record(z.string(), z.string()).optional(),
+  query: z.record(z.string(), z.string()).optional(),
+  request: z.unknown().optional(),
+  response: z
+    .strictObject({
+      content: z.string().min(1),
+      toolCalls: z.string().optional(),
+      tokensIn: z.string().optional(),
+      tokensOut: z.string().optional(),
+    })
+    .optional(),
+});
+
 const ProviderSchema = z.strictObject({
   baseUrl: z.url(),
+  /** Any non-OpenAI request/response format (organiser APIs): see ApiFormat in client.ts. */
+  api: ApiSchema.optional(),
   /** The provider's id in OpenCode, when it differs from the name here (`opencode-zen` is `opencode`). */
   opencode: z.string().min(1).optional(),
   /**
@@ -193,7 +214,63 @@ export class ModelRegistry {
 }
 
 /** Validate already-parsed `models.yaml` content. */
-export function parseModels(raw: unknown): ModelRegistry {
+/** Default context for a model listed only as `"id@provider"`. */
+export const SHORT_MODEL_CONTEXT = 128_000;
+
+/**
+ * A model family guessed from its id, for models listed in the short form: the first word of the
+ * name after the last `/` (`z-ai/glm-5.3-flash` -> `glm`, `openai/gpt-oss-120b` -> `gpt-oss`).
+ */
+export function guessFamily(id: string): string {
+  const name = (id.split("/").at(-1) ?? id).toLowerCase();
+  return /^[a-z]+(?:-oss)?/.exec(name)?.[0] ?? name;
+}
+
+/**
+ * The two shortcuts for adding many fallbacks quickly (hackathon tiers):
+ * - a `models` entry may be the string `"<id>@<provider>"` (family guessed, context 128K, no caps);
+ * - a pool entry `"*@<provider>"` means every model of that provider, in file order.
+ */
+export function expandShortcuts(raw: unknown): unknown {
+  if (raw === null || typeof raw !== "object") return raw;
+  const file = { ...(raw as Record<string, unknown>) };
+  if (Array.isArray(file["models"])) {
+    file["models"] = (file["models"] as unknown[]).map((entry) => {
+      if (typeof entry !== "string") return entry;
+      const at = entry.lastIndexOf("@");
+      if (at <= 0) return entry; // the schema reports it
+      const id = entry.slice(0, at);
+      return { id, provider: entry.slice(at + 1), family: guessFamily(id), context: SHORT_MODEL_CONTEXT };
+    });
+  }
+  const models = Array.isArray(file["models"])
+    ? (file["models"] as { id?: unknown; provider?: unknown }[])
+    : [];
+  const pools = file["pools"];
+  if (pools !== null && typeof pools === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [name, list] of Object.entries(pools as Record<string, unknown>)) {
+      if (!Array.isArray(list)) {
+        out[name] = list;
+        continue;
+      }
+      const refs: unknown[] = [];
+      for (const ref of list) {
+        const wild = typeof ref === "string" ? /^\*@(.+)$/.exec(ref) : null;
+        if (wild) {
+          for (const m of models)
+            if (m.provider === wild[1] && typeof m.id === "string") refs.push(`${m.id}@${wild[1]}`);
+        } else refs.push(ref);
+      }
+      out[name] = [...new Set(refs)];
+    }
+    file["pools"] = out;
+  }
+  return file;
+}
+
+export function parseModels(input: unknown): ModelRegistry {
+  const raw = expandShortcuts(input);
   // Guard first, so an Anthropic entry gives ForbiddenProvider rather than a schema complaint.
   scanForbidden(raw);
   const result = ModelsFileSchema.safeParse(raw);
