@@ -293,6 +293,9 @@ export function parseModels(
   else if (env !== undefined && (env["FACTORY_MODEL_MODE"] ?? "").trim().toLowerCase() === "mixed") {
     raw = applyMixedModel(raw, singleModelSettings({ ...env, FACTORY_MODEL_MODE: "single" }, raw) as SingleModelSettings);
   }
+  if (env !== undefined && !/^(0|off|false|no)$/i.test(env["FACTORY_OPEN_WEIGHTS_ONLY"] ?? "")) {
+    raw = openWeightsOnly(raw);
+  }
   // Guard first, so an Anthropic entry gives ForbiddenProvider rather than a schema complaint.
   scanForbidden(raw);
   const result = ModelsFileSchema.safeParse(raw);
@@ -499,6 +502,32 @@ function applyMixedModel(raw: unknown, single: SingleModelSettings): unknown {
     return !(entry?.id === single.id && entry.provider === single.provider);
   });
   return { ...file, providers: { ...file.providers, ...one.providers }, models: [...models, ...one.models], pools };
+}
+
+/**
+ * Event rule: open-weight models only. Drops closed models (Gemini, OpenAI GPT-4.x/4o/5) from every pool;
+ * open ones (Gemma, gpt-oss, Qwen, DeepSeek, GLM, Kimi, Nemotron, Mistral) stay. On by default;
+ * FACTORY_OPEN_WEIGHTS_ONLY=off keeps the full roster.
+ */
+export function isClosedModel(ref: string): boolean {
+  const id = ref.slice(0, ref.lastIndexOf("@") > 0 ? ref.lastIndexOf("@") : ref.length).toLowerCase();
+  if (/(^|\/)gemini/.test(id)) return true;
+  if (/(^|\/)(gpt-4|gpt-5|gpt-4o|o\d)(?!.*oss)/.test(id) && !id.includes("gpt-oss")) return true;
+  return false;
+}
+
+function openWeightsOnly(raw: unknown): unknown {
+  if (raw === null || typeof raw !== "object") return raw;
+  const file = raw as { pools?: Record<string, unknown>; models?: unknown[] };
+  const pools: Record<string, unknown> = {};
+  for (const [name, list] of Object.entries(file.pools ?? {})) {
+    pools[name] = Array.isArray(list) ? list.filter((ref) => typeof ref !== "string" || !isClosedModel(ref)) : list;
+  }
+  const models = (Array.isArray(file.models) ? file.models : []).filter((m) => {
+    const entry = m as { id?: unknown } | null;
+    return typeof entry?.id !== "string" || !isClosedModel(entry.id);
+  });
+  return { ...file, pools, models };
 }
 
 function scanForbidden(raw: unknown): void {
