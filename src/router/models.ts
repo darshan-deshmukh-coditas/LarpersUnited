@@ -291,7 +291,12 @@ export function parseModels(
   const single = env === undefined ? undefined : singleModelSettings(env, raw);
   if (single) raw = applySingleModel(raw, single);
   else if (env !== undefined && (env["FACTORY_MODEL_MODE"] ?? "").trim().toLowerCase() === "mixed") {
-    raw = applyMixedModel(raw, singleModelSettings({ ...env, FACTORY_MODEL_MODE: "single" }, raw) as SingleModelSettings);
+    // Mixed without a main event model (FACTORY_SINGLE_MODEL / _BASE_URL / _API_KEY not all set, e.g. the
+    // organisers switched theirs off): the multi roster plus any FACTORY_EVENT2..4 models.
+    const ready = ["FACTORY_SINGLE_MODEL", "FACTORY_SINGLE_BASE_URL", "FACTORY_SINGLE_API_KEY"].every((k) => env[k]?.trim());
+    raw = ready
+      ? applyMixedModel(raw, singleModelSettings({ ...env, FACTORY_MODEL_MODE: "single" }, raw) as SingleModelSettings)
+      : addExtraEventModels(raw as Record<string, unknown>, (env["FACTORY_MIXED_EVENT"] ?? "").trim().toLowerCase() || "coder");
   }
   if (env !== undefined && !/^(0|off|false|no)$/i.test(env["FACTORY_OPEN_WEIGHTS_ONLY"] ?? "")) {
     raw = openWeightsOnly(raw);
