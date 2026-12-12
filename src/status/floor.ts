@@ -81,6 +81,17 @@ export function floorTarget(env: Readonly<Record<string, string | undefined>>): 
 }
 
 /** A URL without credentials (user:pass@ or token query), safe to report. */
+/** The target's `origin` URL, read from .git/config (no git process; floorState runs every 15 s). */
+function originUrl(target: string): string {
+  try {
+    const config = readFileSync(path.join(target, ".git", "config"), "utf8");
+    const block = /\[remote "origin"\]([^[]*)/.exec(config)?.[1] ?? "";
+    return /^\s*url\s*=\s*(\S+)/m.exec(block)?.[1] ?? "";
+  } catch {
+    return "";
+  }
+}
+
 function cleanUrl(url: string): string {
   try {
     const parsed = new URL(url);
@@ -133,7 +144,7 @@ export function floorState(target: string, runId: string, now: Date = new Date()
 
   const github = state.github as { url?: string; repo?: string; pr?: { url?: string } } | undefined;
   const links: Record<string, string> = {};
-  const repo = cleanUrl(github?.url ?? "");
+  const repo = cleanUrl(github?.url ?? originUrl(target));
   if (repo) links["repo"] = repo;
   const pr = cleanUrl(github?.pr?.url ?? "");
   if (pr) links["pr"] = pr;
@@ -275,6 +286,8 @@ export function startFloorLoop(
   const by = options.by ?? "reporter";
   let lastKey = "";
   let lastSent = 0;
+  let lastStage = "";
+  let lastHumans = -1;
   let busy = false;
   let stopped = false;
 
@@ -286,10 +299,24 @@ export function startFloorLoop(
       const key = `${event.stage ?? ""}|${event.status ?? ""}`;
       const due = Date.now() - lastSent >= floor.intervalMs - 1000;
       if (event.status === "done") return; // the run process sends `done`; never "working" after it
-      if (force || due || key !== lastKey) {
+      // The guide's event types: stage_change when the stage moves, human_intervention when a person
+      // answered something, else a plain heartbeat. Every one carries the full state.
+      const humans = event.human_interventions ?? 0;
+      let type: FloorEvent["type"] = "heartbeat";
+      let message: string | undefined;
+      if (lastStage !== "" && event.stage !== lastStage) {
+        type = "stage_change";
+        message = `Stage ${lastStage} -> ${event.stage ?? ""}`;
+      } else if (lastHumans >= 0 && humans > lastHumans) {
+        type = "human_intervention";
+        message = `A person answered a question (${String(humans)} so far)`;
+      }
+      if (force || due || key !== lastKey || type !== "heartbeat") {
         lastKey = key;
         lastSent = Date.now();
-        await sendFloor(store, floor, event, by, options.fetch);
+        lastStage = event.stage ?? lastStage;
+        lastHumans = humans;
+        await sendFloor(store, floor, { ...event, type, ...(message ? { message } : {}) }, by, options.fetch);
       }
     } catch (error) {
       process.stderr.write(`floor: ${error instanceof Error ? error.message : String(error)}\n`);

@@ -92,6 +92,11 @@ export function envNamesIn(file: string): string[] {
 }
 
 /** Is `name` a var whose value must never be logged? */
+/** Names that hold settings (model, mode, minutes, on/off), never secrets: shown as they are. */
+export function isSettingName(name: string): boolean {
+  return NOT_SECRET.test(name);
+}
+
 export function isSecretName(name: string, listed: ReadonlySet<string> = new Set()): boolean {
   if (NOT_SECRET.test(name)) return false;
   return listed.has(name) || SECRET_NAME.test(name);
