@@ -294,7 +294,15 @@ function unquote(name: string): string {
 
 /** Back to `startCommit`: hard reset and remove every untracked file except `node_modules`. */
 export async function reset(worktree: Pick<Worktree, "dir" | "startCommit">): Promise<void> {
-  await git(worktree.dir, ["reset", "--hard", "--quiet", worktree.startCommit]);
+  try {
+    await git(worktree.dir, ["reset", "--hard", "--quiet", worktree.startCommit]);
+  } catch (error) {
+    // A git process killed mid-way (a stop/restart) leaves index.lock behind: remove it and try once more.
+    const lock = /Unable to create '([^']+index\.lock)'/.exec(error instanceof Error ? error.message : String(error))?.[1];
+    if (!lock) throw error;
+    rmSync(lock, { force: true });
+    await git(worktree.dir, ["reset", "--hard", "--quiet", worktree.startCommit]);
+  }
   await git(worktree.dir, ["clean", "-fdxq", "-e", "node_modules", "-e", "/node_modules", "-e", "/.env"]);
 }
 
