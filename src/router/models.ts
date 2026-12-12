@@ -505,7 +505,50 @@ function applyMixedModel(raw: unknown, single: SingleModelSettings): unknown {
     const entry = m as { id?: unknown; provider?: unknown } | null;
     return !(entry?.id === single.id && entry.provider === single.provider);
   });
-  return { ...file, providers: { ...file.providers, ...one.providers }, models: [...models, ...one.models], pools };
+  const out = { ...file, providers: { ...file.providers, ...one.providers }, models: [...models, ...one.models], pools };
+  return addExtraEventModels(out, where);
+}
+
+/**
+ * More organiser-hosted models: FACTORY_EVENT2_MODEL=<id>@<provider>, FACTORY_EVENT2_BASE_URL,
+ * FACTORY_EVENT2_API_KEY (and EVENT3, EVENT4). Each one that has all three values is added right after the
+ * main event model in every pool; one with a value missing is skipped. A model that does not answer is
+ * marked down by the router and the next one in the pool takes over.
+ */
+function addExtraEventModels(raw: Record<string, unknown>, where: string): unknown {
+  const env = process.env;
+  const providers = { ...(raw["providers"] as Record<string, unknown>) };
+  const models = [...((raw["models"] as unknown[]) ?? [])];
+  const pools = { ...(raw["pools"] as Record<string, unknown[]>) };
+  const refs: string[] = [];
+  for (const n of [2, 3, 4]) {
+    const ref = env[`FACTORY_EVENT${n}_MODEL`]?.trim();
+    const baseUrl = env[`FACTORY_EVENT${n}_BASE_URL`]?.trim();
+    const keyEnv = `FACTORY_EVENT${n}_API_KEY`;
+    if (!ref || !baseUrl || !env[keyEnv]?.trim()) continue;
+    const at = ref.lastIndexOf("@");
+    if (at <= 0 || at === ref.length - 1) continue;
+    const id = ref.slice(0, at);
+    const provider = ref.slice(at + 1);
+    assertAllowed({ baseUrl, names: [ref] });
+    providers[provider] = { rpm: 1_000, rpd: 1_000_000, tpm: 100_000_000, maxPromptTokens: 128_000, baseUrl, keyEnv };
+    models.push({
+      id,
+      provider,
+      family: guessFamily(id),
+      context: SHORT_MODEL_CONTEXT,
+      caps: { tools: true, vision: false, toolChoice: false, jsonMode: false },
+    });
+    refs.push(ref);
+  }
+  if (refs.length === 0) return raw;
+  for (const [name, list] of Object.entries(pools)) {
+    const rest = (list ?? []).filter((r) => !refs.includes(r as string));
+    const firstEvent = rest.findIndex((r) => typeof r === "string" && r.endsWith("@event"));
+    const at = firstEvent >= 0 ? firstEvent + 1 : where === "first" ? 0 : rest.length;
+    pools[name] = [...rest.slice(0, at), ...refs, ...rest.slice(at)];
+  }
+  return { ...raw, providers, models, pools };
 }
 
 /**
