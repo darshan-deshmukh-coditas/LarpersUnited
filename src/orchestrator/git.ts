@@ -6,7 +6,7 @@
  * head. The target's `node_modules` is linked in (a junction on Windows) and survives resets.
  */
 import { execFile } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { FACTORY_ROOT } from "../core/config.js";
@@ -127,10 +127,34 @@ export async function createWorktree(options: CreateWorktreeOptions): Promise<Wo
 
 /** Link the target's `node_modules` into the worktree so checks can run without an install. */
 function linkNodeModules(target: string, dir: string): void {
-  const source = path.join(target, "node_modules");
-  const link = path.join(dir, "node_modules");
-  if (!existsSync(source) || existsSync(link)) return;
-  symlinkSync(source, link, process.platform === "win32" ? "junction" : "dir");
+  // The root and, in a pnpm/npm workspace, every package folder that has its own node_modules.
+  for (const rel of nodeModulesDirs(target)) {
+    const source = path.join(target, rel);
+    const link = path.join(dir, rel);
+    if (!existsSync(source) || existsSync(link) || !existsSync(path.dirname(link))) continue;
+    try {
+      symlinkSync(source, link, process.platform === "win32" ? "junction" : "dir");
+    } catch {
+      // best effort: a missing link only means that package's checks resolve from the root
+    }
+  }
+}
+
+/** `node_modules` plus `<group>/<pkg>/node_modules` for the usual workspace folders. */
+function nodeModulesDirs(target: string): string[] {
+  const out = ["node_modules"];
+  for (const group of ["apps", "packages", "libs", "services"]) {
+    const root = path.join(target, group);
+    if (!existsSync(root)) continue;
+    try {
+      for (const name of readdirSync(root)) {
+        if (existsSync(path.join(root, name, "node_modules"))) out.push(path.join(group, name, "node_modules"));
+      }
+    } catch {
+      // unreadable folder
+    }
+  }
+  return out;
 }
 
 export interface AddedLine {
@@ -329,11 +353,13 @@ export async function rebaseOnto(dir: string, onto: string, upstream: string): P
 
 /** Remove the worktree. Unlinks `node_modules` first so the target's copy is never deleted. */
 export async function removeWorktree(worktree: Pick<Worktree, "target" | "dir">): Promise<void> {
-  const link = path.join(worktree.dir, "node_modules");
-  try {
-    if (lstatSync(link).isSymbolicLink()) unlinkSync(link);
-  } catch {
-    // no link
+  for (const rel of nodeModulesDirs(worktree.target)) {
+    const link = path.join(worktree.dir, rel);
+    try {
+      if (lstatSync(link).isSymbolicLink()) unlinkSync(link);
+    } catch {
+      // no link
+    }
   }
   try {
     await git(worktree.target, ["worktree", "remove", "--force", worktree.dir]);

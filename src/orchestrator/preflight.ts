@@ -144,6 +144,22 @@ export async function defaultInstall(
       return { ok: false, problem, log };
     }
   }
+  // A pnpm repo (pnpm-lock.yaml): pnpm install, frozen first, then a plain install if the lock is stale.
+  if (existsSync(path.join(target, "pnpm-lock.yaml"))) {
+    const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
+    const shell = process.platform === "win32";
+    let res = await runCommand(pnpm, ["install", "--frozen-lockfile", "--prefer-offline"], { cwd: target, env, shell });
+    log += res.out;
+    if (res.code !== 0) {
+      res = await runCommand(pnpm, ["install", "--prefer-offline"], { cwd: target, env, shell });
+      log += res.out;
+    }
+    if (res.code !== 0) {
+      const problem = /\b401\b|E401|ERR_PNPM_FETCH_401/.test(res.out) ? "registry 401" : "npm ci failed";
+      return { ok: false, problem, log };
+    }
+    return { ok: true, log };
+  }
   const npm = process.platform === "win32" ? "npm.cmd" : "npm";
   // No lockfile (a fresh GitHub repo): `npm ci` would refuse, so fall back to `npm install`.
   const hasLock = existsSync(path.join(target, "package-lock.json"));
