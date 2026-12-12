@@ -69,6 +69,89 @@ Source: github.com/multica-ai/multica (open source, ~60k stars). The issue UI li
 
 Read without cloning: `gh api repos/multica-ai/multica/contents/<path> -q .content | base64 -d`.
 
-## Findings from the code
+## Findings from the code (read via `gh api`, 2026-12-12)
 
-(to be added once the code-reading pass reports)
+**Conventions:**
+- TanStack Query owns server state; Zustand holds only client state.
+- WebSocket events patch or invalidate the cache.
+- Server JSON is parsed with lenient Zod.
+- Optimistic updates roll back on failure.
+
+### Timeline model (`packages/views/issues/`)
+
+- **Entries.** An entry is an `activity` (action plus details) or a `comment`. Agent **runs** are a separate source, merged in by time.
+- **Coalescing.** Two activities in a row with the same action and actor, no more than 2 minutes apart, merge into one row with a `×N` badge. Handoffs, PR links, blockers and failures never merge.
+- **Grouping into three kinds:**
+  - `comment`: a thread card;
+  - `run`: an active or failed run, or a run with output, as its own block;
+  - `activities`: a "process block" of routine events plus quiet runs (finished, with no output).
+- **Folding:**
+  - 1–2 events are always shown;
+  - an older block of 3 or more collapses behind a summary row (actor avatars, one highlight such as "Status: Done", count, time span);
+  - the newest block shows its latest 4, with "Show N more";
+  - **failures are never folded.**
+- **Activity row:** an icon chosen by action, then the **bold actor name**, a plain sentence, an optional chip, `×N`, and a relative time (full date on hover). Rows hang on a 1 px vertical spine.
+- **Handoff:** an indented line under a status change: "↳ handed to [avatar] Name · run started · Show brief".
+- **Filter:** All / Comments / Activity.
+
+### An agent's work
+
+- **Live run block:**
+  - status icon and text;
+  - a one-line **"now doing"** summary: the tool call still waiting for a result, else the latest text, else "Waiting for the agent to respond", or "Starting…" / the queue reason before it starts;
+  - "View activity · N steps", elapsed time (updated every second), Full log, **Stop** (with confirm), and **Retry** on failure.
+- **Steps:**
+  - transcript messages are merged, secrets redacted, and each tool call paired with its result and duration;
+  - 3 or more calls in a row to the same tool fold into one group;
+  - the inline list shows the last 12 steps.
+- **Run chart:** two lanes (Model and Tool) over time, coloured by state; clicking a bar jumps to that step.
+- **Output:** only the run's final result, rendered as Markdown. It never guesses from progress text.
+- **Errors:** an outcome label, plus a monospace box (`line-clamp-4 rounded-md border bg-muted/50 font-mono`) when a person needs to act.
+- **PR card:**
+  - shows the state icon, `repo#num · +adds −dels` (green/red) and a verdict pill;
+  - pill colours: passed green, running amber, failed red, merged violet;
+  - a failed PR lists the conflict first, then the names of the failing checks.
+
+### Board card and "working"
+
+- **Card rows:**
+  1. priority, key, blocked marker; activity indicator on the right;
+  2. title, clamped to 2 lines;
+  3. optional 1-line description;
+  4. chips: status, project, labels, PR chips;
+  5. meta: assignee avatar, dates (red when overdue), child progress "3/5", "updated X ago".
+- **"Working" comes only from the live task snapshot**, never from the last event:
+  - `running` → "Working": avatar at full opacity plus shimmering text;
+  - `queued` → "Queued": half opacity;
+  - nothing live → nothing shown.
+  - Hovering lists each task with its duration.
+
+### Header and chips
+
+- **Header pill** "{Agent} is working" (or "is queued"), shown **only while a task is live**. Hovering lists the live tasks, each linking to its run or transcript.
+- **Every property is a picker:** clicking opens a dropdown and the change is saved (optimistic).
+- **Sidebar sections:** PRs, Deliverables, Execution log, Wakeups, Metadata.
+
+### Activity text (`activity-text.ts`)
+
+`formatActivity` switches on the action and returns a sentence that follows the bold actor name:
+
+| Action | Sentence |
+|---|---|
+| `created` | "created this issue" |
+| `status_changed` | "changed status from X to Y" |
+| `task_completed` | "completed a run" |
+| `task_failed` | "run failed" |
+| `task_cancelled` | "stopped {name}'s run" |
+| `task_rerun` | "reran {name}" |
+| `pr_linked` | "linked PR #n" |
+| `squad_handoff` | "handed off to {name}" |
+
+A quiet run reads "ran without commenting". An unknown action falls back to its raw name. **Our dashboard prints raw JSON here instead.**
+
+### Patterns to copy
+
+1. **Pure functions** turn data into display (group, fold, summary, "now doing"), and each is unit-tested.
+2. **One live snapshot** drives every "working" badge.
+3. **Collapse routine events, never failures.**
+4. **A step model with a live one-line "now doing".**

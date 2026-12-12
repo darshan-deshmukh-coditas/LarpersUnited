@@ -2,36 +2,119 @@
 
 Last updated: 2026-12-12 morning IST. Branch: `integrate-real-modules`. Merged to main: PRs #17 and #18. Every commit after #18 is pushed to this branch but **not PR'd yet**.
 
-## RIGHT NOW (2026-12-12, about 09:30 IST): start here if this session ran out
+## RIGHT NOW (2026-12-12, about 10:00 IST): start here
+
+Gaurav is out of Claude usage. **Darshan takes over the dashboard and factory fixes** from the TODO below. Read these first:
+- `docs/research/multica/NOTES.md`: Multica screenshots, how Multica builds its UI (from its source code), and our gaps.
+- The screenshots in `docs/research/multica/` (board, detail panel, activity timeline).
+- `docs/REHEARSAL_LOG.md`: the last entries are today's free-model run.
+
+### State
 
 **Merged to main:**
-- #19: dashboard, configurable models, rehearsal fixes, CI on 4 shards (about 4.5 min).
-- #20: status posting to `STATUS_POST_URL` and fast failover.
+- #19: dashboard, configurable models, CI on 4 shards (about 4.5 min).
+- #20: status posting and fast failover.
+- #21: the planner re-plans while it improves.
 
-**Open:** PR #21, the planner re-plan fix (up to 3 re-plans while problems drop). A background watcher merges it if CI is green; check `gh pr view 21`.
+**On the branch `integrate-real-modules`, not merged yet:**
+- this handover;
+- the research notes;
+- `src/status/output.ts` (written and type-checked, not wired in; see A1).
 
-**Free-model run 4** (`20261212-020858-aff57c`, target `Desktop/factory-rehearsal/sample-app-filter`, problem `test/fixtures/problems/items-filter.md`):
-- passed preflight and spec;
-- one human answer: debounce about 300 ms;
-- stopped at plan twice. Cause and fix are in `docs/REHEARSAL_LOG.md`.
-- To continue it once #21 is merged:
-  1. `git pull`
-  2. `npm run build`
-  3. restart `node dist/status/home.js`
-  4. POST `/api/runs/<id>/resume`, or press Resume in the dashboard.
+**Free-model run 4:**
+- `20261212-020858-aff57c`, on `Desktop/factory-rehearsal/sample-app-filter` (problem: filter items by name).
+- It passed preflight and spec; there was one human answer (debounce about 300 ms).
+- It stopped at plan twice; that is now fixed. It was resumed about 09:50 with the fix.
+- Check it in the dashboard (`http://127.0.0.1:4317`) or with `node dist/cli.js status --target <target>`.
 
-`FACTORY_TEST_CLAUDE` is **off** in `.env` (free models only). A copy of the old `.env` is in the scratchpad; do not commit `.env`.
+**`.env`:** `FACTORY_TEST_CLAUDE` is **off**, so only free models run. Never commit `.env`.
 
-**Gaurav's verdict:** the dashboard is not good enough. He can't see the output, there are indefinite pauses, stale "working" labels, raw JSON, chips that do nothing, and too little detail. The full list, the plan, and the Multica screenshots and notes are in `docs/research/multica/NOTES.md`. **Do that plan next.**
+**Darshan's dashboard looks different** because `dashboard/dist` is not in git. To fix it:
+1. `git pull`
+2. `npm ci && npm run build`
+3. `cd dashboard && npm ci && npm run build`
+4. restart `npm run dashboard`
 
-**Started, not committed:** `src/status/output.ts` (a card's commit and diff; the run branch's commits and files). Next steps:
-- wire it into `cardDetail`, and add `/api/output`;
-- add a `model.start` router event and an `activity` field on the run detail;
-- auto-resume after an answer;
-- rebuild the card panel as a Multica-style timeline;
-- add an Output tab.
+### TODO for Darshan, in priority order
 
-**Darshan's UI differs** because `dashboard/dist` is not in git: run `cd dashboard && npm ci && npm run build`, then restart the home server.
+Everything Gaurav raised on 2026-12-12. **A** = dashboard, **B** = factory behaviour, **C** = event day.
+
+**A. Dashboard: make it show what is happening and what was produced** (shadcn/ui; Multica is the model; never Sunset UI)
+
+1. **Show the output.**
+   - Wire `src/status/output.ts` into the server:
+     - in `cardDetail` (run-view.ts), add `output: cardOutput(store.target, row.commit)` when the card has a commit;
+     - add `GET /api/output?runId=` → `runOutput(target, runId, store.dir)`.
+   - In the card panel: a **PR-style card** with the commit subject, `+added −removed`, the file list and the collapsible patch.
+   - A run **Output** tab:
+     - the branch `factory/<runId>` and whether it is merged into main;
+     - each commit with its diff;
+     - `SPEC.md` and `RUN_REPORT.md` rendered.
+   - Today the code sits on `factory/<runId>` and nobody can see it.
+2. **A live status line that is always visible** in the run header:
+   - "Working · Planner · gpt-oss-120b · 12 s",
+   - "Waiting for your answer: <question>",
+   - "Stopped: <reason in one sentence> [Resume]", or
+   - "Done".
+   - Also "last activity N s ago".
+   - Needs a `model.start` event from the router (`Router.send`, before the call) and an `activity` field in `runDetail`. The stop reason comes from the last `station.end` with `ok:false` (`data.note`) or from `run.failed`.
+3. **"Working" only while the run's process is alive.**
+   - The card panel still says "Fixer Agent is working" on runs stopped hours ago.
+   - Use the run's `lifecycle`/`process.alive`, as `liveRunIds` does on the board.
+4. **Plain sentences for every event, never raw JSON.**
+   - Add to `EVENT_TEXT` in `dashboard/src/Workspace.tsx`: `fix.created` and every other event type seen in `events.db`.
+   - The fallback is the event name in words, not `JSON.stringify`.
+5. **Flag placeholder paths.** A card's allowed files or test command that is not a real path or command (for example "items page source file", "run the items page test suite") shows a red "not a real file" marker.
+6. **Clickable chips.**
+   - `AC-n` opens a popover with the criterion's text and its status.
+   - The agent chip scrolls to its model calls.
+   - The status chip explains the status.
+   - Check every button in the UI actually does something: Gaurav found several that don't.
+7. **Rebuild Activity as a Multica-style timeline** (see NOTES.md, "Findings from the code"):
+   - **agent cards with content:**
+     - the spec summary;
+     - the plan as a checklist of cards;
+     - the coder's commit as a PR card with the gate results (tests, lint, types, secrets) as ✓/✗ pills;
+     - each reviewer's verdict with its findings and reasons;
+     - test output on failure;
+   - small status and handoff rows between them ("↳ handed to Review Agent");
+   - fold routine events, **never fold failures**.
+8. **More detail on cards:** attempts with model and outcome, tokens, time, the last gate result with its headline, and why a card is parked.
+9. **Per-card Stop and Retry**, with a "now doing" line on running cards.
+10. **`/api/board` is slow** (about 5 s with 4 runs): it builds a full run detail per run. Cache it, or build only the card rows.
+11. **Overview and Details tabs** still use the old CSS under `.legacy`: redo them with shadcn. Add a **Report** tab.
+12. **Preflight shows "Done"** even when it stopped the run.
+
+**B. Factory behaviour: stop the indefinite pauses, finish on free models**
+
+1. **Answering a question resumes the run.**
+   - The run process **exits** on a question or a blocked step, and nothing restarts it.
+   - In `src/status/server.ts`, after `answer()`, if no question is left open and `process.alive` is false, call the same resume path as `/resume`.
+   - Do the same in the CLI `answer` command.
+2. **A blocked step should degrade, not exit.**
+   - Make the plan checker's style rules warnings, not blockers: "AC-n has no thin end-to-end slice (route + page)" stopped free-model planning.
+   - Keep the hard checks: coverage, real files, file overlap.
+   - The same applies to the spec judge: drop an off-topic draft instead of asking a question.
+3. **The code never reaches main.** Decide what happens at the end of a run: merge `factory/<runId>` into main, or open a PR. Show that decision in the Output tab.
+4. **Get one free-models-only run to the end** (run 4, or a fresh one) and log every blocker in `REHEARSAL_LOG.md`. Fast failover already works:
+   - a dead model costs 45 s once and is then skipped for 5 min;
+   - invalid JSON goes to the next model.
+5. **Context management** (Gaurav asked):
+   - the coder harness is **OpenCode** (`src/router/opencode.ts`); each attempt is a fresh session with a packed prompt (`src/context/packer.ts`);
+   - the planner still reads a plain file list, not the repo map (`src/agents/repo-view.ts`): switch it to `map.md`;
+   - Pi as a harness was raised: don't switch on event day; the coder sits behind one function, so it can be tried later.
+6. **Older backlog:**
+   - rule packs and Sunset should follow the target app;
+   - check the suspicious sealed test `api/user.test.ts`;
+   - add the coder transcript to the envelope;
+   - the UI reviewer gets no screenshots;
+   - login tests are not wired into integration.
+
+**C. Event day (organisers' setup)**
+
+1. **Status reports:** set `STATUS_POST_URL` (plus `STATUS_POST_TOKEN` and `STATUS_POST_FORMAT` if needed) in `.env` once the organisers give the URL. The reporter process posts the six-line block every 3 min and once at the end; check `logs/status-posts.jsonl`. It has not been tried against a real endpoint yet.
+2. **Organiser models:** follow `docs/MODELS.md`: a key in `ORGANISER_API_KEY`, the `api` block for their request/response format, `"*@organiser"` in the pools, then `npm run doctor -- --probe`.
+3. **Before the demo:** keep `FACTORY_TEST_CLAUDE` empty, delete `var/claude-test-spend.json`, and put gitleaks on PATH (the doctor FAILs without it).
 
 ## What changed on 2026-12-12 (read first)
 
