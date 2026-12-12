@@ -234,7 +234,7 @@ async function onEvent(req, res) {
     return send(res, 400, { problems: ["body is not JSON"] });
   }
   const problems = validate(body);
-  const leaked = leaks(raw);
+  const leaked = leaks(JSON.stringify({ ...body, links: undefined }));
   if (problems.length === 0) apply(body);
   const item = { at: new Date().toISOString(), body, problems, leaked, code: problems.length ? 400 : 202 };
   push(events, item);
@@ -405,10 +405,10 @@ const PAGE = /* html */ `<!doctype html>
 </header>
 <main>
   <div class="split">
-    <div class="panel" style="flex:0 1 auto; max-height:58%"><h2>Your tile</h2><div class="scroll" id="tile"></div></div>
-    <div class="panel" style="min-height:240px"><h2>Watchdog checks (every 30 s) <span id="wd-count"></span></h2><div class="scroll" id="checks"></div></div>
+    <div class="panel" style="flex:0 1 auto; max-height:45%"><h2>Your tile</h2><div class="scroll" id="tile"></div></div>
+    <div class="panel" style="flex:1 1 55%; min-height:320px"><h2>Watchdog checks (every 30 s) <span id="wd-count"></span></h2><div class="scroll" id="checks"></div></div>
   </div>
-  <div class="panel"><h2>Heartbeats to the judges (/v1/events) <span id="ev-count"></span></h2><div class="scroll" id="events"></div></div>
+  <div class="panel"><h2>Sent to the judges (/v1/events) · click a row for the full JSON <span id="ev-count"></span></h2><div class="scroll" id="events"></div></div>
   <div class="panel"><h2>Verbose logs (/logs) <input id="filter" placeholder="filter: kind, text…"></h2><div class="scroll" id="logs"></div></div>
 </main>
 <script>

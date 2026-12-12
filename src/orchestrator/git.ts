@@ -93,7 +93,13 @@ export interface Worktree {
   startCommit: string;
 }
 
-export const DEFAULT_WORKTREES_ROOT = path.join(FACTORY_ROOT, "var", "worktrees");
+/**
+ * Card worktrees live OUTSIDE the factory's own git repo: inside it, the coder (OpenCode) took the factory
+ * repo for the project and wrote the card's files into the factory instead of the worktree.
+ * FACTORY_WORKTREES_DIR overrides; default `<factory>/../factory-worktrees`.
+ */
+export const DEFAULT_WORKTREES_ROOT =
+  process.env["FACTORY_WORKTREES_DIR"] ?? path.join(path.dirname(FACTORY_ROOT), "factory-worktrees");
 
 export interface CreateWorktreeOptions {
   target: string;

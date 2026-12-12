@@ -327,6 +327,19 @@ export function buildStationList(cfg: FactoryConfig, deps: LineDeps): LineStatio
         phase: () => phaseOf(ctx),
         failingCriteria: () => new Set(readJson<string[]>(ctx.store, FAILING_FILE, [])),
         onParked: (card, reason) => {
+          // Questions belong to the spec phase. A card that failed its whole ladder does not wait for a
+          // person: it stays parked, the reason is logged, and the run carries on with the other cards.
+          // FACTORY_ASK_ON_PARK=on brings the question back.
+          if (!/^(1|on|true|yes)$/i.test(ctx.config.env["FACTORY_ASK_ON_PARK"] ?? "")) {
+            ctx.events.append({
+              runId: ctx.store.runId,
+              station: "build",
+              cardId: card.id,
+              type: "card.parked.decided",
+              data: { decision: "left parked; the run continues with the other cards", reason },
+            });
+            return;
+          }
           ask(ctx, {
             case: "b",
             text: `Card ${card.id} parked after the whole ladder: ${reason}`,

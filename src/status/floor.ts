@@ -117,7 +117,9 @@ export function floorState(target: string, runId: string, now: Date = new Date()
     events.findLast((event) => event.type === "run.failed" || event.type === "run.done")?.type ===
     "run.failed";
   const waiting = openQuestions(state).filter((q) => !q.autoAnswered);
-  const stalled = snapshot.stuckOn.startsWith("no progress");
+  // A card being built by the slow model is progress even when no event arrives for minutes.
+  const building = Object.values(state.cards).some((c) => c.status === "building" || c.status === "review");
+  const stalled = snapshot.stuckOn.startsWith("no progress") && !building;
 
   let status: FloorStatus = "working";
   if (finished) status = "done";
