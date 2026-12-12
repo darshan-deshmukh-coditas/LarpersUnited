@@ -348,7 +348,8 @@ export async function runCard(ctx: CardLoopContext, original: Card): Promise<Car
         );
         if (wip) emit("wip_pushed", { attempt: attemptNo, commit: wip, branch: `factory/${store.runId}-${card.id}` });
       }
-      const interrupted = !step.ok && (step.reason === "timeout" || step.reason === "coder-exit");
+      const interrupted =
+        !step.ok && (step.reason === "timeout" || step.reason === "coder-exit" || step.reason === "envelope-invalid");
       let work: { diff: Diff; why: string } | undefined;
       if (step.ok) {
         work = { diff: step.diff, why: step.envelope.why };

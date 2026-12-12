@@ -36,7 +36,7 @@ export const EnvelopeSchema = z.object({
   station: StationNameSchema,
   cardId: nonEmpty.optional(),
   status: z.enum(["done", "failed", "blocked"]),
-  why: z.string().min(1).max(300),
+  why: z.string().min(1).transform((s) => (s.length > 300 ? `${s.slice(0, 297)}...` : s)),
   evidence: z.object({
     files: z.array(z.string()),
     testOutput: z.string().optional(),

@@ -21,7 +21,7 @@ export const CODER_AGENT = "coder";
 /** What the coder prints; the rest of the Envelope comes from the factory. */
 export const CoderReplySchema = z.object({
   status: z.enum(["done", "failed", "blocked"]),
-  why: z.string().min(1).max(300),
+  why: z.string().min(1).transform((s) => (s.length > 300 ? `${s.slice(0, 297)}...` : s)),
   evidence: z
     .object({ files: z.array(z.string()).default([]), testOutput: z.string().optional() })
     .optional(),
