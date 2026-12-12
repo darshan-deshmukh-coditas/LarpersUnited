@@ -35,7 +35,7 @@ services:
 
 # Cut flags (plans README "Cut list").
 spec:
-  council: true # cut-1
+  council: false # cut-1: off for the slow event model (one draft + the code repair)
 reviewers:
   ui:
     enabled: true # cut-2
