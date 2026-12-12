@@ -104,7 +104,10 @@ export async function runOpenCode(options: OpenCodeOptions): Promise<OpenCodeRes
   const viaShell = needsShell(bin);
   const child = spawn(viaShell ? shellQuote(bin) : bin, args, {
     cwd: options.worktree,
-    env: { ...process.env, ...options.env },
+    // `opencode run` takes its project dir from `process.env.PWD ?? process.cwd()`. A factory started from
+    // a POSIX shell (Git Bash) carries PWD=<factory repo>, so the coder wrote the card's files into the
+    // factory repo instead of the worktree. PWD must name the worktree.
+    env: { ...process.env, ...options.env, PWD: options.worktree },
     stdio: ["pipe", "pipe", "pipe"],
     windowsHide: true,
     shell: viaShell,
