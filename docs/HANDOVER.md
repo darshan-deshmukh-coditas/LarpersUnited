@@ -2,6 +2,37 @@
 
 Last updated: 2026-12-12 morning IST. Branch: `integrate-real-modules`. Merged to main: PRs #17 and #18. Every commit after #18 is pushed to this branch but **not PR'd yet**.
 
+## RIGHT NOW (2026-12-12, about 09:30 IST): start here if this session ran out
+
+**Merged to main:**
+- #19: dashboard, configurable models, rehearsal fixes, CI on 4 shards (about 4.5 min).
+- #20: status posting to `STATUS_POST_URL` and fast failover.
+
+**Open:** PR #21, the planner re-plan fix (up to 3 re-plans while problems drop). A background watcher merges it if CI is green; check `gh pr view 21`.
+
+**Free-model run 4** (`20261212-020858-aff57c`, target `Desktop/factory-rehearsal/sample-app-filter`, problem `test/fixtures/problems/items-filter.md`):
+- passed preflight and spec;
+- one human answer: debounce about 300 ms;
+- stopped at plan twice. Cause and fix are in `docs/REHEARSAL_LOG.md`.
+- To continue it once #21 is merged:
+  1. `git pull`
+  2. `npm run build`
+  3. restart `node dist/status/home.js`
+  4. POST `/api/runs/<id>/resume`, or press Resume in the dashboard.
+
+`FACTORY_TEST_CLAUDE` is **off** in `.env` (free models only). A copy of the old `.env` is in the scratchpad; do not commit `.env`.
+
+**Gaurav's verdict:** the dashboard is not good enough. He can't see the output, there are indefinite pauses, stale "working" labels, raw JSON, chips that do nothing, and too little detail. The full list, the plan, and the Multica screenshots and notes are in `docs/research/multica/NOTES.md`. **Do that plan next.**
+
+**Started, not committed:** `src/status/output.ts` (a card's commit and diff; the run branch's commits and files). Next steps:
+- wire it into `cardDetail`, and add `/api/output`;
+- add a `model.start` router event and an `activity` field on the run detail;
+- auto-resume after an answer;
+- rebuild the card panel as a Multica-style timeline;
+- add an Output tab.
+
+**Darshan's UI differs** because `dashboard/dist` is not in git: run `cd dashboard && npm ci && npm run build`, then restart the home server.
+
 ## What changed on 2026-12-12 (read first)
 
 1. **Rehearsal defects fixed, without a new run** (Gaurav: no rehearsal for now). UI sealed tests are no longer deleted by the red check. The fixer gets the repo map and real paths only. Details are in the last entry of `docs/REHEARSAL_LOG.md`.
