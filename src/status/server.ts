@@ -17,6 +17,7 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { FACTORY_ROOT, type Config } from "../core/config.js";
 import { RunIndex } from "../core/run-index.js";
+import { startAutoAnswer, type AutoAnswerSettings } from "./auto-answer.js";
 import { RunStore } from "../core/run-store.js";
 import type { FactoryEvent, StationName } from "../core/schemas.js";
 import { Budgets, DEFAULT_BUDGETS_FILE } from "../router/budgets.js";
@@ -28,6 +29,7 @@ import {
   nodeLauncher,
   resume,
   startRun,
+  resolveRunTarget,
   stop,
   type ActionDeps,
   type Launcher,
@@ -54,6 +56,7 @@ import {
   type ViewOptions,
 } from "./run-view.js";
 import { openQuestions, readSnapshot, testRun, type StatusSnapshot } from "./snapshot.js";
+import { createTasksApi, isTasksRoute, routeTasks, type TasksApi, type TasksOptions } from "../tasks/index.js";
 
 export const DEFAULT_DIST_DIR = path.join(FACTORY_ROOT, "dashboard", "dist");
 export const DEFAULT_PORT = 4317;
@@ -110,6 +113,10 @@ export interface ServerOptions {
   /** Ends a run process tree (default: taskkill /T on Windows). */
   killer?: (pid: number) => void;
   now?: () => Date;
+  /** Projects and task queues (src/tasks). The dispatcher timer runs only when this is set (the home server). */
+  tasks?: TasksOptions;
+  /** Unattended auto-answer watcher (status/auto-answer.ts); started only when given and on. */
+  autoAnswer?: AutoAnswerSettings;
 }
 
 /** Requests left today per provider, from `models.yaml` and the router's budget file. */
@@ -460,7 +467,19 @@ async function handlePost(
     ...(options.killer === undefined ? {} : { killer: options.killer }),
     ...(options.now === undefined ? {} : { now: options.now }),
   };
-  const body = await readBody(req);
+  let body = await readBody(req);
+  // A GitHub link as the target: clone/refresh it first, so the busy check and the run use its folder.
+  if (isRunsRoute) {
+    try {
+      body = await resolveRunTarget(body);
+    } catch (error) {
+      if (error instanceof ActionError) {
+        sendJson(res, error.status, { error: error.message });
+        return;
+      }
+      throw error;
+    }
+  }
   // Build hooks are process-global, so each run gets its own process: many runs can go at once (the
   // Multica-style board shows them side by side). Two runs on the SAME project would fight over its git
   // index and worktrees, so only that is refused.
@@ -623,6 +642,47 @@ function handleGet(res: ServerResponse, url: URL, options: ServerOptions, distDi
   sendJson(res, 404, { error: "no such route" });
 }
 
+/** One task-queue runtime (store + dispatcher) per server options object. */
+const tasksRuntimes = new WeakMap<ServerOptions, TasksApi>();
+function tasksApi(options: ServerOptions): TasksApi {
+  let api = tasksRuntimes.get(options);
+  if (!api) {
+    api = createTasksApi(options.tasks ?? {}, {
+      launcher: options.launcher ?? nodeLauncher(),
+      ...(options.indexFile === undefined ? {} : { indexFile: options.indexFile }),
+      ...(options.windowMinutes === undefined ? {} : { windowMinutes: options.windowMinutes }),
+      ...(options.isAlive === undefined ? {} : { isAlive: options.isAlive }),
+      ...(options.now === undefined ? {} : { now: options.now }),
+      // With the real launcher, wait for `npm run build` instead of failing every queued task.
+      ...(options.launcher === undefined
+        ? {
+            notReady: () =>
+              existsSync(DEFAULT_CLI) ? undefined : `The factory is not built (${DEFAULT_CLI} is missing); run "npm run build".`,
+          }
+        : {}),
+    });
+    tasksRuntimes.set(options, api);
+  }
+  return api;
+}
+
+/** /api/projects and /api/tasks/* (src/tasks/routes.ts); POSTs get the same local-only checks as runs. */
+async function handleTasks(req: IncomingMessage, res: ServerResponse, url: URL, options: ServerOptions): Promise<void> {
+  const method = req.method ?? "GET";
+  let body: unknown = {};
+  if (method === "POST") {
+    const refused = checkWriteRequest(req);
+    if (refused) {
+      sendJson(res, 403, { error: refused });
+      return;
+    }
+    body = await readBody(req);
+  }
+  const result = await routeTasks(method, url.pathname, body, tasksApi(options));
+  if (result) sendJson(res, result.status, result.body);
+  else sendJson(res, 404, { error: "no such route" });
+}
+
 export function handler(options: ServerOptions): (req: IncomingMessage, res: ServerResponse) => void {
   const distDir = options.distDir ?? DEFAULT_DIST_DIR;
   return (req, res) => {
@@ -632,6 +692,10 @@ export function handler(options: ServerOptions): (req: IncomingMessage, res: Ser
       if (error instanceof ActionError) sendJson(res, error.status, { error: error.message });
       else sendJson(res, 500, { error: error instanceof Error ? error.message : String(error) });
     };
+    if (isTasksRoute(url.pathname)) {
+      handleTasks(req, res, url, options).catch(fail);
+      return;
+    }
     if (req.method === "POST") {
       handlePost(req, res, url, options).catch(fail);
       return;
@@ -664,11 +728,36 @@ export async function startDashboard(options: ServerOptions): Promise<DashboardS
       resolve();
     });
   });
+  // The task dispatcher ticks on a timer only on a server given `tasks` (the home server).
+  const dispatcher = options.tasks ? tasksApi(options).dispatcher : undefined;
+  const tickMs = options.tasks?.tickMs ?? 5000;
+  if (dispatcher && tickMs > 0) {
+    dispatcher.start(tickMs);
+    void dispatcher.tick();
+  }
+  const watcher = options.autoAnswer
+    ? startAutoAnswer(options.autoAnswer, {
+        ...(options.indexFile === undefined ? {} : { indexFile: options.indexFile }),
+        actions: {
+          launcher: options.launcher ?? nodeLauncher(),
+          ...(options.indexFile === undefined ? {} : { indexFile: options.indexFile }),
+          ...(options.isAlive === undefined ? {} : { isAlive: options.isAlive }),
+        },
+        busy: (store) => {
+          const other = listRuns(options.indexFile, extraRuns(options), viewOptions(options)).find(
+            (r) => r.active && r.runId !== store.runId && sameTarget(r.target, store.target),
+          );
+          return other === undefined ? undefined : `Another run is in progress on this project (${other.runId}).`;
+        },
+      })
+    : undefined;
   return {
     server,
     port: (server.address() as AddressInfo).port,
     close: () =>
       new Promise<void>((resolve) => {
+        dispatcher?.stop();
+        watcher?.stop();
         server.closeAllConnections();
         server.close(() => {
           resolve();

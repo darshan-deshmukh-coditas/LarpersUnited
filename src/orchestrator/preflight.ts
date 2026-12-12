@@ -83,6 +83,8 @@ export interface PreflightDeps {
   baseline?: (target: string, store: RunStore) => Promise<Baseline>;
   repoMap?: typeof buildRepoMap;
   agentsMd?: (worktree: string, baseline: Baseline) => string;
+  /** `gh auth status` (non-fatal note). Default runs the real gh. */
+  githubCheck?: () => Promise<{ ok: boolean; note: string }>;
   /** Where `AGENTS.md` goes. Default: the target itself. */
   baseWorktree?: (target: string) => string;
 }
@@ -143,7 +145,10 @@ export async function defaultInstall(
     }
   }
   const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-  const args = sunset === "on" ? ["ci", "--prefer-offline"] : ["ci"];
+  // No lockfile (a fresh GitHub repo): `npm ci` would refuse, so fall back to `npm install`.
+  const hasLock = existsSync(path.join(target, "package-lock.json"));
+  const verb = hasLock ? "ci" : "install";
+  const args = sunset === "on" ? [verb, "--prefer-offline"] : [verb];
   const ci = await runCommand(npm, args, { cwd: target, env, shell: process.platform === "win32" });
   log += ci.out;
   if (ci.code !== 0) {
@@ -151,6 +156,13 @@ export async function defaultInstall(
     return { ok: false, problem, log };
   }
   return { ok: true, log };
+}
+
+/** `gh auth status`: logged in or not. Never throws. */
+export async function defaultGithubCheck(): Promise<{ ok: boolean; note: string }> {
+  const { ghAvailable } = await import("../github/index.js");
+  const ok = await ghAvailable();
+  return { ok, note: ok ? "gh is logged in: pushes and PRs on" : "gh is missing or not logged in: no PRs (run `gh auth login`)" };
 }
 
 function onPath(tool: string): boolean {
@@ -281,6 +293,17 @@ export function createPreflightStation(deps: PreflightDeps): PreflightStation {
       store.writeLog("install.log", installed.log);
       step("install", { ok: installed.ok, sunset: services.sunset });
       if (!installed.ok) return stop(installed.problem);
+
+      // 5b. GitHub: a non-fatal note on whether gh is logged in (pushes and PRs fail soft without it)
+      const gh = await (deps.githubCheck ?? defaultGithubCheck)().catch((error: unknown) => ({
+        ok: false,
+        note: `gh check failed: ${(error as Error).message}`,
+      }));
+      emit("preflight.github", gh);
+      store.writeLog("github.json", `${JSON.stringify(gh, null, 2)}
+`);
+      store.writeText(REPORT_FILE, `- GitHub: ${gh.note}
+`, { append: true });
 
       // 6. Potato client_credentials, only when full
       if (services.potato === "full") {

@@ -4,8 +4,9 @@
  * The allowlist guard lives here: any provider or model that looks like Anthropic is refused
  * with `ForbiddenProvider` (spec §0, "Free or open models only. No Claude, no Opus").
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import dotenv from "dotenv";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 import { FACTORY_ROOT, type EnvVar, ENV_VARS } from "../core/config.js";
@@ -113,6 +114,15 @@ const ModelsFileSchema = z.strictObject({
   models: z.array(ModelSchema).min(1),
   pools: z.record(z.string(), z.array(z.string().min(1))),
   rules: RulesSchema.prefault({}),
+  /** Defaults for single-model mode (used only when FACTORY_MODEL_MODE=single; env values win). */
+  single: z
+    .strictObject({
+      model: z.string().min(1).optional(),
+      baseUrl: z.url().optional(),
+      keyEnv: z.enum(ENV_VARS).optional(),
+      format: z.enum(["openai", "custom"]).optional(),
+    })
+    .optional(),
 });
 
 /** A model with its provider resolved. `ref` is `<id>@<provider>`, the form pools use. */
@@ -136,8 +146,10 @@ export class ModelRegistry {
   readonly models: ReadonlyMap<string, ModelEntry>;
   readonly pools: ReadonlyMap<string, readonly ModelEntry[]>;
   readonly rules: Rules;
+  /** Set in single-model mode (FACTORY_MODEL_MODE=single): every pool holds this one model. */
+  readonly single: SingleModelSettings | undefined;
 
-  constructor(file: z.infer<typeof ModelsFileSchema>) {
+  constructor(file: z.infer<typeof ModelsFileSchema>, single?: SingleModelSettings) {
     const providers = new Map<string, Provider>();
     for (const [name, config] of Object.entries(file.providers)) {
       assertAllowed({ baseUrl: config.baseUrl, names: [name] });
@@ -179,6 +191,7 @@ export class ModelRegistry {
     this.models = models;
     this.pools = pools;
     this.rules = file.rules;
+    this.single = single;
   }
 
   /** The models of a pool, in order. */
@@ -269,8 +282,14 @@ export function expandShortcuts(raw: unknown): unknown {
   return file;
 }
 
-export function parseModels(input: unknown): ModelRegistry {
-  const raw = expandShortcuts(input);
+/** `env` (when given) may switch on single-model mode: see `singleModelSettings`. */
+export function parseModels(
+  input: unknown,
+  env?: Readonly<Record<string, string | undefined>>,
+): ModelRegistry {
+  let raw = expandShortcuts(input);
+  const single = env === undefined ? undefined : singleModelSettings(env, raw);
+  if (single) raw = applySingleModel(raw, single);
   // Guard first, so an Anthropic entry gives ForbiddenProvider rather than a schema complaint.
   scanForbidden(raw);
   const result = ModelsFileSchema.safeParse(raw);
@@ -280,11 +299,37 @@ export function parseModels(input: unknown): ModelRegistry {
     );
     throw new ModelsConfigError(`Invalid models.yaml: ${issues.join("; ")}`);
   }
-  return new ModelRegistry(result.data);
+  return new ModelRegistry(result.data, single);
 }
 
-/** Load and validate a `models.yaml` (default: the one at the factory root). */
-export function loadModels(file: string = DEFAULT_MODELS_FILE): ModelRegistry {
+/**
+ * The env the model settings read: `.env` at the factory root, with the process env winning
+ * (the same order as loadConfig). Only FACTORY_MODEL_MODE / FACTORY_SINGLE_* are read from it.
+ */
+export function factoryEnv(
+  envFile: string = path.join(FACTORY_ROOT, ".env"),
+  processEnv: Readonly<Record<string, string | undefined>> = process.env,
+): Record<string, string | undefined> {
+  const out: Record<string, string | undefined> = {};
+  try {
+    if (existsSync(envFile)) Object.assign(out, dotenv.parse(readFileSync(envFile)));
+  } catch {
+    // an unreadable .env is reported by loadConfig; here it just means "multi"
+  }
+  for (const [name, value] of Object.entries(processEnv)) {
+    if (value !== undefined && value !== "") out[name] = value;
+  }
+  return out;
+}
+
+/**
+ * Load and validate a `models.yaml` (default: the one at the factory root). `env` (default: `.env` plus
+ * the process env) decides single-model mode; pass `{}` to force the multi-model roster.
+ */
+export function loadModels(
+  file: string = DEFAULT_MODELS_FILE,
+  env: Readonly<Record<string, string | undefined>> = factoryEnv(),
+): ModelRegistry {
   let raw: unknown;
   try {
     raw = parseYaml(readFileSync(file, "utf8"));
@@ -293,7 +338,131 @@ export function loadModels(file: string = DEFAULT_MODELS_FILE): ModelRegistry {
       `${file} could not be read: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
-  return parseModels(raw);
+  return parseModels(raw, env);
+}
+
+// ---- Single-model mode (event day: the organisers give exactly one model) ----
+
+export interface SingleModelSettings {
+  /** `<id>@<provider>`: the one model, in every pool. */
+  ref: string;
+  id: string;
+  provider: string;
+  /** `openai`: OpenAI-compatible (built at run time when `baseUrl` is set); `custom`: the provider's `api` block in models.yaml. */
+  format: "openai" | "custom";
+  /** The endpoint, when the provider is built from env rather than models.yaml. */
+  baseUrl?: string;
+  keyEnv: EnvVar;
+  /** The reviewer and the test author may share the coder's family (there is only one). Default on. */
+  allowSameFamilyReview: boolean;
+  /** Never mark the model down for 5 min; retry it with backoff instead. Default on. */
+  noMarkdown: boolean;
+}
+
+const isOff = (value: string | undefined): boolean =>
+  value !== undefined && /^(0|false|no|off)$/i.test(value.trim());
+
+/**
+ * Single-model settings from env (FACTORY_MODEL_MODE=single, FACTORY_SINGLE_*), with the `single:` block of
+ * models.yaml as defaults. Undefined in the normal multi-model mode (the default).
+ */
+export function singleModelSettings(
+  env: Readonly<Record<string, string | undefined>>,
+  raw?: unknown,
+): SingleModelSettings | undefined {
+  const mode = (env["FACTORY_MODEL_MODE"] ?? "").trim().toLowerCase();
+  if (mode !== "single") {
+    if (mode !== "multi" && mode !== "") {
+      throw new ModelsConfigError(`FACTORY_MODEL_MODE must be multi or single, not "${mode}"`);
+    }
+    return undefined;
+  }
+  const file = (raw !== null && typeof raw === "object" ? (raw as { single?: unknown }).single : undefined) as
+    | { model?: string; baseUrl?: string; keyEnv?: string; format?: string }
+    | undefined;
+  const ref = env["FACTORY_SINGLE_MODEL"] || file?.model;
+  if (!ref) throw new ModelsConfigError("FACTORY_MODEL_MODE=single needs FACTORY_SINGLE_MODEL=<id>@<provider>");
+  const at = ref.lastIndexOf("@");
+  if (at <= 0 || at === ref.length - 1) {
+    throw new ModelsConfigError(`FACTORY_SINGLE_MODEL must be <id>@<provider>, not "${ref}"`);
+  }
+  const format = (env["FACTORY_SINGLE_FORMAT"] || file?.format || "openai").toLowerCase();
+  if (format !== "openai" && format !== "custom") {
+    throw new ModelsConfigError(`FACTORY_SINGLE_FORMAT must be openai or custom, not "${format}"`);
+  }
+  const keyEnv = env["FACTORY_SINGLE_API_KEY"] ? "FACTORY_SINGLE_API_KEY" : (file?.keyEnv ?? "ORGANISER_API_KEY");
+  if (!(ENV_VARS as readonly string[]).includes(keyEnv)) throw new ModelsConfigError(`Unknown keyEnv "${keyEnv}"`);
+  const baseUrl = env["FACTORY_SINGLE_BASE_URL"] || file?.baseUrl;
+  assertAllowed({ ...(baseUrl ? { baseUrl } : {}), names: [ref] });
+  return {
+    ref,
+    id: ref.slice(0, at),
+    provider: ref.slice(at + 1),
+    format,
+    ...(baseUrl ? { baseUrl } : {}),
+    keyEnv: keyEnv as EnvVar,
+    allowSameFamilyReview: !isOff(env["FACTORY_SINGLE_ALLOW_SAME_FAMILY_REVIEW"]),
+    noMarkdown: !isOff(env["FACTORY_SINGLE_NO_MARKDOWN"]),
+  };
+}
+
+/** Rewrite the parsed file so the one model (and its provider) is all there is, in every pool. */
+function applySingleModel(raw: unknown, single: SingleModelSettings): unknown {
+  const file = (raw !== null && typeof raw === "object" ? raw : {}) as {
+    providers?: Record<string, Record<string, unknown>>;
+    models?: unknown[];
+    rules?: unknown;
+  };
+  const existing = file.providers?.[single.provider];
+  let provider: Record<string, unknown>;
+  if (single.format === "custom") {
+    if (!existing || existing["api"] === undefined) {
+      throw new ModelsConfigError(
+        `FACTORY_SINGLE_FORMAT=custom needs provider "${single.provider}" with an "api" block in models.yaml`,
+      );
+    }
+    provider = { ...existing, ...(single.baseUrl ? { baseUrl: single.baseUrl } : {}) };
+    if (single.keyEnv === "FACTORY_SINGLE_API_KEY") provider["keyEnv"] = single.keyEnv;
+  } else if (single.baseUrl) {
+    // Built at run time from env, so no models.yaml edit is needed. Generous limits: the organiser's 429s still count.
+    provider = {
+      rpm: 60,
+      rpd: 100_000,
+      tpm: 10_000_000,
+      maxPromptTokens: 128_000,
+      ...existing,
+      baseUrl: single.baseUrl,
+      keyEnv: single.keyEnv,
+    };
+    delete provider["api"];
+    delete provider["opencode"];
+    delete provider["anonymous"];
+  } else {
+    if (!existing) {
+      throw new ModelsConfigError(
+        `Single model ${single.ref}: provider "${single.provider}" is not in models.yaml; set FACTORY_SINGLE_BASE_URL`,
+      );
+    }
+    provider = existing;
+  }
+  const listed = (Array.isArray(file.models) ? file.models : []).find((m) => {
+    const entry = m as { id?: unknown; provider?: unknown } | null;
+    return entry?.id === single.id && entry.provider === single.provider;
+  });
+  const model = listed ?? {
+    id: single.id,
+    provider: single.provider,
+    family: guessFamily(single.id),
+    context: SHORT_MODEL_CONTEXT,
+    // An OpenAI-compatible endpoint is assumed to take tools (the OpenCode coder needs them).
+    caps: { tools: single.format === "openai", vision: false, toolChoice: false, jsonMode: false },
+  };
+  return {
+    providers: { [single.provider]: provider },
+    models: [model],
+    pools: Object.fromEntries(POOL_NAMES.map((name) => [name, [single.ref]])),
+    ...(file.rules === undefined ? {} : { rules: file.rules }),
+  };
 }
 
 function scanForbidden(raw: unknown): void {

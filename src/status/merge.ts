@@ -34,6 +34,9 @@ function git(cwd: string, args: readonly string[]): GitOutput {
 export function mergeRun(store: RunStore, isAlive?: (pid: number) => boolean): MergeResult {
   const target = store.target;
   const branch = `factory/${store.runId}`;
+  const github = store.loadState().github;
+  if (github)
+    throw new ActionError(409, `This run publishes to GitHub (${github.owner}/${github.repo}): merge via the PR${github.pr?.url ? ` ${github.pr.url}` : ""}.`);
   if (readProcess(store.dir, isAlive)?.alive)
     throw new ActionError(409, `Run ${store.runId} is still running: wait for it to finish, or stop it.`);
   if (!git(target, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]).ok)

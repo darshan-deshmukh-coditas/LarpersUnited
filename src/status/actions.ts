@@ -8,6 +8,7 @@
  * run that is exactly `factory run` minus the setup done here, and it returns the run id at once.
  * The process's pid goes to `logs/process.json`, its output to `logs/factory.log`.
  */
+import { openRepo, parseRepoSource, redact, type RepoSource } from "../github/index.js";
 import { spawn, spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
@@ -15,6 +16,7 @@ import { z } from "zod";
 import { FACTORY_ROOT } from "../core/config.js";
 import { RunIndex } from "../core/run-index.js";
 import { RunStore } from "../core/run-store.js";
+import type { Question } from "../core/schemas.js";
 import { answerQuestion } from "../orchestrator/questions.js";
 import { isEmptyTarget } from "../orchestrator/seed.js";
 import { EventLog } from "./events.js";
@@ -74,6 +76,8 @@ export function nodeLauncher(cli = DEFAULT_CLI): Launcher {
 export const StartRunSchema = z.strictObject({
   target: z.string().trim().min(1, "Choose the project folder").max(1024),
   problem: z.string().trim().min(1, "Describe what the factory should build").max(200_000),
+  /** Branch to check out when `target` is a GitHub link (already applied by `resolveRunTarget`). */
+  branch: z.string().trim().max(255).optional(),
 });
 export const AnswerSchema = z.strictObject({
   questionId: z.string().trim().min(1).max(100),
@@ -120,6 +124,40 @@ function launch(store: RunStore, mode: "start" | "resume", deps: ActionDeps): { 
   return { pid };
 }
 
+/**
+ * A GitHub link (or `owner/repo`) as `target`: clone or refresh it with `openRepo` and return the input with
+ * `target` set to the working folder. Folders pass through unchanged. Throws ActionError(400) when it can't open.
+ */
+export async function resolveRunTarget<T>(input: T, deps: { workspaces?: string } = {}): Promise<T> {
+  if (input === null || typeof input !== "object") return input;
+  const body = input as { target?: unknown; branch?: unknown };
+  if (typeof body.target !== "string" || body.target.trim() === "") return input;
+  const raw = body.target.trim();
+  if (existsSync(raw)) return input;
+  let source: RepoSource;
+  try {
+    source = parseRepoSource(raw);
+  } catch {
+    return input;
+  }
+  if (source.kind !== "github") return input;
+  const branch = typeof body.branch === "string" && body.branch.trim() !== "" ? body.branch.trim() : source.branch;
+  const link = branch ? `https://github.com/${source.owner}/${source.repo}/tree/${branch}` : source.url;
+  const opened = await openRepo(source.owner === "local" ? raw : link, {
+    ...(deps.workspaces ? { workspaces: deps.workspaces } : {}),
+  });
+  if (!opened.ok) throw new ActionError(400, `Could not open ${redact(raw)}: ${opened.error ?? "unknown error"}`);
+  return { ...(input as object), target: opened.target } as T;
+}
+
+/** `startRun` that also accepts a GitHub link as `target` (resolved with `openRepo` first). */
+export async function startRunFromSource(
+  input: unknown,
+  deps: ActionDeps,
+): Promise<{ runId: string; target: string; pid: number | undefined }> {
+  return startRun(await resolveRunTarget(input), deps);
+}
+
 /** `factory run <target> --problem <file>` from the dashboard. */
 export function startRun(
   input: unknown,
@@ -153,17 +191,44 @@ export function startRun(
 }
 
 /** `factory answer <questionId> <text>` for one run. */
-export function answer(store: RunStore, input: unknown): { questionId: string; requeued: string[] } {
+export function answer(
+  store: RunStore,
+  input: unknown,
+): { questionId: string; requeued: string[]; late?: true } {
   const parsed = AnswerSchema.safeParse(input);
   if (!parsed.success) throw new ActionError(400, parsed.error.issues.map((i) => i.message).join("; "));
   const question = store.loadState().questions.find((q) => q.id === parsed.data.questionId);
   if (!question) throw new ActionError(404, `No question ${parsed.data.questionId} in run ${store.runId}`);
+  // Auto-answered (unattended run): the human answer is recorded but the default answer stands.
+  if (question.autoAnswered === true && question.lateAnswer === undefined) {
+    recordLateAnswer(store, question, parsed.data.text);
+    return { questionId: question.id, requeued: [], late: true };
+  }
   if (question.answer !== undefined)
     throw new ActionError(409, `Question ${question.id} is already answered`);
   const events = EventLog.open(store.eventsFile);
   try {
     const { requeued } = answerQuestion({ store, events }, question.id, parsed.data.text);
     return { questionId: question.id, requeued };
+  } finally {
+    events.close();
+  }
+}
+
+function recordLateAnswer(store: RunStore, question: Question, text: string): void {
+  const questionId = question.id;
+  store.updateState((state) => ({
+    ...state,
+    questions: state.questions.map((q) => (q.id === questionId ? { ...q, lateAnswer: text } : q)),
+  }));
+  const events = EventLog.open(store.eventsFile);
+  try {
+    events.append({
+      runId: store.runId,
+      station: question.station,
+      type: "question.late_answer",
+      data: { questionId, text },
+    });
   } finally {
     events.close();
   }
@@ -194,6 +259,9 @@ export function answerAndResume(
   busy?: () => string | undefined,
 ): AnswerResult {
   const answered = answer(store, input);
+  if (answered.late) {
+    return { ...answered, resumed: false, note: "already auto-answered; your answer was recorded but not applied" };
+  }
   const state = store.loadState();
   const open = state.questions.filter((q) => q.answer === undefined).length;
   if (open > 0) return { ...answered, resumed: false, note: `${String(open)} question(s) still open` };

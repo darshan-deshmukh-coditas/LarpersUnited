@@ -13,6 +13,10 @@
  *   timeout;
  * - output that is still invalid after the repair goes to the next model (up to
  *   `schemaModels`, default 3); each bad reply is kept in `logs/bad-output/`.
+ *
+ * Single-model mode (`registry.single`, FACTORY_MODEL_MODE=single) is the one exception to "never sleeps":
+ * with nothing to fall back to, a failed call waits (SINGLE_RETRY_DELAYS_MS) and retries the same model,
+ * which is never marked down; invalid output gets further rounds on it too.
  */
 import { z } from "zod";
 import type { StationName } from "../core/schemas.js";
@@ -23,6 +27,7 @@ import type { Budgets } from "./budgets.js";
 import type { Cap, ModelEntry, ModelRegistry } from "./models.js";
 import { pick, type PickOptions } from "./pick.js";
 import type { RouterLog } from "./usage.js";
+import { logModelExchange } from "../telemetry/index.js";
 
 /** Every model in the pool is out of budget, has no key, or failed in this call. */
 export class NoModelAvailable extends Error {
@@ -93,7 +98,12 @@ export interface RouterOptions {
   schemaModels?: number;
   /** Time source (tests). */
   now?: () => number;
+  /** Wait (single-model retries with backoff). Default a real timer; tests pass a fake. */
+  sleep?: (ms: number) => Promise<void>;
 }
+
+/** Single-model mode: waits before each retry of the one model (rate limits wait twice as long). */
+export const SINGLE_RETRY_DELAYS_MS: readonly number[] = [2_000, 5_000, 10_000, 20_000];
 
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_COOLDOWN_MS = 30_000;
@@ -117,8 +127,11 @@ export class Router {
   private readonly now: () => number;
   /** Models skipped until a time (ms), after a timeout or a 5xx. */
   private readonly downUntil = new Map<string, number>();
+  private readonly sleep: (ms: number) => Promise<void>;
+  private warnedSameFamily = false;
 
   constructor(options: RouterOptions) {
+    this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.registry = options.registry;
     this.budgets = options.budgets;
     this.log = options.log;
@@ -172,6 +185,12 @@ export class Router {
 
   /** The first model in the pool that can take the call right now, or null. */
   pick(pool: string, options: PickOptions = {}): ModelEntry | null {
+    const single = this.registry.single;
+    if (single?.allowSameFamilyReview === true && options.notFamily !== undefined && !this.warnedSameFamily) {
+      this.warnedSameFamily = true;
+      const message = `single-model mode: ${single.ref} reviews its own family's work (family rule relaxed)`;
+      process.stderr.write(`[router] warning: ${message}\n`);
+    }
     return pick(this.registry, this.budgets, pool, {
       ...options,
       exclude: new Set([...this.unhealthy, ...this.keyless(), ...(options.exclude ?? [])]),
@@ -215,7 +234,8 @@ export class Router {
       } catch (error) {
         if (!(error instanceof SchemaError)) throw error;
         lastError = error;
-        badModels.add(first.model);
+        // Single-model mode: the one model gets another round (a fresh answer, then the repair again).
+        if (!this.registry.single) badModels.add(first.model);
         if (round + 1 < this.schemaModels) {
           this.emit(options, "model.next_after_invalid", { model: first.model, issues: parsed.issues });
         }
@@ -236,6 +256,7 @@ export class Router {
     const failures: { model: string; reason: string }[] = [];
     let failedModel: ModelEntry | undefined;
     let failedReason = "";
+    let singleRetries = 0;
     const pickOptions = (exclude: ReadonlySet<string>): PickOptions => ({
       ...(options.notFamily === undefined ? {} : { notFamily: options.notFamily }),
       needs: [...needs],
@@ -269,11 +290,23 @@ export class Router {
         };
       } catch (error) {
         if (!(error instanceof ModelCallError)) throw error;
-        if (error.kind === "rate") {
+        // Single-model mode: no other model to fall back to, so wait and retry the same one
+        // (no 30 s provider cooldown, no 5 min mark-down).
+        const single = this.registry.single;
+        if (single && error.kind !== "bad-request" && singleRetries < SINGLE_RETRY_DELAYS_MS.length) {
+          const wait = (SINGLE_RETRY_DELAYS_MS[singleRetries] ?? 0) * (error.kind === "rate" ? 2 : 1);
+          singleRetries += 1;
+          this.emit(options, "model.retry", { model: model.ref, reason: error.kind, waitMs: wait, attempt: singleRetries });
+          failures.push({ model: model.ref, reason: `${error.kind}: ${error.message}` });
+          await this.sleep(wait);
+          tried.delete(model.ref);
+          continue;
+        }
+        if (error.kind === "rate" && !single) {
           this.budgets.cooldown(model.provider, this.cooldownMs);
           this.emit(options, "model.429", { model: model.ref, provider: model.provider });
         }
-        if (error.kind === "timeout" || error.kind === "server") {
+        if ((error.kind === "timeout" || error.kind === "server") && single?.noMarkdown !== true) {
           this.downUntil.set(model.ref, this.now() + this.downMs);
           this.emit(options, "model.down", {
             model: model.ref,
@@ -335,6 +368,22 @@ export class Router {
       const tokensOut = result.usage?.tokensOut ?? Math.ceil(result.content.length / 4);
       this.budgets.spend(model.provider, tokensIn + tokensOut);
       this.record(options, model, { tokensIn, tokensOut, ms, status: "ok" });
+      // telemetry hook: the full request and reply into logs/verbose.jsonl
+      logModelExchange({
+        station: options.station,
+        cardId: options.cardId,
+        pool: options.pool,
+        model: model.ref,
+        provider: model.provider,
+        request,
+        reply: result.content,
+        toolCalls: result.toolCalls,
+        tokensIn,
+        tokensOut,
+        ms,
+        status: "ok",
+        timeoutMs: options.timeoutMs ?? this.timeoutMs,
+      });
       return { result, tokensIn, tokensOut, ms };
     } catch (error) {
       if (error instanceof ModelCallError) {
@@ -345,6 +394,22 @@ export class Router {
           status: error.kind,
         });
       }
+      // telemetry hook: the failed request and why it failed (the failover reason)
+      logModelExchange({
+        station: options.station,
+        cardId: options.cardId,
+        pool: options.pool,
+        model: model.ref,
+        provider: model.provider,
+        request,
+        tokensIn: 0,
+        tokensOut: 0,
+        ms: Date.now() - started,
+        status: error instanceof ModelCallError ? error.kind : "error",
+        error: error instanceof Error ? `${error.message}
+${error.stack ?? ""}` : String(error),
+        timeoutMs: options.timeoutMs ?? this.timeoutMs,
+      });
       throw error;
     }
   }

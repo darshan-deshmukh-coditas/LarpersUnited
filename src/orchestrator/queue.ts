@@ -52,6 +52,12 @@ export interface QueueOptions {
   /** How long to wait when only paused cards are left; then they park. Default 60 minutes. */
   answerWaitMs?: number;
   now?: () => number;
+  /**
+   * Cards that arrive while the queue runs (change requests, orchestrator/changes.ts). `poll` is called on
+   * every loop pass and its cards are added; while `busy` is true the queue does not end even with nothing
+   * to build. Not polled after a freeze.
+   */
+  intake?: { poll(): Promise<Card[]> | Card[]; busy(): boolean };
 }
 
 export interface QueueResult {
@@ -233,6 +239,13 @@ export class CardQueue {
         throw failure instanceof Error ? failure : new Error("queue task failed", { cause: failure });
       }
       const current = phaseNow();
+      if (o.intake && current !== "freeze" && !result.froze) {
+        for (const card of await o.intake.poll()) {
+          if (this.cards.has(card.id)) continue;
+          this.add(card);
+          this.emit("queue.added", card.id, { from: "intake" });
+        }
+      }
       if (current === "freeze" && !result.froze) {
         result.froze = true;
         this.emit("queue.freeze", undefined, { running: [...running.keys()] });
@@ -282,6 +295,11 @@ export class CardQueue {
           continue;
         }
         if (phaseNow() !== current) continue;
+        // Change requests still being planned: their cards will come through `poll`.
+        if (o.intake?.busy() && !result.froze && current !== "freeze") {
+          await sleep(pollMs);
+          continue;
+        }
         break;
       }
       waitingSince = undefined;

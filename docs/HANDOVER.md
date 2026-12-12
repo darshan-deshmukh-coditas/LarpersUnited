@@ -2,6 +2,19 @@
 
 Last updated: 2026-12-12 morning IST. Branch: `integrate-real-modules`. Merged to main: PRs #17 and #18. Every commit after #18 is pushed to this branch but **not PR'd yet**.
 
+## LATEST (2026-12-12 ~10:50 IST): many parallel agents, uncommitted, read `docs/agent-notes/INDEX.md` first
+
+About 16 subagents are building, at the same time and not yet committed:
+- the GitHub workflow;
+- task queues and tasks added mid-run;
+- verbose logs sent to an HTTP endpoint;
+- a single-model `.env` switch;
+- the run blocker fixes;
+- dashboard items A5-A12;
+- a README for a layperson.
+
+Progress per area is in `docs/agent-notes/*.md`. Do not start a new run until `dist` is rebuilt clean (a build at 10:45 emitted a broken `dist/agents/spec.js`).
+
 ## RIGHT NOW (2026-12-12, about 10:00 IST): start here
 
 Gaurav is out of Claude usage. **Darshan takes over the dashboard and factory fixes** from the TODO below. Read these first:

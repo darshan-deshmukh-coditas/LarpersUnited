@@ -48,9 +48,26 @@ const NOT_CONTRACT = /(?:^|\/)(?:node_modules|dist|dist-server|coverage|\.factor
 const SOURCE = /\.(?:ts|tsx|mts)$/;
 const CONFIG = /(?:^|\/)[^/]*(?:config|\.d)\.(?:ts|mts)$/;
 
+const EXPORTED_BINDING = /^export\s+(?:declare\s+)?(?:const|let|var)\s+\w+\s*(?::\s*([^=]+))?(?:=\s*(.*))?$/;
+const DATA_TYPE = /(?:\[\]|\b(?:Record|Map|Set|Array|ReadonlyArray)<.*)\s*$/;
+const DATA_VALUE = /^(?:\[|\{|new\s+(?:Map|Set|Array)\b|-?\d|["'`]|true\b|false\b|null\b)/;
+
+/**
+ * Exported data (`export const ITEMS: Item[] = [...]`, `export let count = 0`): module state a sealed test
+ * must never import or mutate. Exported functions, app objects and factories stay listed.
+ */
+export function isExportedData(line: string): boolean {
+  const m = EXPORTED_BINDING.exec(line.trim());
+  if (!m) return false;
+  const [, type = "", value = ""] = m;
+  return DATA_TYPE.test(type.trim()) || DATA_VALUE.test(value.trim());
+}
+
 /**
  * The public contracts of the target: for each source file, its `export` declaration lines cut at the
- * body. No function bodies, no tests, no config. This is all the author learns about the code.
+ * body. Functions, classes, types, interfaces and app objects only: exported data is left out so the
+ * sealed tests cannot couple to module state. No function bodies, no tests, no config. This is all the
+ * author learns about the code.
  */
 export function publicContracts(target: string): string {
   const out: string[] = [];
@@ -64,7 +81,7 @@ export function publicContracts(target: string): string {
     }
     const exports = text
       .split(/\r?\n/)
-      .filter((line) => /^export\s/.test(line))
+      .filter((line) => /^export\s/.test(line) && !isExportedData(line))
       .map((line) =>
         line
           .replace(/\s*(?:=\s*(?:\(|async|\[|\{|<).*|\{\s*$)/, "")

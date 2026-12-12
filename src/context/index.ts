@@ -5,9 +5,12 @@
  * from its cache) from the card's target, the last failure note goes in, and every packed prompt
  * is written to `<run>/logs/prompts/<cardId>-<attempt>.json`.
  */
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { parseSpecMd } from "../agents/spec-doc.js";
 import type { PotatoMode, SunsetMode } from "../core/services.js";
 import { setHook, type PackResult } from "../orchestrator/hooks.js";
-import { pack, writePromptSnapshot, type PackOptions } from "./packer.js";
+import { pack, writePromptSnapshot, type ApiRoute, type PackOptions } from "./packer.js";
 import { buildRepoMap, type RepoMap, type RepoMapOptions } from "./repo-map.js";
 import type { Pack as RulePack, RuleCard } from "../rules/types.js";
 
@@ -37,6 +40,37 @@ export interface InstallPackerOptions {
   rules?: readonly RuleCard[];
 }
 
+/**
+ * Criterion text and API routes from `<runDir>/SPEC.md`. The spec station writes it after the packer is
+ * installed, so it is read when a card is packed; a missing or unreadable SPEC.md gives `{}`.
+ */
+export function specContext(runDir: string): {
+  criteria?: Record<string, string>;
+  routes?: ApiRoute[];
+} {
+  let text: string;
+  try {
+    text = readFileSync(path.join(runDir, "SPEC.md"), "utf8");
+  } catch {
+    return {};
+  }
+  try {
+    const spec = parseSpecMd(text);
+    return {
+      criteria: Object.fromEntries(spec.criteria.map((c) => [c.id, c.text])),
+      routes: spec.api.routes.map(({ method, path: p, request, response, status }) => ({
+        method,
+        path: p,
+        request,
+        response,
+        status,
+      })),
+    };
+  } catch {
+    return {};
+  }
+}
+
 /** Register the M10 packer as the build loop's `hooks.pack`. */
 export function installPacker(options: InstallPackerOptions = {}): void {
   const maps = new Map<string, Promise<RepoMap>>();
@@ -53,13 +87,19 @@ export function installPacker(options: InstallPackerOptions = {}): void {
   setHook("pack", async (card, model, context): Promise<PackResult> => {
     const map = await mapFor(context.worktree.target);
     const failureNote = context.notes.at(-1);
+    const spec = options.runDir === undefined ? {} : specContext(options.runDir);
+    const criteria =
+      spec.criteria === undefined && options.criteria === undefined
+        ? undefined
+        : { ...spec.criteria, ...options.criteria };
     const packOptions: PackOptions = {
       root: context.worktree.dir,
       map,
       ...(failureNote === undefined ? {} : { failureNote }),
       ...(options.services === undefined ? {} : { services: options.services }),
       ...(options.packs === undefined ? {} : { packs: options.packs }),
-      ...(options.criteria === undefined ? {} : { criteria: options.criteria }),
+      ...(criteria === undefined ? {} : { criteria }),
+      ...(spec.routes === undefined || spec.routes.length === 0 ? {} : { routes: spec.routes }),
       ...(options.sunsetPackageDir === undefined ? {} : { sunsetPackageDir: options.sunsetPackageDir }),
       ...(options.rules === undefined ? {} : { rules: options.rules }),
     };

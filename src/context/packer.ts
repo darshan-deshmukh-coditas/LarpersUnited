@@ -58,6 +58,15 @@ export type PackOutcome =
   | { fits: true; prompt: string; tokens: number; parts: PackPart[]; dropped: string[] }
   | { fits: false; tokens: number; over: number; reason: string; parts: PackPart[] };
 
+/** One row of SPEC.md's API contract table. */
+export interface ApiRoute {
+  method: string;
+  path: string;
+  request: string;
+  response: string;
+  status: string;
+}
+
 export interface PackOptions {
   /** The worktree (or target) the code is read from. */
   root: string;
@@ -67,6 +76,8 @@ export interface PackOptions {
   failureNote?: string;
   /** Criterion text by ID from SPEC.md, so the card carries its criteria verbatim. */
   criteria?: Readonly<Record<string, string>>;
+  /** The API contract routes from SPEC.md, so the coder builds the agreed method, path and shapes. */
+  routes?: readonly ApiRoute[];
   /** Rule packs that apply to this target. Default coditas + backend + frontend. */
   packs?: readonly RulePack[];
   services?: { sunset: SunsetMode; potato: PotatoMode };
@@ -138,6 +149,7 @@ function cardText(
   tier: Tier,
   criteria: Readonly<Record<string, string>> | undefined,
   map: RepoMap | undefined,
+  routes: readonly ApiRoute[] = [],
 ): string {
   const small = (file: string): boolean => {
     const lines = map?.files.find((f) => f.path === file)?.lines;
@@ -149,6 +161,15 @@ function cardText(
     `Kind: ${card.kind}. Layers: ${card.layers.join(", ") || "(none)"}.`,
     "Acceptance criteria (verbatim):",
     ...card.criteria.map((id) => `- ${id}${criteria?.[id] === undefined ? "" : `: ${criteria[id]}`}`),
+    ...(routes.length > 0
+      ? [
+          "API contract (build exactly these routes):",
+          ...routes.map(
+            (r) =>
+              `- ${r.method} ${r.path} | request: ${r.request || "(none)"} | response: ${r.response || "(none)"} | status: ${r.status}`,
+          ),
+        ]
+      : []),
     "Allowed files (change only these):",
     ...card.allowedFiles.map((f) => `- ${f}`),
     ...(card.targetSymbols.length > 0 ? ["Target symbols:", ...card.targetSymbols.map((s) => `- ${s}`)] : []),
@@ -373,7 +394,7 @@ export function pack(card: Card, model: ModelEntry, options: PackOptions): PackO
     return [
       part("prefix", stablePrefix(role, model)),
       part("rules", rules.length > 1 ? rules.join("\n") : ""),
-      part("card", cardText(card, tier, options.criteria, options.map)),
+      part("card", cardText(card, tier, options.criteria, options.map, options.routes)),
       part("code", codeText),
       part("pattern", patternText),
       part("sunset", sunsetText(sunset.files, sunsetRules)),

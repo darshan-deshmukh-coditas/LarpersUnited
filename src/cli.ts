@@ -7,6 +7,7 @@
  * unless cut-3 is applied, the dashboard. `resume` first resets cards interrupted mid-build to their
  * start commit. `answer` re-queues the cards the question paused. `status` prints the M13 status block.
  */
+import { publishRun } from "./github/publish.js";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -188,6 +189,11 @@ async function drive(
       stations(store, events),
     );
     if (result.status === "failed") await deps.report?.(store).catch(() => undefined);
+    // GitHub: push factory/<runId> and open/update its PR (ready when done, a draft "partial" one otherwise).
+    await publishRun(
+      { store, events },
+      { final: result.status === "done", env: { ...process.env, ...(config().env as Record<string, string | undefined>) } },
+    ).catch(() => undefined);
   } finally {
     await reporter?.stop();
     await dashboard?.close();

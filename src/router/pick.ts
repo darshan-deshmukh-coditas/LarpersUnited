@@ -23,8 +23,10 @@ export function pick(
   pool: string,
   options: PickOptions = {},
 ): ModelEntry | null {
+  // Single-model mode: there is one family only, so the reviewer may share the coder's.
+  const relaxFamily = registry.single?.allowSameFamilyReview === true;
   const banned = new Set(
-    options.notFamily === undefined
+    options.notFamily === undefined || relaxFamily
       ? []
       : typeof options.notFamily === "string"
         ? [options.notFamily]

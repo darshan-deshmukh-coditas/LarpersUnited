@@ -35,6 +35,22 @@ export interface AskInput {
   /** Card ids paused until the answer. Empty for a run-wide question (case c in preflight). */
   blocks: readonly string[];
   station?: StationName;
+  /** The asking agent's recommended answer; the first option when it offered some. */
+  defaultAnswer?: string;
+  /** Options the agent offered; the first one is the default when `defaultAnswer` is not given. */
+  options?: readonly string[];
+}
+
+/** Applied when a question has no recommended answer and an unattended run stops waiting. */
+export const FALLBACK_DEFAULT_ANSWER =
+  "No human answered in time. Proceed with the simplest reasonable assumption and note that assumption in the spec.";
+
+/** The default answer for a question: the recommended one, else the first option, else the fallback text. */
+export function defaultAnswerFor(input: { defaultAnswer?: string; options?: readonly string[] }): string {
+  const recommended = input.defaultAnswer?.trim();
+  if (recommended) return recommended;
+  const first = input.options?.find((o) => o.trim() !== "")?.trim();
+  return first ?? FALLBACK_DEFAULT_ANSWER;
 }
 
 export class QuestionCaseError extends Error {
@@ -62,6 +78,7 @@ export function ask(ctx: AskContext, input: AskInput): Question {
     askedAt: (ctx.clock?.now() ?? new Date()).toISOString(),
     blocks: [...input.blocks],
     ...(input.blocks.length === 1 ? { cardId: input.blocks[0] } : {}),
+    defaultAnswer: defaultAnswerFor(input),
   };
 
   ctx.store.updateState((state) => {
@@ -81,7 +98,13 @@ export function ask(ctx: AskContext, input: AskInput): Question {
     station: question.station,
     ...(question.cardId ? { cardId: question.cardId } : {}),
     type: "question.asked",
-    data: { questionId: question.id, case: input.case, text: input.text, blocks: input.blocks },
+    data: {
+      questionId: question.id,
+      case: input.case,
+      text: input.text,
+      blocks: input.blocks,
+      defaultAnswer: question.defaultAnswer,
+    },
   });
   return question;
 }

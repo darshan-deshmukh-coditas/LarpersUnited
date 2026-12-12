@@ -21,6 +21,7 @@ import { section } from "../prompts.js";
 import { parseSpecMd, type SpecDoc } from "../spec-doc.js";
 import { reviewerSystem, splitPatch } from "./runner.js";
 import { NoReviewerModel, pickReviewerModel, REVIEWER_POOLS, type PickReviewerOptions } from "./select.js";
+import { withModelRetry } from "../../router/retry.js";
 
 export const ACCEPTANCE_FILE = "review/acceptance.json";
 export const ACCEPTANCE_AGENT = "acceptance-reviewer";
@@ -243,13 +244,17 @@ export function createAcceptanceStation(deps: AcceptanceDeps): AcceptanceStation
       let model: string;
       let output: AcceptanceOutput;
       try {
-        const result = await router.call({
-          pool,
-          station: "review",
-          notFamily: families,
-          schema: AcceptanceOutputSchema,
-          messages: acceptancePrompt({ spec, diffSummary, report }).messages,
-        });
+        const result = await withModelRetry(
+          () =>
+            router.call({
+              pool,
+              station: "review",
+              notFamily: families,
+              schema: AcceptanceOutputSchema,
+              messages: acceptancePrompt({ spec, diffSummary, report }).messages,
+            }),
+          { label: "acceptance", station: "review" },
+        );
         model = result.model;
         output = result.output;
       } catch (error) {

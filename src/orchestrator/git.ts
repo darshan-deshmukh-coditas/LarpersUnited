@@ -10,6 +10,7 @@ import { existsSync, lstatSync, mkdirSync, rmSync, symlinkSync, unlinkSync } fro
 import path from "node:path";
 import { promisify } from "node:util";
 import { FACTORY_ROOT } from "../core/config.js";
+import { logCommand } from "../telemetry/index.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -27,6 +28,7 @@ export class GitError extends Error {
 
 /** Run git in `cwd` and return stdout. Throws `GitError` on a non-zero exit. */
 export async function git(cwd: string, args: readonly string[]): Promise<string> {
+  const started = Date.now();
   try {
     const { stdout } = await execFileAsync("git", [...args], {
       cwd,
@@ -34,9 +36,20 @@ export async function git(cwd: string, args: readonly string[]): Promise<string>
       maxBuffer: 64 * 1024 * 1024,
       windowsHide: true,
     });
+    // telemetry hook: git operation into logs/verbose.jsonl (output capped at 64 KB)
+    logCommand("git.command", { command: `git ${args.join(" ")}`, cwd, code: 0, ms: Date.now() - started, output: stdout });
     return stdout;
   } catch (error) {
     const stderr = (error as { stderr?: string }).stderr ?? (error as Error).message;
+    const code = (error as { code?: unknown }).code;
+    // telemetry hook: failed git operation
+    logCommand("git.command", {
+      command: `git ${args.join(" ")}`,
+      cwd,
+      code: typeof code === "number" ? code : 1,
+      ms: Date.now() - started,
+      output: stderr,
+    });
     throw new GitError(args, stderr);
   }
 }

@@ -31,6 +31,7 @@ import { addClaudeTestModels } from "../router/claude-cli.js";
 import { loadModels, type ModelRegistry } from "../router/models.js";
 import { OPENCODE_CONFIG_ENV, openCodeConfig } from "../router/opencode-config.js";
 import { packsForTarget } from "../rules/target-packs.js";
+import { configureModelRetry } from "../router/retry.js";
 import { Router } from "../router/router.js";
 import { UsageLog } from "../router/usage.js";
 import type { EventLog } from "../status/events.js";
@@ -51,6 +52,9 @@ export function openCodeEnv(
   const out: Record<string, string | undefined> = { ...(env as Record<string, string | undefined>) };
   // The coder is an agent with a shell. OpenAI is paid and is never in the coder pool: keep its key away from it.
   delete out["OPENAI_API_KEY"];
+  // Pushing and PRs are the factory's job (src/github/publish.ts), never the coder's.
+  delete out["GITHUB_TOKEN"];
+  delete out["GH_TOKEN"];
   if (out["ZHIPU_API_KEY"] === undefined && out["ZAI_API_KEY"] !== undefined)
     out["ZHIPU_API_KEY"] = out["ZAI_API_KEY"];
   // OpenCode only knows its own Zen provider: declare the keyed NVIDIA/Groq/z.ai coder models inline.
@@ -63,6 +67,12 @@ export function makeRouter(store: RunStore, events: EventLog, config: Config): R
   const registry = loadModels();
   if (config.env.FACTORY_TEST_CLAUDE === "1") addClaudeTestModels(registry);
   const budgets = new Budgets(new Map([...registry.providers].map(([name, p]) => [name, p])));
+  // One flaky model must not end the run: transient model errors are retried (models.retry).
+  configureModelRetry({
+    ...config.factory.models.retry,
+    onRetry: (e) =>
+      events.append({ runId: store.runId, station: e.station ?? "router", type: "model.retry", data: e }),
+  });
   return new Router({
     registry,
     budgets,

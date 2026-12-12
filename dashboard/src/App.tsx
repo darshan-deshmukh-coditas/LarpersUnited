@@ -1,7 +1,7 @@
 // The factory's home screen: a Multica-style workspace (shadcn/ui). Every run the factory knows shows up
 // on one board; a run opens its own board, an Overview and the Details tabs.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { FileText, LayoutGrid, Loader, Play, Plus, Square } from "lucide-react";
+import { FileText, FolderGit2, LayoutGrid, Loader, Play, Plus, Square } from "lucide-react";
 import {
   defaultFetcher,
   defaultPoster,
@@ -14,10 +14,15 @@ import {
   type RunDetail,
   type RunSummary,
 } from "./api";
+import { AddTaskInline } from "./AddTaskInline";
 import { OutputTab } from "./Output";
+import { OpenRepoDialog, ProjectView, ProjectsSection, useProjects } from "./Projects";
 import { StatusLine } from "./StatusLine";
 import { LIFECYCLE_TEXT } from "./ui";
-import { DetailedView, PipelineExplainer, SimpleView } from "./Views";
+import { PipelineExplainer } from "./Views";
+import { Overview } from "./run/Overview";
+import { Details } from "./run/Details";
+import { Report } from "./run/Report";
 import {
   Board,
   CardPanel,
@@ -49,14 +54,14 @@ import { cn } from "@/lib/utils";
 
 export const TAIL_CAP = 500;
 export type Mode = "simple" | "detailed";
-type RunTab = "board" | "output" | "overview" | "details";
+type RunTab = "board" | "output" | "overview" | "details" | "report";
 
 export type AppProps = { fetcher?: Fetcher; poster?: Poster; pollMs?: number; initialMode?: Mode };
 
 function storedTab(): RunTab {
   try {
     const t = localStorage.getItem("factory.tab");
-    return t === "overview" || t === "details" || t === "output" ? t : "board";
+    return t === "overview" || t === "details" || t === "output" || t === "report" ? t : "board";
   } catch {
     return "board";
   }
@@ -83,9 +88,16 @@ export function App({
   const [tab, setTabState] = useState<RunTab>(initialMode === "detailed" ? "details" : storedTab());
   const [card, setCard] = useState<{ runId: string; cardId: string } | undefined>(undefined);
   const [detail, setDetail] = useState<RunDetail | null>(null);
-  const [events, setEvents] = useState<FactoryEvent[]>([]);
+  // Events stay polled for the activity views; the run tabs no longer read them here.
+  const [, setEvents] = useState<FactoryEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [showNew, setShowNew] = useState(false);
+  const [showOpenRepo, setShowOpenRepo] = useState(false);
+  const [projectId, setProjectId] = useState<string | undefined>(undefined);
+  const { projects, available: projectsAvailable, reload: reloadProjects } = useProjects(
+    fetcher,
+    Math.min(pollMs, 3000),
+  );
   const [showQuestions, setShowQuestions] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const lastTs = useRef<{ run?: string; ts?: string }>({});
@@ -104,11 +116,11 @@ export function App({
   // Escape closes the card panel (the dialogs close themselves on Escape).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !showNew && !showQuestions) setCard(undefined);
+      if (e.key === "Escape" && !showNew && !showQuestions && !showOpenRepo) setCard(undefined);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [showNew, showQuestions]);
+  }, [showNew, showQuestions, showOpenRepo]);
 
   // The board across runs, and the selected run's detail and events.
   useEffect(() => {
@@ -169,8 +181,18 @@ export function App({
   const live = liveRunIds(runs);
   const working = (selected ? boardCards : allCards).filter((c) => isWorking(c) && live.has(c.runId)).length;
 
+  const project = projectId ? projects?.find((p) => p.id === projectId) : undefined;
+  const openProject = (id: string) => {
+    setPage("work");
+    setProjectId(id);
+    setSelected(undefined);
+    setDetail(null);
+    setCard(undefined);
+  };
+
   const openRun = (id: string) => {
     setPage("work");
+    setProjectId(undefined);
     setSelected(id);
     setDetail(null);
     setEvents([]);
@@ -178,6 +200,7 @@ export function App({
   };
   const openView = (v: ViewId) => {
     setPage("work");
+    setProjectId(undefined);
     setView(v);
     setSelected(undefined);
     setDetail(null);
@@ -230,12 +253,30 @@ export function App({
             setCard({ runId: r, cardId: c });
           }}
           onNew={() => setShowNew(true)}
+          viewsOff={page === "work" && project !== undefined}
+          projects={
+            <ProjectsSection
+              projects={projects}
+              available={projectsAvailable}
+              selectedId={page === "work" ? projectId : undefined}
+              onSelect={openProject}
+              onOpenRepo={() => setShowOpenRepo(true)}
+            />
+          }
         />
 
         <main className="flex min-w-0 flex-col overflow-hidden">
           <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b px-4">
             {page === "inbox" ? (
               <div className="flex items-center gap-2 text-sm font-medium">Inbox</div>
+            ) : project && !selected ? (
+              <div className="flex min-w-0 items-center gap-2 text-sm font-medium">
+                <FolderGit2 className="size-4 shrink-0 text-muted-foreground" />
+                <span className="max-w-[340px] truncate" title={project.target}>
+                  {project.name}
+                </span>
+                <span className="font-normal text-muted-foreground">· project</span>
+              </div>
             ) : selected ? (
               <div className="flex min-w-0 items-center gap-2 text-sm font-medium">
                 <span className="size-3 shrink-0 rounded-[3px]" style={{ background: runColor(selected) }} />
@@ -265,6 +306,9 @@ export function App({
                     <TabsTrigger value="details" className="px-2.5 text-xs">
                       Details
                     </TabsTrigger>
+                    <TabsTrigger value="report" className="px-2.5 text-xs">
+                      Report
+                    </TabsTrigger>
                   </TabsList>
                 </Tabs>
               </div>
@@ -289,7 +333,7 @@ export function App({
                 </Button>
               )}
               {detail?.reportExists && (
-                <Button variant="outline" size="sm" onClick={() => setTab("overview")}>
+                <Button variant="outline" size="sm" onClick={() => setTab("report")}>
                   <FileText /> Report
                 </Button>
               )}
@@ -318,6 +362,8 @@ export function App({
               onAnswer={() => setShowQuestions(true)}
             />
           )}
+
+          {page === "work" && selected && detail && <AddTaskInline runId={detail.runId} target={detail.target} live={Boolean(detail.process?.alive)} projects={projects} fetcher={fetcher} poster={poster} onProjectCreated={reloadProjects} />}
 
           {error && (
             <div
@@ -355,6 +401,17 @@ export function App({
           <div className="flex min-h-0 flex-1 flex-col overflow-auto bg-zinc-50/50">
             {page === "inbox" ? (
               <Inbox runs={runs} fetcher={fetcher} poster={poster} onAnswered={refresh} onOpenRun={openRun} />
+            ) : project && !selected ? (
+              <ProjectView
+                key={project.id}
+                project={project}
+                runs={runs}
+                fetcher={fetcher}
+                poster={poster}
+                pollMs={Math.min(pollMs, 3000)}
+                onOpenRun={openRun}
+                onChanged={reloadProjects}
+              />
             ) : board === null && !error ? (
               <p className="p-6 text-sm text-muted-foreground">Loading…</p>
             ) : runs.length === 0 && board !== null ? (
@@ -365,25 +422,13 @@ export function App({
               <OutputTab runId={selected} fetcher={fetcher} poster={poster} />
             ) : selected && tab !== "board" ? (
               detail ? (
-                <div className="legacy px-5 py-4">
-                  {tab === "overview" ? (
-                    <SimpleView
-                      detail={detail}
-                      fetcher={fetcher}
-                      onAnswer={() => setShowQuestions(true)}
-                      onResume={() => void resume()}
-                      onStop={() => void stop()}
-                    />
-                  ) : (
-                    <DetailedView
-                      detail={detail}
-                      events={events}
-                      fetcher={fetcher}
-                      onResume={() => void resume()}
-                      onStop={() => void stop()}
-                    />
-                  )}
-                </div>
+                tab === "overview" ? (
+                  <Overview detail={detail} onAnswer={() => setShowQuestions(true)} />
+                ) : tab === "report" ? (
+                  <Report detail={detail} fetcher={fetcher} />
+                ) : (
+                  <Details detail={detail} fetcher={fetcher} />
+                )
               ) : (
                 <p className="p-6 text-sm text-muted-foreground">Loading…</p>
               )
@@ -422,6 +467,17 @@ export function App({
             openRun(id);
             setNotice(`Run ${id} started. Follow it here; it takes a while.`);
             refresh();
+          }}
+        />
+        <OpenRepoDialog
+          open={showOpenRepo}
+          poster={poster}
+          onClose={() => setShowOpenRepo(false)}
+          onOpened={(p) => {
+            setShowOpenRepo(false);
+            reloadProjects();
+            if (p?.id) openProject(p.id);
+            setNotice(`Opened ${p?.name ?? "the repo"}. Add tasks to it any time.`);
           }}
         />
         {detail && (
