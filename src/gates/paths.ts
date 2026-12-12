@@ -41,3 +41,25 @@ export function matcher(globs: readonly string[]): (file: string) => boolean {
 export const isTestFile = matcher(TEST_GLOBS);
 export const isProtected = matcher(PROTECTED_GLOBS);
 export const isSource = (file: string): boolean => matcher(SOURCE_GLOBS)(file) && !isTestFile(file);
+
+/**
+ * The test file that goes with a source file: `server/app.ts` -> `server/app.test.ts`. Nothing for a test, a glob
+ * or a file that is not code.
+ */
+export function siblingTests(file: string): string[] {
+  const f = file.replace(/\\/g, "/");
+  if (/[*?{}[\]]/.test(f) || !isSource(f)) return [];
+  const parts = /^(.*)\.(ts|tsx|js|jsx|mts|cts|mjs|cjs)$/.exec(f);
+  return parts === null ? [] : [`${parts[1] ?? ""}.test.${parts[2] ?? ""}`];
+}
+
+/**
+ * The card with the sibling test file of each source file in `allowedFiles` added. The tests-required gate fails a
+ * source change that has no test change, so a card that may only touch `server/app.ts` could never pass: the scope
+ * gate rejected the test the other gate demanded. A fix card made from a failing test usually lists just the source.
+ */
+export function withSiblingTests<T extends { allowedFiles: string[] }>(card: T): T {
+  const have = new Set(card.allowedFiles.map((file) => file.replace(/\\/g, "/")));
+  const extra = [...new Set(card.allowedFiles.flatMap(siblingTests))].filter((file) => !have.has(file));
+  return extra.length === 0 ? card : { ...card, allowedFiles: [...card.allowedFiles, ...extra] };
+}

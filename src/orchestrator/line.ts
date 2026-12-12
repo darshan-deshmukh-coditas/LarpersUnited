@@ -30,6 +30,7 @@ import { Budgets } from "../router/budgets.js";
 import { addClaudeTestModels } from "../router/claude-cli.js";
 import { loadModels, type ModelRegistry } from "../router/models.js";
 import { OPENCODE_CONFIG_ENV, openCodeConfig } from "../router/opencode-config.js";
+import { packsForTarget } from "../rules/target-packs.js";
 import { Router } from "../router/router.js";
 import { UsageLog } from "../router/usage.js";
 import type { EventLog } from "../status/events.js";
@@ -48,6 +49,8 @@ export function openCodeEnv(
   registry?: ModelRegistry,
 ): Record<string, string | undefined> {
   const out: Record<string, string | undefined> = { ...(env as Record<string, string | undefined>) };
+  // The coder is an agent with a shell. OpenAI is paid and is never in the coder pool: keep its key away from it.
+  delete out["OPENAI_API_KEY"];
   if (out["ZHIPU_API_KEY"] === undefined && out["ZAI_API_KEY"] !== undefined)
     out["ZHIPU_API_KEY"] = out["ZAI_API_KEY"];
   // OpenCode only knows its own Zen provider: declare the keyed NVIDIA/Groq/z.ai coder models inline.
@@ -160,7 +163,9 @@ export function defaultLine(store: RunStore, events: EventLog, config: Config): 
   const fixerDep: Pick<Fixer, "fromFailures"> = { fromFailures: (f, s) => fixer().fromFailures(f, s) };
   const coderModels = () => (getRouter().registry.pools.get(CODER_POOL) ?? []).map((m) => m.ref);
   // M10: the packer builds each coder prompt (map, rules, Sunset docs, failure note).
-  installPacker({ runDir: store.dir, services: { sunset: services.sunset, potato: services.potato } });
+  // Codisoc's backend/frontend conventions are asked of a Codisoc app only (see target-packs.ts).
+  const packs = packsForTarget(store.target);
+  installPacker({ runDir: store.dir, services: { sunset: services.sunset, potato: services.potato }, packs });
   // M07: rung 4 of the ladder re-plans (split or widen) instead of the stub that always parks.
   registerReplanHook({
     fromFailures: (f, s) => fixer().fromFailures(f, s),
@@ -222,6 +227,7 @@ export function defaultLine(store: RunStore, events: EventLog, config: Config): 
         store,
         events,
         criteria,
+        packs,
         services: { potato: services.potato, sunset: services.sunset },
         config: { ui: { enabled: ui } },
         // The UI reviewer's screenshots come from the card's worktree (cut-2: skipped when ui is off).

@@ -14,6 +14,7 @@ import { config } from "../core/config.js";
 import type { RunStore } from "../core/run-store.js";
 import type { Card, CardState } from "../core/schemas.js";
 import type { SunsetMode } from "../core/services.js";
+import { withSiblingTests } from "../gates/paths.js";
 import { gates, runGates, type Gate, type GateRun, type NamedGateResult } from "../gates/index.js";
 import type { Baseline } from "../gates/baseline-schema.js";
 import { recordGateRun } from "../release/checks.js";
@@ -213,7 +214,8 @@ export async function runCard(ctx: CardLoopContext, original: Card): Promise<Car
     now,
   };
 
-  let card = original;
+  // A card that lists a source file may also change that file's test: the tests-required gate asks for one.
+  let card = withSiblingTests(original);
   let model: ModelEntry | undefined;
   const state = newLadderState(now());
   const history: AttemptRecord[] = [];

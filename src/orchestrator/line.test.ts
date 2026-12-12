@@ -10,7 +10,8 @@ import type { LoginStub } from "../harness/login-target.js";
 import { previewEnv } from "../release/preview.js";
 import { EventLog } from "../status/events.js";
 import { hooks, resetHooks, stubPack } from "./hooks.js";
-import { defaultLine, previewPotato, withTeardown } from "./line.js";
+import { loadModels } from "../router/models.js";
+import { defaultLine, openCodeEnv, previewPotato, withTeardown } from "./line.js";
 import type { LineStation } from "./stations.js";
 
 const dirs: string[] = [];
@@ -178,5 +179,28 @@ describe("defaultLine", () => {
     expect(hooks.pack).not.toBe(stubPack);
     expect(hooks.replan).not.toBe(replanStub);
     /* eslint-enable @typescript-eslint/unbound-method */
+  });
+});
+
+describe("openCodeEnv", () => {
+  const env = { NVIDIA_API_KEY: "nv-key", ZAI_API_KEY: "zai-key", OPENAI_API_KEY: "sk-paid" } as never;
+
+  it("never hands the paid OpenAI key to the coder, an agent with a shell", () => {
+    const out = openCodeEnv(env, loadModels());
+    expect(out["OPENAI_API_KEY"]).toBeUndefined();
+    expect(JSON.stringify(out)).not.toContain("sk-paid");
+    expect(out["NVIDIA_API_KEY"]).toBe("nv-key");
+  });
+
+  it("maps z.ai's key to the name OpenCode reads, and declares the keyed coder providers inline", () => {
+    const out = openCodeEnv(env, loadModels());
+    expect(out["ZHIPU_API_KEY"]).toBe("zai-key");
+    const config = JSON.parse(out["OPENCODE_CONFIG_CONTENT"] ?? "null") as {
+      provider: Record<string, unknown>;
+      small_model: string;
+    };
+    expect(Object.keys(config.provider)).toContain("nvidia");
+    expect(config.small_model).toMatch(/^opencode\//);
+    expect(out["OPENCODE_CONFIG_CONTENT"]).not.toContain("nv-key");
   });
 });
