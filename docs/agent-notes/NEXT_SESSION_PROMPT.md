@@ -31,3 +31,9 @@ Integration order:
 7. Commit, open a PR to main and merge it (self-merge is allowed), so Mohit and Darshan can continue from main. Update docs/HANDOVER.md and docs/REHEARSAL_LOG.md.
 
 Rules: never commit .env or secrets (check the staged files and content before every commit); no Claude at run time; run vitest only from C:/Users/Coditas-Admin/Desktop/LarpersUnited (uppercase).
+
+State when this was merged to main (5e7d826, 2026-12-12 ~11:15 IST): `npx tsc --noEmit` reports only 3 errors. Fix these first:
+- src/orchestrator/line.ts(75,43): a string is assigned to a station-name union.
+- src/status/auto-answer.ts(87,39): `defaultAnswer?: string` fails under exactOptionalPropertyTypes (the type should be `string | undefined`).
+- src/status/auto-answer.ts(113,41): a string is assigned to a station-name union.
+`dist/` was NOT rebuilt from this code. The dashboard still running on port 4317 serves the build from before the merge.
