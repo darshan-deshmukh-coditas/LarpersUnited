@@ -239,3 +239,13 @@ Gaurav asked not to run the rehearsal again for now; the work moved to the dashb
 - **Also seen:** attempt 2 of the previous resume exited 1 (status "server") after writing files; the card loop threw the diff away without gating it.
 - **Fix `09a326f`:** a session cut short (timeout or non-zero exit) that wrote code now goes through the gates. Green gates continue to review and land. If the gates fail, the code is kept for the next attempt, unless the landing itself failed.
 - **To do:** restart the run to load the new `dist`, then delete the stray untracked `server/` and `src/ItemsPage.tsx` in the factory repo root (never commit them).
+
+## 2026-12-12 afternoon: run 20261212-074840-550b9e (rehearsal, local mock Floor)
+
+- Plan: 14 cards, all on server/app.ts and src/ItemsPage.tsx; plan repair chained them, so 1 card built
+  at a time. Fix: shared-files mode (274c257); after a restart 10 cards built at once.
+- qwen3-coder-next measured 4-6 output tokens/s; one 205 s hung call; 502/503 bursts. Gates (typecheck,
+  lint, tests) took about 1-2 min in total: not the bottleneck.
+- Coder wrote into the factory repo instead of its worktree (PWD inherited from Git Bash): fixed (13a2dbb).
+- Switched to mixed mode (44ac067): all 10 coders moved to deepseek-v4.1-flash-free@opencode-zen.
+- Stopped by hand before the real run; no card had committed yet.

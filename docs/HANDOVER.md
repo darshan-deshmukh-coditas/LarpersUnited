@@ -2,6 +2,21 @@
 
 Last updated: 2026-12-12 morning IST. Branch: `integrate-real-modules`. Merged to main: PRs #17 and #18. Every commit after #18 is pushed to this branch but **not PR'd yet**.
 
+## NOW (2026-12-12 afternoon): ready for the real run
+
+- Model setup: `FACTORY_MODEL_MODE=mixed` (option C). Free roster first in every pool, the event model
+  (`FACTORY_SINGLE_*`, qwen3-coder-next@event) last as overflow. `FACTORY_MIXED_EVENT=first` reverses it.
+- Speed: cards that share files build in parallel (`FACTORY_SHARED_FILES`, default on; union merge +
+  re-gate on landing). Concurrency 10. The coder writes code and tests only; the gates run them.
+- Fixed today: the coder wrote into the factory repo (OpenCode follows `PWD`; now set to the worktree,
+  worktrees live in `../factory-worktrees`); timed-out or cut-short sessions keep and gate their code;
+  ladder-parked cards no longer ask a person; a building card counts as progress on the Floor.
+- Rehearsal run 20261212-074840-550b9e stopped on purpose before the real run (to save free budgets);
+  no card committed in it.
+- For the real run: set `FACTORY_FLOOR_URL`, `FACTORY_FLOOR_TOKEN` (and `LOG_POST_URL` if given) to the
+  organisers' values; they still point at the local mock. Start from the dashboard (4318): Open repo with
+  the GitHub URL, then Run live with the requirements.
+
 ## CI (2026-12-12 ~12:40 IST)
 
 CI on main was red from `57b1623` to `f52ca6d` because of lint, Prettier and 3 stale tests. It is fixed on branch `claude/fix-ci-red-adc355`; see REHEARSAL_LOG.md. Before pushing, run `npm run lint` and `npm run format:check`: `test/m00/check.test.ts` runs both.
