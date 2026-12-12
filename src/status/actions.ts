@@ -197,8 +197,15 @@ export function answerAndResume(
   if (readProcess(store.dir, deps.isAlive)?.alive) return { ...answered, resumed: false };
   const reason = busy?.();
   if (reason !== undefined) return { ...answered, resumed: false, note: reason };
-  const { pid } = launch(store, "resume", deps);
-  return { ...answered, resumed: true, ...(pid === undefined ? {} : { pid }) };
+  // The answer is saved whatever happens next: a restart that cannot launch (for example the factory is not
+  // built) is reported, not thrown, so it never turns a saved answer into an error.
+  try {
+    const { pid } = launch(store, "resume", deps);
+    return { ...answered, resumed: true, ...(pid === undefined ? {} : { pid }) };
+  } catch (error) {
+    const why = error instanceof Error ? error.message : String(error);
+    return { ...answered, resumed: false, note: `could not restart the run: ${why}` };
+  }
 }
 
 /** `factory resume <runId>`: refused while the run's process is alive or the run is done. */

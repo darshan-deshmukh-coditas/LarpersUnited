@@ -57,7 +57,7 @@ describe("a question pauses only its cards (M14.T12)", () => {
 
     // `factory answer` through the CLI, as the human would.
     const out: string[] = [];
-    const code = await main(["answer", question.id, "go left", "--target", f.store.target], {
+    const code = await main(["answer", question.id, "go left", "--target", f.store.target, "--no-resume"], {
       out: (t) => out.push(t),
       err: (t) => out.push(t),
     });

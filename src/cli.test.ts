@@ -153,7 +153,7 @@ describe("status, answer and resume", () => {
     }));
 
     const d = deps();
-    expect(await main(["answer", "Q1", "No, case-insensitive."], d)).toBe(0);
+    expect(await main(["answer", "Q1", "No, case-insensitive.", "--no-resume"], d)).toBe(0);
     const question = store.loadState().questions[0];
     expect(question?.answer).toBe("No, case-insensitive.");
     expect(question?.answeredAt).toBeDefined();
