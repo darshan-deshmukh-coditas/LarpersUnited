@@ -1,0 +1,852 @@
+// The Multica-style workspace, built with shadcn/ui (Radix + Tailwind) like Multica itself: an icon
+// rail, a "Work" sidebar of views and runs (Multica's projects), one kanban board across every run, and
+// a detail panel with the card's activity. The factory's own UI never uses Sunset UI.
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  Ban,
+  Bot,
+  CircleCheck,
+  CircleDashed,
+  CircleDot,
+  Eye,
+  FileCode2,
+  Hammer,
+  Inbox as InboxIcon,
+  LayoutGrid,
+  Loader,
+  OctagonAlert,
+  Plus,
+  Sparkles,
+  SquareKanban,
+  User,
+  Wrench,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+import {
+  formatNumber,
+  formatTime,
+  urls,
+  type CardDetail,
+  type CardRow,
+  type CardStatus,
+  type FactoryEvent,
+  type Fetcher,
+  type RunSummary,
+} from "./api";
+import { CARD_STATUS_TEXT, LIFECYCLE_TEXT, RUNGS } from "./ui";
+import { shortModel } from "./Views";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
+
+export type BoardCard = CardRow & { runId: string };
+export type BoardData = { runs: RunSummary[]; cards: BoardCard[] };
+export type ViewId = "all" | "working" | "needs-you";
+export type Page = "work" | "inbox";
+
+/* ---------------- helpers ---------------- */
+
+const RUN_COLORS = ["#2563eb", "#7c3aed", "#db2777", "#ea580c", "#059669", "#0891b2", "#ca8a04", "#4f46e5"];
+
+/** A stable colour per run, like Multica's project icons. */
+export function runColor(runId: string): string {
+  let h = 0;
+  for (const ch of runId) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return RUN_COLORS[h % RUN_COLORS.length] as string;
+}
+
+/** "just now", "4m ago", "2h ago", "3d ago". */
+export function timeAgo(ts: string | undefined, now: Date = new Date()): string {
+  if (!ts) return "";
+  const then = new Date(ts).getTime();
+  if (Number.isNaN(then)) return "";
+  const s = Math.max(0, Math.round((now.getTime() - then) / 1000));
+  if (s < 45) return "just now";
+  if (s < 3600) return `${Math.max(1, Math.round(s / 60))}m ago`;
+  if (s < 86_400) return `${Math.round(s / 3600)}h ago`;
+  return `${Math.round(s / 86_400)}d ago`;
+}
+
+export const isWorking = (c: CardRow): boolean => c.status === "building" || c.status === "review";
+
+/** Runs with a live process: only their building and review cards are really being worked on. */
+export const liveRunIds = (runs: RunSummary[]): Set<string> =>
+  new Set(runs.filter((r) => r.lifecycle === "running" || r.lifecycle === "waiting").map((r) => r.runId));
+
+/** A fix card's title without the long "[fixes: ...]" tail, which the criteria tags already show. */
+export const cleanTitle = (title: string): string => title.replace(/\s*\[fixes:[\s\S]*\]\s*$/, "");
+
+/** The run id's last part (`20261211-165816-0dae36` -> `0dae36`), to tell same-titled runs apart. */
+export const shortRunId = (runId: string): string => runId.split("-").at(-1) ?? runId;
+
+/** The agent that holds a card in each column (Multica shows an assignee on every card). */
+export function agentOf(c: CardRow): { name: string; model?: string } {
+  const model = c.model ? shortModel(c.model) : undefined;
+  const withModel = (name: string) => (model ? { name, model } : { name });
+  switch (c.status) {
+    case "building":
+      return withModel(c.kind === "fix" ? "Fixer Agent" : "Coder Agent");
+    case "review":
+      return { name: "Review Agent" };
+    case "committed":
+      return withModel("Coder Agent");
+    case "paused":
+      return { name: "You" };
+    case "parked":
+      return { name: "Parked" };
+    default:
+      return { name: "Planner Agent" };
+  }
+}
+
+type Column = { status: CardStatus; label: string; owner: string; icon: LucideIcon; tone: string };
+
+/** Board columns, left to right, with the agent that owns each one. */
+export const BOARD_COLUMNS: Column[] = [
+  {
+    status: "queued",
+    label: "Todo",
+    owner: "Planner Agent",
+    icon: CircleDashed,
+    tone: "text-muted-foreground",
+  },
+  { status: "building", label: "Build", owner: "Coder Agent", icon: Hammer, tone: "text-blue-600" },
+  { status: "review", label: "Code review", owner: "Review Agent", icon: Eye, tone: "text-violet-600" },
+  { status: "paused", label: "Needs you", owner: "You", icon: OctagonAlert, tone: "text-amber-600" },
+  { status: "committed", label: "Done", owner: "Merged", icon: CircleCheck, tone: "text-emerald-600" },
+  { status: "parked", label: "Parked", owner: "Ladder", icon: Ban, tone: "text-red-600" },
+];
+
+const KIND: Record<CardRow["kind"], { icon: LucideIcon; label: string; tone: string }> = {
+  build: { icon: Sparkles, label: "Feature", tone: "text-amber-500" },
+  fix: { icon: Wrench, label: "Fix", tone: "text-red-500" },
+  setup: { icon: FileCode2, label: "Setup", tone: "text-muted-foreground" },
+  unknown: { icon: Sparkles, label: "Card", tone: "text-amber-500" },
+};
+
+const STATUS_BADGE: Record<string, string> = {
+  muted: "bg-muted text-muted-foreground",
+  info: "bg-blue-50 text-blue-700 border-blue-200",
+  ok: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  warn: "bg-amber-50 text-amber-800 border-amber-200",
+  bad: "bg-red-50 text-red-700 border-red-200",
+};
+
+export function AgentAvatar({ name, className }: { name: string; className?: string }) {
+  const tone =
+    name.startsWith("Coder") || name.startsWith("Fixer")
+      ? "bg-zinc-900 text-white"
+      : name.startsWith("Review")
+        ? "bg-violet-100 text-violet-700"
+        : name === "You"
+          ? "bg-amber-100 text-amber-800"
+          : name === "Gate"
+            ? "bg-blue-100 text-blue-700"
+            : name === "Model call"
+              ? "bg-zinc-100 text-zinc-500"
+              : "bg-muted text-muted-foreground";
+  const Icon = name === "You" ? User : Bot;
+  return (
+    <Avatar size="sm" className={cn("size-[18px]", className)} aria-hidden="true">
+      <AvatarFallback className={cn("text-[9px]", tone)}>
+        <Icon className="size-[11px]" />
+      </AvatarFallback>
+    </Avatar>
+  );
+}
+
+function Working({ label = "Working" }: { label?: string }) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-1.5 py-px text-[10.5px] font-medium text-blue-700">
+      <Loader className="size-3 animate-spin" aria-hidden="true" />
+      {label}
+    </span>
+  );
+}
+
+/* ---------------- the icon rail ---------------- */
+
+function RailButton({
+  label,
+  on,
+  onClick,
+  icon: Icon,
+  badge,
+}: {
+  label: string;
+  on?: boolean;
+  onClick: () => void;
+  icon: LucideIcon;
+  badge?: number;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          onClick={onClick}
+          aria-label={badge ? `${label}: ${badge}` : label}
+          className={cn(
+            "relative flex w-11 flex-col items-center gap-0.5 rounded-lg py-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+            on && "bg-zinc-900 text-white hover:bg-zinc-900 hover:text-white",
+          )}
+        >
+          <Icon className="size-4" />
+          <span className="text-[10px] leading-none">{label}</span>
+          {badge ? (
+            <span className="absolute top-0.5 right-1.5 grid h-[15px] min-w-[15px] place-items-center rounded-full bg-blue-600 px-1 text-[9px] font-bold text-white">
+              {badge}
+            </span>
+          ) : null}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="right">{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+export function Rail({
+  page,
+  inbox,
+  onPage,
+  onNew,
+}: {
+  page: Page;
+  inbox: number;
+  onPage: (p: Page) => void;
+  onNew: () => void;
+}) {
+  return (
+    <nav aria-label="Main" className="flex flex-col items-center gap-1.5 border-r bg-zinc-50 py-2.5">
+      <div
+        className="mb-2.5 grid size-7 place-items-center rounded-lg bg-zinc-900 text-sm font-bold text-white"
+        title="Software Factory"
+      >
+        F
+      </div>
+      <RailButton label="New" icon={Plus} onClick={onNew} />
+      <RailButton
+        label="Inbox"
+        icon={InboxIcon}
+        on={page === "inbox"}
+        onClick={() => onPage("inbox")}
+        badge={inbox}
+      />
+      <RailButton label="Work" icon={SquareKanban} on={page === "work"} onClick={() => onPage("work")} />
+    </nav>
+  );
+}
+
+/* ---------------- the Work sidebar ---------------- */
+
+function SideItem({
+  on,
+  onClick,
+  children,
+  title,
+  className,
+}: {
+  on?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+  title?: string;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      className={cn(
+        "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] transition-colors hover:bg-zinc-100",
+        on && "bg-zinc-200/70 font-medium hover:bg-zinc-200/70",
+        className,
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+const LIFE_DOT: Record<string, string> = {
+  running: "bg-blue-500 ring-3 ring-blue-500/20",
+  waiting: "bg-amber-500",
+  stalled: "bg-amber-500",
+  done: "bg-emerald-500",
+  failed: "bg-red-500",
+  stopped: "bg-zinc-300",
+  "not-started": "bg-zinc-300",
+};
+
+export function Sidebar({
+  board,
+  view,
+  runId,
+  onView,
+  onRun,
+  onCard,
+  onNew,
+}: {
+  board: BoardData | null;
+  view: ViewId;
+  runId: string | undefined;
+  onView: (v: ViewId) => void;
+  onRun: (runId: string) => void;
+  onCard: (runId: string, cardId: string) => void;
+  onNew: () => void;
+}) {
+  const cards = board?.cards ?? [];
+  const live = liveRunIds(board?.runs ?? []);
+  const questions = (board?.runs ?? []).reduce((n, r) => n + r.openQuestions, 0);
+  const views: { id: ViewId; label: string; icon: LucideIcon; count: number }[] = [
+    { id: "all", label: "All cards", icon: LayoutGrid, count: cards.length },
+    {
+      id: "working",
+      label: "Agents' work",
+      icon: Bot,
+      count: cards.filter((c) => isWorking(c) && live.has(c.runId)).length,
+    },
+    {
+      id: "needs-you",
+      label: "Needs you",
+      icon: OctagonAlert,
+      count: cards.filter((c) => c.status === "paused" || c.status === "parked").length + questions,
+    },
+  ];
+  return (
+    <aside aria-label="Work" className="flex min-h-0 flex-col border-r bg-zinc-50">
+      <div className="px-4 pt-3.5 pb-3 text-sm font-semibold">Work</div>
+      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2.5">
+        <div className="px-2 pb-1 text-[11.5px] font-medium text-muted-foreground">Views</div>
+        <ul className="mb-4 space-y-px">
+          {views.map((v) => (
+            <li key={v.id}>
+              <SideItem on={runId === undefined && view === v.id} onClick={() => onView(v.id)}>
+                <v.icon className="size-4 text-muted-foreground" />
+                <span className="flex-1 truncate">{v.label}</span>
+                <span className="text-xs text-muted-foreground tabular-nums">{v.count}</span>
+              </SideItem>
+            </li>
+          ))}
+        </ul>
+
+        <div className="flex items-center justify-between px-2 pb-1 text-[11.5px] font-medium text-muted-foreground">
+          Runs
+          <Button variant="ghost" size="icon-xs" onClick={onNew} aria-label="Start a new run">
+            <Plus />
+          </Button>
+        </div>
+        {board === null && <p className="px-2 text-sm text-muted-foreground">Loading…</p>}
+        {board !== null && board.runs.length === 0 && (
+          <p className="px-2 text-sm text-muted-foreground">No runs yet.</p>
+        )}
+        <ul aria-label="Runs" className="space-y-px pb-4">
+          {(board?.runs ?? []).map((r) => {
+            const active = live.has(r.runId)
+              ? cards.filter((c) => c.runId === r.runId && (isWorking(c) || c.status === "paused"))
+              : [];
+            return (
+              <li key={r.runId}>
+                <SideItem
+                  on={runId === r.runId}
+                  onClick={() => onRun(r.runId)}
+                  title={`${r.title} · ${LIFECYCLE_TEXT[r.lifecycle].label} · ${r.runId}`}
+                >
+                  <span className="size-3 shrink-0 rounded-[3px]" style={{ background: runColor(r.runId) }} />
+                  <span className="min-w-0 flex-1 truncate">
+                    {r.title} <span className="text-[11px] text-muted-foreground">{shortRunId(r.runId)}</span>
+                  </span>
+                  {r.openQuestions > 0 && (
+                    <span className="rounded-full bg-amber-100 px-1.5 text-[10.5px] font-semibold text-amber-800">
+                      {r.openQuestions}
+                    </span>
+                  )}
+                  <span className="text-[11px] text-muted-foreground tabular-nums">
+                    {r.cards.committed}/{r.cards.total}
+                  </span>
+                  <span
+                    className={cn("size-1.5 shrink-0 rounded-full", LIFE_DOT[r.lifecycle])}
+                    aria-label={LIFECYCLE_TEXT[r.lifecycle].label}
+                  />
+                </SideItem>
+                {active.length > 0 && (
+                  <ul className="mt-px mb-1 ml-3.5 space-y-px border-l pl-1.5">
+                    {active.slice(0, 4).map((c) => (
+                      <li key={c.id}>
+                        <SideItem
+                          onClick={() => onCard(r.runId, c.id)}
+                          className="py-1 text-xs text-muted-foreground"
+                        >
+                          {c.status === "paused" ? (
+                            <CircleDot className="size-3 shrink-0 text-amber-600" />
+                          ) : (
+                            <Loader className="size-3 shrink-0 animate-spin text-blue-600" />
+                          )}
+                          <span className="flex-1 truncate">{cleanTitle(c.title)}</span>
+                          <AgentAvatar name={agentOf(c).name} className="size-3.5" />
+                        </SideItem>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </aside>
+  );
+}
+
+/* ---------------- the board ---------------- */
+
+export function Board({
+  cards,
+  runs,
+  showRun,
+  selected,
+  onCard,
+  now,
+}: {
+  cards: BoardCard[];
+  runs: RunSummary[];
+  showRun: boolean;
+  selected?: { runId: string; cardId: string } | undefined;
+  onCard: (runId: string, cardId: string) => void;
+  now?: Date;
+}) {
+  const titleOf = new Map(runs.map((r) => [r.runId, r.title]));
+  const live = liveRunIds(runs);
+  if (cards.length === 0)
+    return (
+      <div className="m-auto py-16 text-center">
+        <SquareKanban className="mx-auto mb-3 size-8 text-muted-foreground/50" />
+        <p className="font-medium">No cards yet</p>
+        <p className="text-sm text-muted-foreground">Cards appear when a run reaches planning.</p>
+      </div>
+    );
+  return (
+    <section
+      aria-label="Cards board"
+      className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto px-4 pt-3.5 pb-4"
+    >
+      {BOARD_COLUMNS.map((col) => {
+        const list = cards
+          .filter((c) => c.status === col.status)
+          .sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
+        return (
+          <div
+            key={col.status}
+            data-status={col.status}
+            className={cn(
+              "flex max-h-full min-h-32 flex-col rounded-xl bg-zinc-100/80 p-2 transition-[width,flex] duration-300",
+              list.length > 0 ? "min-w-[248px] flex-1 basis-0" : "w-[176px] shrink-0",
+            )}
+          >
+            <header
+              className="flex items-center gap-1.5 px-1 pb-2 text-[13px]"
+              title={CARD_STATUS_TEXT[col.status].help}
+            >
+              <col.icon className={cn("size-3.5", col.tone)} aria-hidden="true" />
+              <span className="font-semibold whitespace-nowrap">{col.label}</span>
+              <span className="text-xs text-muted-foreground tabular-nums">{list.length}</span>
+              {list.length > 0 ? (
+                <span className="ml-auto inline-flex items-center gap-1 rounded-md border bg-background py-px pr-1.5 pl-0.5 text-[11px] whitespace-nowrap text-muted-foreground">
+                  <AgentAvatar name={col.owner} className="size-3.5" />
+                  {col.owner}
+                </span>
+              ) : (
+                <span className="ml-auto" title={col.owner}>
+                  <AgentAvatar name={col.owner} className="size-3.5" />
+                </span>
+              )}
+            </header>
+            <ul aria-label={`${col.label} cards`} className="flex flex-col gap-1.5 overflow-y-auto">
+              {list.map((c) => {
+                const agent = agentOf(c);
+                const busy = isWorking(c) && live.has(c.runId);
+                const on = selected?.runId === c.runId && selected.cardId === c.id;
+                const Kind = KIND[c.kind];
+                return (
+                  <li
+                    key={`${c.runId}/${c.id}/${c.status}`}
+                    className="animate-in fade-in-0 slide-in-from-bottom-1 duration-300"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onCard(c.runId, c.id)}
+                      aria-label={`${c.id} ${c.title}`}
+                      className={cn(
+                        "flex w-full flex-col gap-1.5 rounded-lg border bg-background px-2.5 py-2 text-left shadow-xs transition-all hover:border-zinc-300 hover:shadow-sm",
+                        on && "border-blue-500 ring-3 ring-blue-500/15 hover:border-blue-500",
+                      )}
+                    >
+                      <span className="flex min-w-0 items-center gap-1.5 text-[11.5px] text-muted-foreground">
+                        <Kind.icon className={cn("size-3 shrink-0", Kind.tone)} aria-label={Kind.label} />
+                        <span className="shrink-0 whitespace-nowrap tabular-nums">{c.id}</span>
+                        {showRun && (
+                          <span
+                            className="inline-flex min-w-0 items-center gap-1 truncate"
+                            title={titleOf.get(c.runId) ?? c.runId}
+                          >
+                            <span
+                              className="size-2 shrink-0 rounded-[2px]"
+                              style={{ background: runColor(c.runId) }}
+                            />
+                            <span className="truncate">{titleOf.get(c.runId) ?? c.runId}</span>
+                          </span>
+                        )}
+                        {busy && (
+                          <span className="ml-auto shrink-0">
+                            <Working />
+                          </span>
+                        )}
+                      </span>
+                      <span
+                        className="line-clamp-3 text-[13px] leading-snug font-medium text-foreground"
+                        title={c.title}
+                      >
+                        {cleanTitle(c.title)}
+                      </span>
+                      {(c.attempts > 1 || c.findings.blocker > 0 || c.lastGate || c.criteria.length > 0) && (
+                        <span className="flex flex-wrap gap-1">
+                          {c.criteria.slice(0, 3).map((id) => (
+                            <span
+                              key={id}
+                              className="rounded border bg-muted/50 px-1 text-[10.5px] text-muted-foreground"
+                            >
+                              {id}
+                            </span>
+                          ))}
+                          {c.attempts > 1 && (
+                            <span className="rounded border bg-muted/50 px-1 text-[10.5px] text-muted-foreground">
+                              {c.attempts} attempts
+                            </span>
+                          )}
+                          {c.lastGate && (
+                            <span
+                              className={cn(
+                                "rounded border px-1 text-[10.5px]",
+                                c.lastGate.ok ? STATUS_BADGE.ok : STATUS_BADGE.bad,
+                              )}
+                            >
+                              {c.lastGate.gate} {c.lastGate.ok ? "✓" : "✗"}
+                            </span>
+                          )}
+                          {c.findings.blocker > 0 && (
+                            <span className={cn("rounded border px-1 text-[10.5px]", STATUS_BADGE.bad)}>
+                              {c.findings.blocker} blocker
+                            </span>
+                          )}
+                        </span>
+                      )}
+                      <span className="flex items-center gap-1.5 text-[11.5px]">
+                        <AgentAvatar name={agent.name} />
+                        <span className="min-w-0 flex-1 truncate">
+                          {agent.name}
+                          {agent.model && <span className="text-muted-foreground"> · {agent.model}</span>}
+                        </span>
+                        <span className="text-[11px] whitespace-nowrap text-muted-foreground">
+                          {timeAgo(c.updatedAt, now)}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
+/* ---------------- the card panel ---------------- */
+
+const num = (v: unknown): number => (typeof v === "number" ? v : 0);
+const short = (v: unknown): string => (typeof v === "string" ? shortModel(v) : "");
+const k = (n: number): string => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
+
+/** Plain-language activity lines, Multica-style ("Coder Agent started attempt 1 on haiku"). */
+const EVENT_TEXT: Record<string, (d: Record<string, unknown>) => string> = {
+  "queue.start": () => "picked the card up from the queue",
+  "card.start": (d) => `started work${d.model ? ` with ${short(d.model)}` : ""}`,
+  "card.rung": (d) => `moved to rung ${String(d.rung ?? "")} — ${RUNGS[Number(d.rung)] ?? ""}`,
+  "card.attempt": (d) =>
+    `started attempt ${String(d.attempt ?? "")}${d.model ? ` on ${short(d.model)}` : ""}`,
+  "card.gate.pass": (d) => String(d.headline ?? `${String(d.gate ?? "gate")} passed`),
+  "card.gate.fail": (d) => String(d.headline ?? `${String(d.gate ?? "gate")} failed`),
+  "gate.pass": (d) => String(d.headline ?? `${String(d.gate ?? "gate")} passed`),
+  "gate.fail": (d) => String(d.headline ?? `${String(d.gate ?? "gate")} failed`),
+  "card.note": (d) => `wrote a failure note for the next attempt (${String(d.gate ?? "")})`,
+  "card.committed": (d) =>
+    `committed ${String(d.commit ?? d.sha ?? "").slice(0, 7)} after ${String(d.attempts ?? 1)} attempt(s)`,
+  "card.parked": (d) => `parked the card: ${String(d.reason ?? "")}`,
+  "card.reset": () => "reset the card",
+  "question.asked": (d) => `asked: ${String(d.text ?? "")}`,
+  "model.call": (d) =>
+    `${short(d.model)} · ${k(num(d.tokensIn))} in / ${k(num(d.tokensOut))} out · ${(num(d.ms) / 1000).toFixed(1)}s${d.status && d.status !== "ok" ? ` · ${String(d.status)}` : ""}`,
+};
+
+function eventLine(e: FactoryEvent): string {
+  const d = e.data !== null && typeof e.data === "object" ? (e.data as Record<string, unknown>) : {};
+  const known = EVENT_TEXT[e.type];
+  if (known) return known(d);
+  const s = JSON.stringify(e.data ?? "");
+  const tail = s && s !== '""' && s !== "{}" ? ` ${s.length > 120 ? `${s.slice(0, 119)}…` : s}` : "";
+  return `${e.type.replace(/[._]/g, " ")}${tail}`;
+}
+
+function eventActor(e: FactoryEvent): string {
+  if (e.type.startsWith("review")) return "Review Agent";
+  if (e.type.includes("gate")) return "Gate";
+  if (e.type === "question.asked" || e.type === "card.parked" || e.type === "queue.start") return "Factory";
+  if (e.type === "model.call") return "Model call";
+  return "Coder Agent";
+}
+
+const EVENT_TONE: Record<string, string> = {
+  "card.gate.pass": "text-emerald-700",
+  "gate.pass": "text-emerald-700",
+  "card.gate.fail": "text-red-700",
+  "gate.fail": "text-red-700",
+  "card.committed": "text-emerald-700",
+  "card.parked": "text-red-700",
+  "question.asked": "text-amber-800",
+};
+
+function Prop({ children, tone }: { children: ReactNode; tone?: string }) {
+  return (
+    <Badge
+      variant="outline"
+      className={cn("h-5 gap-1 rounded-md font-normal", tone ? STATUS_BADGE[tone] : "")}
+    >
+      {children}
+    </Badge>
+  );
+}
+
+function Section({ children }: { children: ReactNode }) {
+  return (
+    <>
+      <Separator className="my-4" />
+      <h3 className="mb-2.5 text-[13px] font-semibold">{children}</h3>
+    </>
+  );
+}
+
+export function CardPanel({
+  runId,
+  runTitle,
+  cardId,
+  fetcher,
+  onClose,
+}: {
+  runId: string;
+  runTitle: string;
+  cardId: string;
+  fetcher: Fetcher;
+  onClose: () => void;
+}) {
+  const [data, setData] = useState<CardDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setData(null);
+    const load = () =>
+      (fetcher(urls.card(runId, cardId)) as Promise<CardDetail>)
+        .then((d) => {
+          if (alive) {
+            setData(d);
+            setError(null);
+          }
+        })
+        .catch((e: unknown) => {
+          if (alive) setError(e instanceof Error ? e.message : String(e));
+        });
+    void load();
+    const id = setInterval(() => void load(), 5000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, [fetcher, runId, cardId]);
+
+  const row = data?.row;
+  const agent = row ? agentOf(row) : undefined;
+  const activity = (data?.events ?? []).filter((e) => e.type !== "model.call");
+  return (
+    <aside
+      role="dialog"
+      aria-label={`Card ${cardId}`}
+      className="flex min-h-0 min-w-0 flex-col border-l bg-background animate-in fade-in-0 slide-in-from-right-4 duration-200"
+    >
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3.5 text-[12.5px]">
+        <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
+          <span className="size-2 shrink-0 rounded-[2px]" style={{ background: runColor(runId) }} />
+          <span className="truncate text-muted-foreground">{runTitle}</span>
+          <span className="text-muted-foreground">›</span>
+          <span className="font-medium">{cardId}</span>
+        </span>
+        <span className="ml-auto" />
+        {row && isWorking(row) && agent && <Working label={`${agent.name} is working`} />}
+        <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close card">
+          <X />
+        </Button>
+      </header>
+      {error && <p className="p-4 text-sm text-destructive">{error}</p>}
+      {!data && !error && <p className="p-4 text-sm text-muted-foreground">Loading…</p>}
+      {data && row && (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="px-[18px] pt-4 pb-6">
+            <h2 className="mb-3 text-[17px] leading-snug font-semibold">{cleanTitle(row.title)}</h2>
+            <div className="flex flex-wrap gap-1.5">
+              <Prop tone={CARD_STATUS_TEXT[row.status].tone}>{CARD_STATUS_TEXT[row.status].label}</Prop>
+              <Prop>{KIND[row.kind].label}</Prop>
+              {agent && (
+                <Prop>
+                  <AgentAvatar name={agent.name} className="size-3.5" /> {agent.name}
+                  {agent.model ? ` · ${agent.model}` : ""}
+                </Prop>
+              )}
+              {row.criteria.map((c) => (
+                <Prop key={c} tone="info">
+                  {c}
+                </Prop>
+              ))}
+              {row.contextTier && <Prop>tier {row.contextTier}</Prop>}
+              <Prop>{row.attempts} attempts</Prop>
+              <Prop>{formatNumber(row.tokens)} tokens</Prop>
+              {row.commit && <Prop tone="ok">commit {row.commit.slice(0, 7)}</Prop>}
+            </div>
+            {row.parkedReason && (
+              <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-[12.5px] text-red-700">
+                Parked: {row.parkedReason}
+              </p>
+            )}
+            {data.card && (
+              <dl className="mt-4 space-y-2.5 text-[12.5px]">
+                <div>
+                  <dt className="mb-1 text-[11.5px] text-muted-foreground">Files the coder may change</dt>
+                  <dd className="flex flex-col gap-0.5">
+                    {data.card.allowedFiles.map((f) => (
+                      <code key={f} className="w-fit rounded bg-muted px-1.5 py-px font-mono text-[11.5px]">
+                        {f}
+                      </code>
+                    ))}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="mb-1 text-[11.5px] text-muted-foreground">Test command</dt>
+                  <dd>
+                    <code className="rounded bg-muted px-1.5 py-px font-mono text-[11.5px]">
+                      {data.card.testCommand}
+                    </code>
+                  </dd>
+                </div>
+                {data.card.dependsOn.length > 0 && (
+                  <div>
+                    <dt className="mb-1 text-[11.5px] text-muted-foreground">Waits for</dt>
+                    <dd>{data.card.dependsOn.join(", ")}</dd>
+                  </div>
+                )}
+              </dl>
+            )}
+
+            <Section>Activity</Section>
+            {activity.length === 0 && <p className="text-sm text-muted-foreground">No activity yet.</p>}
+            <ol className="relative space-y-3 text-[12.5px]">
+              {activity.map((e, i) => (
+                <li key={i} className="grid grid-cols-[18px_1fr_auto] items-start gap-2">
+                  <AgentAvatar name={eventActor(e)} className="mt-px" />
+                  <span className="min-w-0 break-words">
+                    <span className="font-medium">{eventActor(e)}</span>{" "}
+                    <span className={EVENT_TONE[e.type] ?? "text-muted-foreground"}>{eventLine(e)}</span>
+                  </span>
+                  <time className="text-[11px] whitespace-nowrap text-muted-foreground" title={e.ts}>
+                    {formatTime(e.ts)}
+                  </time>
+                </li>
+              ))}
+            </ol>
+
+            {data.reviews.length > 0 && (
+              <>
+                <Section>Reviews</Section>
+                <div className="space-y-2">
+                  {data.reviews.map((r) => (
+                    <div key={r.file} className="rounded-lg border px-3 py-2.5 text-[12.5px]">
+                      <div className="flex items-center gap-1.5">
+                        <AgentAvatar name="Review Agent" />
+                        <span className="font-medium">{r.reviewer}</span>
+                        {r.model && <span className="text-muted-foreground">· {shortModel(r.model)}</span>}
+                        <span className="ml-auto">
+                          <Prop tone={r.status === "done" ? "ok" : "bad"}>{r.status ?? "?"}</Prop>
+                        </span>
+                      </div>
+                      {r.why && <p className="mt-1.5 text-muted-foreground">{r.why}</p>}
+                      {r.findings.length > 0 && (
+                        <ul className="mt-2 space-y-1">
+                          {r.findings.map((f, i) => (
+                            <li key={i} className="flex flex-wrap items-baseline gap-1.5">
+                              <Prop
+                                tone={
+                                  f.severity === "blocker"
+                                    ? "bad"
+                                    : f.severity === "major"
+                                      ? "warn"
+                                      : undefined
+                                }
+                              >
+                                {f.severity ?? "note"}
+                              </Prop>
+                              <span>{f.message}</span>
+                              {f.file && (
+                                <code className="font-mono text-[11px] text-muted-foreground">
+                                  {f.file}
+                                  {f.line !== undefined ? `:${f.line}` : ""}
+                                </code>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {data.calls.length > 0 && (
+              <>
+                <Section>
+                  Model calls{" "}
+                  <span className="font-normal text-muted-foreground">
+                    · {data.calls.length} calls · {formatNumber(row.tokens)} tokens
+                  </span>
+                </Section>
+                <table className="w-full text-[12px]">
+                  <tbody>
+                    {data.calls.map((c, i) => (
+                      <tr key={i} className="border-b last:border-0">
+                        <td className="py-1 text-muted-foreground">{formatTime(c.ts)}</td>
+                        <td className="py-1">{shortModel(c.model)}</td>
+                        <td className="py-1 text-right tabular-nums">{c.tokensIn + c.tokensOut}</td>
+                        <td className="py-1 pl-3 text-muted-foreground">{c.status}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </aside>
+  );
+}

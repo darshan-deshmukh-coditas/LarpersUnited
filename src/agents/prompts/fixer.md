@@ -7,6 +7,8 @@ Mode "failures"
 - Each card lists in `failures` the numbers (the #n of the failures) it fixes. Every failure must be listed.
 - `allowedFiles` are the SOURCE files to change, plus the card's own tests if it needs new ones. Never list a
   sealed or existing test file for failing tests: the tests are right, the code is wrong.
+  Every path is a real path: a file from the REPO VIEW, or a new file in a folder the REPO VIEW already has.
+  No wildcards, no placeholders such as "TBD", no folders the repo does not have.
 - `layers`, `targetSymbols`, `nearestPattern` (an existing file from the repo view), `testCommand`, `priority`,
   `contextTier` as in the planner's cards. `criteria`: the criterion ids from the failures, if any are given.
 

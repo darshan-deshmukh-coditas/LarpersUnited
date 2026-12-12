@@ -10,15 +10,16 @@
     </style>
   </head>
   <body>
+    <!-- Before any content, so nothing can paint until the 3 s block ends. -->
+    <script>
+      const end = Date.now() + 3000;
+      while (Date.now() < end) {
+        /* busy wait */
+      }
+    </script>
     <main>
       <h1>Blocking script</h1>
       <p>This page blocks the main thread for three seconds before it paints.</p>
-      <script>
-        const end = Date.now() + 3000;
-        while (Date.now() < end) {
-          /* busy wait */
-        }
-      </script>
     </main>
   </body>
 </html>

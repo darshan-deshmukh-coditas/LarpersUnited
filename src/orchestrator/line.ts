@@ -8,7 +8,7 @@ import { createAcceptanceStation } from "../agents/reviewers/acceptance.js";
 import { installReviewer } from "../agents/reviewers/review-card.js";
 import { installPacker } from "../context/index.js";
 import { createPlanStation } from "../agents/plan.js";
-import { repoSummary } from "../agents/repo-view.js";
+import { repoSummary, repoView } from "../agents/repo-view.js";
 import { createSpecStation } from "../agents/spec.js";
 import { createTestAuthorStation } from "../agents/test-author/station.js";
 import type { Config } from "../core/config.js";
@@ -23,6 +23,7 @@ import {
   type PotatoStubSettings,
 } from "../release/index.js";
 import { Budgets } from "../router/budgets.js";
+import { addClaudeTestModels } from "../router/claude-cli.js";
 import { loadModels } from "../router/models.js";
 import { Router } from "../router/router.js";
 import { UsageLog } from "../router/usage.js";
@@ -46,6 +47,7 @@ export function openCodeEnv(env: Config["env"]): Record<string, string | undefin
 
 export function makeRouter(store: RunStore, events: EventLog, config: Config): Router {
   const registry = loadModels();
+  if (config.env.FACTORY_TEST_CLAUDE === "1") addClaudeTestModels(registry);
   const budgets = new Budgets(new Map([...registry.providers].map(([name, p]) => [name, p])));
   return new Router({ registry, budgets, log: new UsageLog(store, events), env: config.env });
 }
@@ -128,7 +130,14 @@ export function defaultLine(store: RunStore, events: EventLog, config: Config): 
     let made: T | undefined;
     return { name, run: (ctx) => (made ??= make()).run(ctx) };
   };
-  const fixer = () => createFixer({ router: getRouter(), store, budgetTokens: cfg.card.maxTokens });
+  // The fixer gets the repo map so fix cards name files that exist (run 3's F-1 cards named src/routes/items.*).
+  const fixer = () =>
+    createFixer({
+      router: getRouter(),
+      store,
+      budgetTokens: cfg.card.maxTokens,
+      view: repoView(store.target),
+    });
   const services = resolveServices(config);
   const fixerDep: Pick<Fixer, "fromFailures"> = { fromFailures: (f, s) => fixer().fromFailures(f, s) };
   const coderModels = () => (getRouter().registry.pools.get(CODER_POOL) ?? []).map((m) => m.ref);

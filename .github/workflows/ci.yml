@@ -20,12 +20,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Fast checks first: a type, lint or format error fails in about a minute.
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -33,6 +33,31 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             dashboard/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
+      - name: Build dashboard
+        working-directory: dashboard
+        run: |
+          npm ci
+          npm run build
+
+  # The test suite, split across 4 machines that run at the same time.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
 
       # Tests create temp git repos and commit in them.
       - name: Git identity
@@ -43,24 +68,28 @@ jobs:
 
       - run: npm ci
 
-      # src/harness/* and test/m05, test/m06 launch Playwright Chromium.
+      # src/harness/* and test/m05, test/m06 launch Playwright Chromium. The browser download is cached.
+      - name: Playwright version
+        id: pw
+        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright browsers
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
       - name: Install Playwright Chromium
+        if: steps.pw-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
+      - name: Install Playwright system deps
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
 
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm run format:check
-      - run: npm test
-
-      - name: Build dashboard
-        working-directory: dashboard
-        run: |
-          npm ci
-          npm run build
+      - run: npx vitest run --project default --project slow --shard=${{ matrix.shard }}/4
 
   live:
     if: github.event_name == 'workflow_dispatch' && inputs.live
-    needs: check
+    needs: [check, test]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:

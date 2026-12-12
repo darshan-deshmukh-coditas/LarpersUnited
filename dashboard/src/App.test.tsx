@@ -197,6 +197,8 @@ const events: FactoryEvent[] = [
 function makeFetcher(runs: RunSummary[] = [run]) {
   return vi.fn(async (url: string): Promise<unknown> => {
     if (url === "/api/runs") return runs;
+    if (url === "/api/board")
+      return { runs, cards: runs.length > 0 ? detail.cards.map((c) => ({ ...c, runId: "r1" })) : [] };
     if (url.startsWith("/api/run?")) return detail;
     if (url.startsWith("/api/events")) return url.includes("since=") ? [] : events;
     if (url === "/api/stages") return stages;
@@ -205,6 +207,20 @@ function makeFetcher(runs: RunSummary[] = [run]) {
     if (url.startsWith("/api/cards/C02")) {
       return {
         row: detail.cards[0],
+        card: {
+          id: "C02",
+          title: "RTK endpoint for risk filters",
+          kind: "build",
+          criteria: ["AC-2"],
+          layers: [],
+          allowedFiles: ["src/api/items.ts"],
+          targetSymbols: [],
+          ruleIds: [],
+          testCommand: "npm test",
+          dependsOn: [],
+          priority: 1,
+          contextTier: "S",
+        },
         attempts: [
           {
             attempt: 2,
@@ -215,7 +231,16 @@ function makeFetcher(runs: RunSummary[] = [run]) {
           },
         ],
         gates: [],
-        events: [],
+        events: [
+          {
+            ts: "2026-12-11T10:10:00Z",
+            runId: "r1",
+            station: "build",
+            cardId: "C02",
+            type: "card.gate.fail",
+            data: { gate: "lint", headline: "lint: 2 errors" },
+          },
+        ],
         reviews: [
           {
             file: "review/C02.standards.json",
@@ -237,24 +262,38 @@ function makeFetcher(runs: RunSummary[] = [run]) {
   });
 }
 
+/** Radix tabs switch on mouse down, not click. */
+const pickTab = (name: string) => fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
+
+const openRun = async () => {
+  fireEvent.click(await screen.findByRole("button", { name: /Risk filters/ }));
+};
+
 beforeEach(() => localStorage.clear());
 afterEach(cleanup);
 
-describe("dashboard: simple mode (default)", () => {
-  it("shows plain-language progress, criteria, preview link and a question banner", async () => {
+describe("dashboard: Multica-style workspace", () => {
+  it("shows every run in the sidebar and their cards on one board, with live agents", async () => {
     render(<App fetcher={makeFetcher()} poster={vi.fn()} pollMs={60_000} />);
-    expect((await screen.findByTestId("headline")).textContent).toBe("Building feature 3 of 4");
-    expect(screen.getByRole("progressbar", { name: "Run progress" }).getAttribute("aria-valuenow")).toBe(
-      "42",
-    );
-    expect(screen.getByText("Writing the specification")).toBeTruthy();
-    const criteria = screen.getByRole("list", { name: "Acceptance criteria" });
-    expect(within(criteria).getByText("The items API accepts a risk filter.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: /Open the preview app/ }).getAttribute("href")).toBe(
-      "http://127.0.0.1:5000",
-    );
-    expect(screen.getByRole("button", { name: "Questions for you: 1" })).toBeTruthy();
-    expect(screen.getByText(/The factory has a question for you/)).toBeTruthy();
+    const runsList = await screen.findByRole("list", { name: "Runs" });
+    expect(within(runsList).getByText("Risk filters")).toBeTruthy();
+    const build = await screen.findByRole("list", { name: "Build cards" });
+    expect(within(build).getByText("RTK endpoint for risk filters")).toBeTruthy();
+    expect(within(build).getByText("Working")).toBeTruthy();
+    expect(within(screen.getByRole("list", { name: "Todo cards" })).getByText("Fix chips")).toBeTruthy();
+    expect(screen.getByText("1 agent working")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Inbox: 1" })).toBeTruthy();
+  });
+
+  it("opens a card in the side panel with its activity and reviews; Escape closes it", async () => {
+    render(<App fetcher={makeFetcher()} poster={vi.fn()} pollMs={60_000} />);
+    fireEvent.click(await screen.findByRole("button", { name: /C02 RTK endpoint/ }));
+    const panel = await screen.findByRole("dialog", { name: "Card C02" });
+    expect(await within(panel).findByText("Use the shared baseApi.")).toBeTruthy();
+    expect(within(panel).getByText("lint: 2 errors")).toBeTruthy();
+    expect(within(panel).getByText("src/api/items.ts")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Card C02" })).toBeNull());
   });
 
   it("shows a welcome screen with the pipeline explainer when there are no runs", async () => {
@@ -264,13 +303,60 @@ describe("dashboard: simple mode (default)", () => {
   });
 });
 
+describe("dashboard: a run", () => {
+  it("opens a run with its numbers, then the Overview tab with progress, criteria and preview", async () => {
+    render(<App fetcher={makeFetcher()} poster={vi.fn()} pollMs={60_000} />);
+    await openRun();
+    expect(await screen.findByText("Building feature 3 of 4")).toBeTruthy();
+    expect(screen.getByText("42%")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Open app/ }).getAttribute("href")).toBe("http://127.0.0.1:5000");
+    expect(screen.getByText(/The factory has a question for you/)).toBeTruthy();
+    pickTab("Overview");
+    expect((await screen.findByTestId("headline")).textContent).toBe("Building feature 3 of 4");
+    const criteria = screen.getByRole("list", { name: "Acceptance criteria" });
+    expect(within(criteria).getByText("The items API accepts a risk filter.")).toBeTruthy();
+    expect(localStorage.getItem("factory.tab")).toBe("overview");
+  });
+
+  it("the Details tab keeps the pipeline, KPIs, cards board, drawer and timeline", async () => {
+    const fetcher = makeFetcher();
+    render(<App fetcher={fetcher} poster={vi.fn()} pollMs={60_000} />);
+    await openRun();
+    await screen.findByText("Building feature 3 of 4");
+    pickTab("Details");
+
+    const pipeline = await screen.findByRole("region", { name: "Pipeline" });
+    const build = pipeline.querySelector('[data-stage="build"]') as HTMLElement;
+    expect(build.className).toContain("node-active");
+    fireEvent.click(within(build).getByRole("button"));
+    expect(within(pipeline).getByRole("note").textContent).toMatch(/What build does/);
+
+    expect(screen.getByTestId("kpi-cards").textContent).toMatch(/1\/4/);
+    expect(screen.getByTestId("kpi-criteria").textContent).toMatch(/1\/2/);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Cards" }));
+    const building = screen.getByRole("list", { name: "Building cards" });
+    fireEvent.click(within(building).getByRole("button"));
+    const drawer = await screen.findByRole("dialog", { name: "Card C02" });
+    expect(await within(drawer).findByText("Use the shared baseApi.")).toBeTruthy();
+    expect(within(drawer).getByText(/Attempt 2/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Timeline" }));
+    const list = await screen.findByRole("list", { name: "Events" });
+    await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(2));
+
+    // Only GETs go through the fetcher.
+    for (const call of fetcher.mock.calls) expect(call[0]).toMatch(/^\/api\//);
+  });
+});
+
 describe("dashboard: actions", () => {
-  it("starts a run from the form (POST /api/runs) and validates empty input", async () => {
+  it("starts a run from the dialog (POST /api/runs) and validates empty input", async () => {
     const poster = vi.fn(async () => ({ runId: "r2" }));
     render(<App fetcher={makeFetcher()} poster={poster} pollMs={60_000} />);
-    await screen.findByTestId("headline");
-    fireEvent.click(screen.getByRole("button", { name: "+ New run" }));
-    const dialog = screen.getByRole("dialog", { name: "Start a new run" });
+    await screen.findByRole("list", { name: "Runs" });
+    fireEvent.click(screen.getByRole("button", { name: "New run" }));
+    const dialog = await screen.findByRole("dialog", { name: "Start a new run" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Start the run" }));
     expect(within(dialog).getByRole("alert").textContent).toMatch(/folder/);
     expect(poster).not.toHaveBeenCalled();
@@ -286,61 +372,18 @@ describe("dashboard: actions", () => {
     expect(screen.getByText(/Run r2 started/)).toBeTruthy();
   });
 
-  it("answers a question (POST /api/runs/:id/answer)", async () => {
+  it("answers a question from the Inbox (POST /api/runs/:id/answer)", async () => {
     const poster = vi.fn(async () => ({ questionId: "q-1", requeued: ["C04"] }));
     render(<App fetcher={makeFetcher()} poster={poster} pollMs={60_000} />);
-    await screen.findByTestId("headline");
-    fireEvent.click(screen.getByRole("button", { name: "Questions for you: 1" }));
-    const dialog = screen.getByRole("dialog", { name: "Questions from the factory" });
-    expect(within(dialog).getByText("C03 keeps failing lint. Skip it?")).toBeTruthy();
-    expect(within(dialog).getByText("A task is stuck")).toBeTruthy();
-    fireEvent.change(within(dialog).getByLabelText("Answer to q-1"), { target: { value: "Skip it" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Send answer" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Inbox: 1" }));
+    const form = await screen.findByRole("form", { name: "Question q-1" });
+    expect(within(form).getByText("C03 keeps failing lint. Skip it?")).toBeTruthy();
+    expect(within(form).getByText("A task is stuck")).toBeTruthy();
+    fireEvent.change(within(form).getByLabelText("Answer to q-1"), { target: { value: "Skip it" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Send answer" }));
     await waitFor(() =>
       expect(poster).toHaveBeenCalledWith("/api/runs/r1/answer", { questionId: "q-1", text: "Skip it" }),
     );
-    expect(await within(dialog).findByText(/your answer was sent/)).toBeTruthy();
-  });
-});
-
-describe("dashboard: detailed mode", () => {
-  it("toggles to the detailed view with pipeline, KPIs, cards board, drawer and timeline", async () => {
-    const fetcher = makeFetcher();
-    render(<App fetcher={fetcher} poster={vi.fn()} pollMs={60_000} />);
-    await screen.findByTestId("headline");
-    fireEvent.click(screen.getByRole("button", { name: "Detailed" }));
-    expect(screen.queryByTestId("headline")).toBeNull();
-    expect(localStorage.getItem("factory.mode")).toBe("detailed");
-
-    const pipeline = screen.getByRole("region", { name: "Pipeline" });
-    const build = pipeline.querySelector('[data-stage="build"]') as HTMLElement;
-    expect(build.className).toContain("node-active");
-    fireEvent.click(within(build).getByRole("button"));
-    expect(within(pipeline).getByRole("note").textContent).toMatch(/What build does/);
-
-    expect(screen.getByTestId("kpi-cards").textContent).toMatch(/1\/4/);
-    expect(screen.getByTestId("kpi-criteria").textContent).toMatch(/1\/2/);
-    expect(screen.getByText(/from integration/)).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("tab", { name: "Cards" }));
-    const building = screen.getByRole("list", { name: "Building cards" });
-    expect(within(building).getByText("RTK endpoint for risk filters")).toBeTruthy();
-    fireEvent.click(within(building).getByRole("button"));
-    const drawer = await screen.findByRole("dialog", { name: "Card C02" });
-    expect(await within(drawer).findByText("Use the shared baseApi.")).toBeTruthy();
-    expect(within(drawer).getByText(/Attempt 2/)).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("tab", { name: "Timeline" }));
-    const list = await screen.findByRole("list", { name: "Events" });
-    await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(2));
-    fireEvent.change(screen.getByLabelText("Filter by station"), { target: { value: "test" } });
-    expect(within(screen.getByRole("list", { name: "Events" })).getAllByRole("listitem")).toHaveLength(1);
-
-    fireEvent.click(screen.getByRole("tab", { name: "Models & cost" }));
-    const row = document.querySelector('tr[data-row="m2@p2"]') as HTMLElement;
-    expect(row.querySelector('[data-col="r429"]')?.textContent).toBe("1");
-
-    // Only GETs go through the fetcher.
-    for (const call of fetcher.mock.calls) expect(call[0]).toMatch(/^\/api\//);
+    expect(await screen.findByText(/your answer was sent/)).toBeTruthy();
   });
 });
