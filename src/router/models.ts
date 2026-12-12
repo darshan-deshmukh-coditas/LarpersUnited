@@ -430,9 +430,10 @@ function applySingleModel(raw: unknown, single: SingleModelSettings): unknown {
   } else if (single.baseUrl) {
     // Built at run time from env, so no models.yaml edit is needed. Generous limits: the organiser's 429s still count.
     provider = {
-      rpm: 60,
-      rpd: 100_000,
-      tpm: 10_000_000,
+      // No limit of our own for the event model: as many calls as the server takes (its 429s still count).
+      rpm: 1_000,
+      rpd: 1_000_000,
+      tpm: 100_000_000,
       maxPromptTokens: 128_000,
       ...existing,
       baseUrl: single.baseUrl,

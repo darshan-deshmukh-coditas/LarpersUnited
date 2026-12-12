@@ -75,7 +75,12 @@ export async function ensureRunBranch(target: string, runId: string, base = "HEA
   try {
     return await headOf(target, `refs/heads/${branch}`);
   } catch {
-    await git(target, ["branch", branch, base]);
+    try {
+      await git(target, ["branch", branch, base]);
+    } catch (error) {
+      // Parallel cards race to create it: "already exists" means another card won, which is fine.
+      if (!/already exists/i.test(error instanceof Error ? error.message : String(error))) throw error;
+    }
     return headOf(target, `refs/heads/${branch}`);
   }
 }

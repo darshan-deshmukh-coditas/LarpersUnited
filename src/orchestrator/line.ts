@@ -209,6 +209,9 @@ export function defaultLine(store: RunStore, events: EventLog, config: Config): 
           limits: cfg.card,
           // Per-rung time share: a slow attempt ends and the ladder moves up (ceilings.ts).
           sessionTimeoutMs: attemptShare(cfg.card).minutes * 60_000,
+          // The 4-minute default stall cap clipped every session of the slow event model (~12-15 tokens/s):
+          // a card gets its whole per-attempt share before it counts as stalled.
+          stallMs: Math.max(4, attemptShare(cfg.card).minutes) * 60_000,
           // `.env` is parsed into config.env, not process.env: hand the keys to the OpenCode child.
           opencode: { env: openCodeEnv(config.env, getRouter().registry) },
         },
