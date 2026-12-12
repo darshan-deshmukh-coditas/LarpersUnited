@@ -14,12 +14,14 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { config, loadConfig, setConfig } from "../core/config.js";
 import { RunStore } from "../core/run-store.js";
 import type { RunContext } from "../core/station.js";
+import { postStatus, postTarget, type PostTarget } from "./post.js";
 import { renderStatus } from "./render.js";
 import { buildSnapshot, type SnapshotOptions } from "./snapshot.js";
 
 export const STATUS_FILE = "status.md";
 export const PID_FILE = "reporter.pid";
 export const DEFAULT_INTERVAL_SECONDS = 180;
+export const POSTS_LOG = "status-posts.jsonl";
 
 export interface TickOptions extends SnapshotOptions {
   now?: Date;
@@ -42,6 +44,52 @@ export interface ReporterOptions extends TickOptions {
   intervalMs?: number;
   print?: (text: string) => void;
   clock?: () => Date;
+  /** Also POST each block here (the organisers' central URL). */
+  post?: PostTarget;
+  fetch?: typeof fetch;
+}
+
+/**
+ * POST one block and append the attempt to `logs/status-posts.jsonl`. Never throws. The log keeps
+ * the time, the outcome and the six lines sent; the URL and token are never written.
+ */
+export async function sendStatus(
+  store: RunStore,
+  target: PostTarget,
+  text: string,
+  meta: { team: string; at: Date },
+  doFetch?: typeof fetch,
+): Promise<boolean> {
+  const at = meta.at.toISOString();
+  const result = await postStatus(target, text, { team: meta.team, runId: store.runId, at }, doFetch);
+  try {
+    store.writeLog(POSTS_LOG, `${JSON.stringify({ at, format: target.format, ...result })}\n`, {
+      append: true,
+    });
+  } catch {
+    // The trail is best effort; the post itself already happened.
+  }
+  if (!result.ok) process.stderr.write(`reporter: status post failed: ${result.error ?? "unknown"}\n`);
+  return result.ok;
+}
+
+/** One last block and post when the run ends, so the central URL sees the final state. */
+export async function finalReport(
+  target: string,
+  runId: string,
+  options: { team?: string; post?: PostTarget; fetch?: typeof fetch; now?: Date } = {},
+): Promise<void> {
+  const now = options.now ?? new Date();
+  const text = tick(target, runId, { now, ...(options.team === undefined ? {} : { team: options.team }) });
+  if (options.post) {
+    await sendStatus(
+      RunStore.open(target, runId),
+      options.post,
+      text,
+      { team: options.team ?? "LarpersUnited", at: now },
+      options.fetch,
+    );
+  }
 }
 
 /** Report now and then every interval until `stop()`. Errors in one tick are printed, not fatal. */
@@ -56,7 +104,18 @@ export function startReporter(
   store.writeLog(PID_FILE, `${String(process.pid)}\n`);
   const once = (): void => {
     try {
-      print(tick(target, runId, { ...options, now: clock() }));
+      const now = clock();
+      const text = tick(target, runId, { ...options, now });
+      print(text);
+      if (options.post) {
+        void sendStatus(
+          store,
+          options.post,
+          text,
+          { team: options.team ?? "LarpersUnited", at: now },
+          options.fetch,
+        );
+      }
     } catch (error) {
       process.stderr.write(`reporter: ${error instanceof Error ? error.message : String(error)}\n`);
     }
@@ -124,6 +183,12 @@ export function spawnReporter(
   return child.pid;
 }
 
+/** The central-URL target from `.env`, if one is set. */
+export function postOption(): { post?: PostTarget } {
+  const target = postTarget(config().env);
+  return target ? { post: target } : {};
+}
+
 function parseArgs(argv: readonly string[]): { target: string; runId: string; intervalSeconds?: number } {
   const positional: string[] = [];
   let intervalSeconds: number | undefined;
@@ -160,6 +225,7 @@ if (isEntryScript()) {
     const reporter = startReporter(args.target, args.runId, {
       intervalMs: (args.intervalSeconds ?? config().factory.dashboard.intervalSeconds) * 1000,
       team: config().factory.team,
+      ...postOption(),
     });
     const stop = (): void => {
       reporter.stop();

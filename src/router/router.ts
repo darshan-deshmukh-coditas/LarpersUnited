@@ -1,8 +1,18 @@
 /**
  * The model router (M02, spec §4): every model call in the factory goes through `Router.call`.
  *
- * pick -> send -> fall back on 429 / 5xx / timeout -> validate with Zod -> repair once on `fast` -> log.
- * It never sleeps: a model that fails is skipped and the next one in the pool is tried at once.
+ * pick -> send -> fall back on 429 / 5xx / timeout -> validate with Zod -> repair once on `fast` ->
+ * if still invalid, the next model -> log. It never sleeps: a model that fails is skipped and the
+ * next one in the pool is tried at once.
+ *
+ * Fast failover (hackathon: a dead model must not cost a minute per call):
+ * - a model that times out or answers 5xx is marked down for `downMs` (default 5 min); every call
+ *   skips it meanwhile, and uses it only when nothing else is left;
+ * - while another model is left to try, an attempt waits at most `failoverTimeoutMs` (default 45 s;
+ *   the slowest good call in the rehearsals took 59 s, most under 20 s); the last one gets the full
+ *   timeout;
+ * - output that is still invalid after the repair goes to the next model (up to
+ *   `schemaModels`, default 3); each bad reply is kept in `logs/bad-output/`.
  */
 import { z } from "zod";
 import type { StationName } from "../core/schemas.js";
@@ -75,10 +85,21 @@ export interface RouterOptions {
   fetch?: typeof fetch;
   /** How long a provider that answered 429 is left alone. Default 30 s. */
   rateCooldownMs?: number;
+  /** Per-attempt timeout while another model is left to try. Default 45 s. */
+  failoverTimeoutMs?: number;
+  /** How long a model that timed out or answered 5xx is skipped. Default 5 min. */
+  downMs?: number;
+  /** How many models may try to produce valid output for one call. Default 3. */
+  schemaModels?: number;
+  /** Time source (tests). */
+  now?: () => number;
 }
 
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_COOLDOWN_MS = 30_000;
+const DEFAULT_FAILOVER_TIMEOUT_MS = 45_000;
+const DEFAULT_DOWN_MS = 5 * 60_000;
+const DEFAULT_SCHEMA_MODELS = 3;
 const REPAIR_POOL = "fast";
 
 export class Router {
@@ -90,6 +111,12 @@ export class Router {
   private readonly fetchImpl: typeof fetch | undefined;
   private readonly cooldownMs: number;
   private readonly unhealthy = new Set<string>();
+  private readonly failoverTimeoutMs: number;
+  private readonly downMs: number;
+  private readonly schemaModels: number;
+  private readonly now: () => number;
+  /** Models skipped until a time (ms), after a timeout or a 5xx. */
+  private readonly downUntil = new Map<string, number>();
 
   constructor(options: RouterOptions) {
     this.registry = options.registry;
@@ -99,6 +126,16 @@ export class Router {
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.fetchImpl = options.fetch;
     this.cooldownMs = options.rateCooldownMs ?? DEFAULT_COOLDOWN_MS;
+    this.failoverTimeoutMs = options.failoverTimeoutMs ?? DEFAULT_FAILOVER_TIMEOUT_MS;
+    this.downMs = options.downMs ?? DEFAULT_DOWN_MS;
+    this.schemaModels = Math.max(1, options.schemaModels ?? DEFAULT_SCHEMA_MODELS);
+    this.now = options.now ?? Date.now;
+  }
+
+  /** Models marked down right now (timed out or answered 5xx recently). */
+  downModels(): string[] {
+    const now = this.now();
+    return [...this.downUntil].filter(([, until]) => until > now).map(([ref]) => ref);
   }
 
   /** The family of a model (`<id>@<provider>` or a bare id). */
@@ -138,46 +175,84 @@ export class Router {
   call(options: CallOptions & { schema?: undefined }): Promise<CallResult<string>>;
   call<T>(options: CallOptions & { schema: z.ZodType<T> }): Promise<CallResult<T>>;
   async call(options: CallOptions & { schema?: z.ZodType | undefined }): Promise<CallResult<unknown>> {
-    const first = await this.attempt(options);
-    if (!options.schema) return { ...first, output: first.content };
+    const schema = options.schema;
+    if (!schema) {
+      const only = await this.attempt(options);
+      return { ...only, output: only.content };
+    }
+    const badModels = new Set<string>();
+    let lastError: SchemaError | undefined;
+    for (let round = 0; round < this.schemaModels; round++) {
+      let first: CallResult<string> & { content: string };
+      try {
+        first = await this.attempt(options, badModels);
+      } catch (error) {
+        // No other model left: report the last invalid output rather than "no model".
+        if (lastError && error instanceof NoModelAvailable) throw lastError;
+        throw error;
+      }
+      const parsed = validate(first.content, schema);
+      if (parsed.ok) return { ...first, output: parsed.value };
 
-    const parsed = validate(first.content, options.schema);
-    if (parsed.ok) return { ...first, output: parsed.value };
-
-    this.log.event({
-      type: "model.schema_invalid",
-      station: options.station,
-      ...(options.cardId === undefined ? {} : { cardId: options.cardId }),
-      data: { model: first.model, issues: parsed.issues },
-    });
-    return this.repair(options, first, parsed.issues, options.schema);
+      this.log.raw?.(
+        `${new Date(this.now()).toISOString()}-${options.station}-${first.model}`,
+        first.content,
+      );
+      this.log.event({
+        type: "model.schema_invalid",
+        station: options.station,
+        ...(options.cardId === undefined ? {} : { cardId: options.cardId }),
+        data: { model: first.model, issues: parsed.issues },
+      });
+      try {
+        return await this.repair(options, first, parsed.issues, schema);
+      } catch (error) {
+        if (!(error instanceof SchemaError)) throw error;
+        lastError = error;
+        badModels.add(first.model);
+        if (round + 1 < this.schemaModels) {
+          this.emit(options, "model.next_after_invalid", { model: first.model, issues: parsed.issues });
+        }
+      }
+    }
+    throw lastError ?? new SchemaError("Output is invalid", "", []);
   }
 
   /** One model call with fallback: no validation. */
-  private async attempt(options: CallOptions): Promise<CallResult<string> & { content: string }> {
+  private async attempt(
+    options: CallOptions,
+    skip: ReadonlySet<string> = new Set(),
+  ): Promise<CallResult<string> & { content: string }> {
     const est = estimateTokens(options.messages);
     const needs = new Set<Cap>(options.needs ?? []);
     if (hasImages(options.messages)) needs.add("vision");
-    const tried = new Set<string>();
+    const tried = new Set<string>(skip);
     const failures: { model: string; reason: string }[] = [];
     let failedModel: ModelEntry | undefined;
     let failedReason = "";
+    const pickOptions = (exclude: ReadonlySet<string>): PickOptions => ({
+      ...(options.notFamily === undefined ? {} : { notFamily: options.notFamily }),
+      needs: [...needs],
+      estTokens: est,
+      exclude,
+    });
+    // Healthy models first; a model marked down only when nothing else is left.
+    const next = (exclude: ReadonlySet<string>): ModelEntry | null =>
+      this.pick(options.pool, pickOptions(new Set([...exclude, ...this.downModels()]))) ??
+      this.pick(options.pool, pickOptions(exclude));
 
     for (;;) {
-      const model = this.pick(options.pool, {
-        ...(options.notFamily === undefined ? {} : { notFamily: options.notFamily }),
-        needs: [...needs],
-        estTokens: est,
-        exclude: tried,
-      });
+      const model = next(tried);
       if (!model) throw new NoModelAvailable(options.pool, failures);
       if (failedModel) {
         this.emit(options, "model.fallback", { from: failedModel.ref, to: model.ref, reason: failedReason });
       }
       tried.add(model.ref);
+      const fullTimeout = options.timeoutMs ?? this.timeoutMs;
+      const timeoutMs = next(tried) ? Math.min(fullTimeout, this.failoverTimeoutMs) : fullTimeout;
 
       try {
-        const sent = await this.send(model, options);
+        const sent = await this.send(model, { ...options, timeoutMs });
         return {
           output: sent.result.content,
           content: sent.result.content,
@@ -191,6 +266,14 @@ export class Router {
         if (error.kind === "rate") {
           this.budgets.cooldown(model.provider, this.cooldownMs);
           this.emit(options, "model.429", { model: model.ref, provider: model.provider });
+        }
+        if (error.kind === "timeout" || error.kind === "server") {
+          this.downUntil.set(model.ref, this.now() + this.downMs);
+          this.emit(options, "model.down", {
+            model: model.ref,
+            reason: error.kind,
+            minutes: Math.round(this.downMs / 60_000),
+          });
         }
         failures.push({ model: model.ref, reason: `${error.kind}: ${error.message}` });
         failedModel = model;

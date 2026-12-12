@@ -107,7 +107,8 @@ describe("Lighthouse (M04.T10, cut-5)", () => {
   }, 120_000);
 
   it("fails the 2.5 s budget on a page with a 3 s blocking script", async () => {
-    const lcp = await measureLcp(`${site.url}/blocking.html`);
+    // Real timings: Lighthouse's default simulation sometimes leaves the 3 s script out on CI runners.
+    const lcp = await measureLcp(`${site.url}/blocking.html`, { throttling: "provided" });
     expect(lcp).toBeGreaterThan(2500);
     expect(lcpFindings("/blocking.html", lcp, DEFAULT_BUDGETS).map((f) => f.rule)).toEqual([
       "lcp-over-budget",

@@ -37,6 +37,8 @@ export interface RouterEvent {
 export interface RouterLog {
   call(record: UsageRecord): void;
   event(event: RouterEvent): void;
+  /** Keep a model's raw reply that failed validation (for the trail). Optional. */
+  raw?(name: string, text: string): void;
 }
 
 export interface UsageTotals {
@@ -87,6 +89,10 @@ export class UsageLog implements RouterLog {
       type: event.type,
       data: event.data ?? null,
     });
+  }
+
+  raw(name: string, text: string): void {
+    this.store.writeLog(`bad-output/${name.replace(/[^A-Za-z0-9._-]+/g, "_")}.txt`, text);
   }
 
   /** Totals for this run, overall and by model and by station. */
