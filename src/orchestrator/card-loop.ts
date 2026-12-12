@@ -219,6 +219,8 @@ export async function runCard(ctx: CardLoopContext, original: Card): Promise<Car
   let model: ModelEntry | undefined;
   const state = newLadderState(now());
   const history: AttemptRecord[] = [];
+  /** The last failed attempt, so a parked card's question says what actually broke. */
+  let lastFailure: { attempt: number; model: string; gate: string; log: string; failedTests: readonly string[] } | undefined;
   const notes: string[] = [];
   let attemptNo = 0;
   let worktree: Worktree | undefined;
@@ -252,7 +254,8 @@ export async function runCard(ctx: CardLoopContext, original: Card): Promise<Car
       },
     }));
   };
-  const park = async (reason: string, split?: Card[]): Promise<CardOutcome> => {
+  const park = async (rawReason: string, split?: Card[]): Promise<CardOutcome> => {
+    const reason = lastFailure ? `${rawReason}. ${describeFailure(lastFailure, history.length)}` : rawReason;
     setCard({ status: "parked", parkedReason: reason, attempts: state.attempts });
     emit("parked", { reason, rung: 5, attempts: state.attempts });
     if (worktree) await removeWorktree(worktree);
@@ -421,6 +424,13 @@ export async function runCard(ctx: CardLoopContext, original: Card): Promise<Car
         tried: failure.tried,
       });
       notes.push(note.text);
+      lastFailure = {
+        attempt: attemptNo,
+        model: model.ref,
+        gate: failure.gate,
+        log: failure.log,
+        failedTests: failure.failedTests,
+      };
       emit("note", { attempt: attemptNo, gate: failure.gate, file: note.file });
 
       history.push({
@@ -451,6 +461,19 @@ export async function runCard(ctx: CardLoopContext, original: Card): Promise<Car
   } finally {
     if (worktree) await removeWorktree(worktree).catch(() => undefined);
   }
+}
+
+/** One readable paragraph about a card's last failed attempt (for the parked question). */
+export function describeFailure(
+  last: { attempt: number; model: string; gate: string; log: string; failedTests: readonly string[] },
+  attempts: number,
+): string {
+  const log = last.log.replace(/\s+/g, " ").trim();
+  const clipped = log.length > 600 ? `${log.slice(0, 600)}…` : log;
+  const tests = last.failedTests.length
+    ? ` Failing tests: ${last.failedTests.slice(0, 5).join("; ")}${last.failedTests.length > 5 ? ` (+${String(last.failedTests.length - 5)} more)` : ""}.`
+    : "";
+  return `${String(attempts)} attempt(s) failed; the last one (attempt ${String(last.attempt)}, ${last.model}) failed at "${last.gate}".${tests} Error: ${clipped}`;
 }
 
 function coderFailure(step: Extract<CoderStepResult, { ok: false }>): Failure {

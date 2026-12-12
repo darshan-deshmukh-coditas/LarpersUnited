@@ -82,6 +82,9 @@ export const ENV_VARS = [
   "FACTORY_MAIN_PUSH_MINUTES",
   // New GitHub issues become tasks of the live run. src/github/issues.ts
   "FACTORY_GITHUB_ISSUES",
+  // Card queue: build independent cards at once (the DAG in queue.ts). Overrides factory.config.yaml.
+  "FACTORY_PARALLEL",
+  "FACTORY_CONCURRENCY",
   "FACTORY_ISSUES_SINCE",
   "FACTORY_ISSUES_POLL_SECONDS",
 ] as const;
@@ -289,6 +292,11 @@ export function loadConfig(options: LoadOptions = {}): Config {
   }
 
   const factory = parseFactoryConfig(configFile);
+  // .env wins over factory.config.yaml for the card queue: FACTORY_PARALLEL=on|off, FACTORY_CONCURRENCY=n.
+  const parallelFlag = env.FACTORY_PARALLEL?.trim().toLowerCase();
+  if (parallelFlag) factory.queue.parallel = ["on", "1", "true", "yes"].includes(parallelFlag);
+  const concurrency = Number(env.FACTORY_CONCURRENCY);
+  if (Number.isInteger(concurrency) && concurrency > 0) factory.queue.concurrency = concurrency;
   const secrets = [...new Set([...Object.values(fileValues), ...Object.values(env)])].filter(
     (value): value is string => typeof value === "string" && value !== "",
   );

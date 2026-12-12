@@ -40,7 +40,9 @@ reviewers:
 dashboard:
   enabled: true # cut-3
 queue:
-  parallel: false # cut-4: one card at a time until the rehearsal proves parallel safe
+  # Independent cards (dependsOn met, allowedFiles disjoint) build at once; merges stay one at a time.
+  # FACTORY_PARALLEL=off / FACTORY_CONCURRENCY=n in .env override these.
+  parallel: true
   concurrency: 2
   answerWaitMinutes: 60
 # Unattended runs: a question waits autoAnswerSeconds for a human, then takes its default answer and the
