@@ -229,3 +229,13 @@ Gaurav asked not to run the rehearsal again for now; the work moved to the dashb
   - `src/orchestrator/card-loop.test.ts` (M03.T20) allowed `update-ref` only in `git.ts`. `src/github/main.ts` (after push to main) and `src/github/repo.ts` (fast-forward sync) also move the local base branch, never the run branch. Both are now allowed.
 - **After merging main (`3840387`)** two more tests were stale. `src/agents/spec.test.ts` M07.T03 now expects repair in code (`repairCriteria`) instead of a block; a new case checks that it still blocks when the problem has no sentence to copy. `src/core/config.test.ts` `secretValues` now expects only secret-named values, not usernames or settings (`isSecretName`).
 - **Fix:** `prettier --write`, `eslint --fix`, then hand fixes for the remaining lint errors. Typecheck, lint and format are all clean locally.
+
+
+## 2026-12-12 ~14:20 IST: run 20261212-074840-550b9e, C-01 coder still writing into the factory repo
+
+- **Seen:** after `e1afa84` moved card worktrees to `Desktop/factory-worktrees/<runId>/<cardId>`, the resumed attempt (OpenCode pid started 14:11) still wrote `server/app.ts`, `server/app.test.ts` and `src/ItemsPage.tsx` into the factory repo root. The worktree stayed clean.
+- **Cause:** `opencode run` takes its project dir from `process.env.PWD ?? process.cwd()`. The factory, started from Git Bash, passes `PWD=<factory repo>` to the child, so `cwd` was ignored.
+- **Fix `13a2dbb`:** `runOpenCode` sets `PWD` to the worktree in the child env.
+- **Also seen:** attempt 2 of the previous resume exited 1 (status "server") after writing files; the card loop threw the diff away without gating it.
+- **Fix `09a326f`:** a session cut short (timeout or non-zero exit) that wrote code now goes through the gates. Green gates continue to review and land. If the gates fail, the code is kept for the next attempt, unless the landing itself failed.
+- **To do:** restart the run to load the new `dist`, then delete the stray untracked `server/` and `src/ItemsPage.tsx` in the factory repo root (never commit them).
