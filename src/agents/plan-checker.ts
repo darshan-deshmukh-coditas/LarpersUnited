@@ -296,6 +296,18 @@ export function repairPlan(cards: readonly Card[], spec: SpecDoc): Card[] {
     if (criteria.length === 0 && fallback !== undefined) criteria = [fallback];
     return { ...card, criteria, dependsOn: card.dependsOn.filter((d) => ids.has(d) && d !== card.id) };
   });
+  // A criterion no card covers goes to the card whose files best match it (server/API words -> a server
+  // card, page/UI words -> a frontend card), else the first non-setup card.
+  for (const ac of spec.criteria) {
+    if (out.some((c) => c.kind !== "setup" && c.criteria.includes(ac.id))) continue;
+    const ui = /\b(page|show|screen|ui|button|list|display|form)\b/i.test(ac.text);
+    const pick = out.findIndex(
+      (c) => c.kind !== "setup" && c.allowedFiles.some((f) => (ui ? isFrontendFile(f) : !isFrontendFile(f))),
+    );
+    const at = pick >= 0 ? pick : out.findIndex((c) => c.kind !== "setup");
+    const card = at >= 0 ? out[at] : undefined;
+    if (card) out[at] = { ...card, criteria: [...card.criteria, ac.id] };
+  }
   if (findCycle(out)) return out;
   for (let i = 0; i < out.length; i++) {
     for (let j = i + 1; j < out.length; j++) {
