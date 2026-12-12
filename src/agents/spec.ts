@@ -20,6 +20,7 @@ import {
   normaliseText,
   problemSentences,
   renderSpecMd,
+  repairCriteria,
   SpecDocSchema,
   uncoveredSentences,
   type Criterion,
@@ -295,6 +296,14 @@ export function createSpecStation(deps: SpecStationDeps): Station {
             judged = await judgeSpec(agent, problem, [first.draft, second.draft], repoSummary, problems);
             problems = specProblems(problem, judged.spec);
           }
+          if (problems.length > 0) {
+            // Still paraphrased after the re-ask: repair in code (exact problem words), not another model call.
+            judged = {
+              ...judged,
+              spec: { ...judged.spec, criteria: repairCriteria(problem, judged.spec.criteria) },
+            };
+            problems = specProblems(problem, judged.spec);
+          }
           if (problems.length > 0)
             return blocked(`The merged spec still has problems: ${problems.join(" ")}`);
           ({ spec, disagreements } = judged);
@@ -303,6 +312,9 @@ export function createSpecStation(deps: SpecStationDeps): Station {
           const problems = specProblems(problem, spec);
           if (problems.length > 0) {
             spec = (await draftSpec(agent, problem, repoSummary, { standardsIndex, problems })).draft;
+            if (specProblems(problem, spec).length > 0) {
+              spec = { ...spec, criteria: repairCriteria(problem, spec.criteria) };
+            }
             const left = specProblems(problem, spec);
             if (left.length > 0) return blocked(`The spec still has problems: ${left.join(" ")}`);
           }

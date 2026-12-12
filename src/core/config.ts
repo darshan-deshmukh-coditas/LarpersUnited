@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
+import { isSecretName } from "../telemetry/redact.js";
 
 /** Absolute path of the factory repo (works from `src/` and from the built `dist/`). */
 export const FACTORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -87,6 +88,7 @@ export const ENV_VARS = [
   "FACTORY_CONCURRENCY",
   "FACTORY_CALL_TIMEOUT_SECONDS",
   "FACTORY_CARD_MINUTES",
+  "FACTORY_AUTO_RETRY",
   "FACTORY_ISSUES_SINCE",
   "FACTORY_ISSUES_POLL_SECONDS",
 ] as const;
@@ -305,9 +307,15 @@ export function loadConfig(options: LoadOptions = {}): Config {
   if (Number.isFinite(callTimeout) && callTimeout > 0) factory.models.callTimeoutSeconds = callTimeout;
   const cardMinutes = Number(env.FACTORY_CARD_MINUTES);
   if (Number.isFinite(cardMinutes) && cardMinutes > 0) factory.card.maxMinutes = cardMinutes;
-  const secrets = [...new Set([...Object.values(fileValues), ...Object.values(env)])].filter(
-    (value): value is string => typeof value === "string" && value !== "",
-  );
+  // Only secret-looking names (keys, tokens, passwords, URLs): masking settings hid the model from the judges, and
+  // masking short values like "true" would corrupt prompts and state.json.
+  const secrets = [
+    ...new Set(
+      [...Object.entries(fileValues), ...Object.entries(env)]
+        .filter(([name]) => isSecretName(name))
+        .map(([, value]) => value),
+    ),
+  ].filter((value): value is string => typeof value === "string" && value !== "");
 
   return { env, factory, secretValues: () => [...secrets] };
 }

@@ -258,3 +258,41 @@ export function uncoveredSentences(problem: string, criteria: readonly Criterion
     .filter((entry) => entry.criteria.length === 0)
     .map((entry) => entry.sentence);
 }
+
+const words = (text: string): string[] => text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+
+/**
+ * Plain-code repair, used when a model still paraphrases after its re-ask: a criterion that is not a
+ * verbatim copy becomes the exact problem text it most overlaps with (case-insensitive substring first,
+ * else the problem sentence sharing the most words), and every problem sentence left uncovered gets a
+ * new criterion with its exact words. Ids are kept, so other parts of the spec still point at them.
+ */
+export function repairCriteria(problem: string, criteria: readonly Criterion[]): Criterion[] {
+  const haystack = normaliseText(problem);
+  const lower = haystack.toLowerCase();
+  const sentences = problemSentences(problem);
+  const bad = new Set(checkVerbatim(problem, criteria));
+  const fixed = criteria.map((c) => {
+    if (!bad.has(c.id)) return c;
+    const needle = normaliseText(c.text).replace(/^["'“]+|["'”.]+$/g, "");
+    const at = needle.length > 0 ? lower.indexOf(needle.toLowerCase()) : -1;
+    if (at >= 0) return { ...c, text: haystack.slice(at, at + needle.length) };
+    const mine = new Set(words(c.text));
+    let best = sentences[0];
+    let bestScore = -1;
+    for (const s of sentences) {
+      const score = words(s.text).filter((w) => mine.has(w)).length;
+      if (score > bestScore) {
+        best = s;
+        bestScore = score;
+      }
+    }
+    return best ? { ...c, text: best.text } : c;
+  });
+  let next = fixed.reduce((max, c) => Math.max(max, Number(c.id.slice(3)) || 0), 0);
+  for (const sentence of uncoveredSentences(problem, fixed)) {
+    next += 1;
+    fixed.push({ id: `AC-${String(next)}`, text: sentence });
+  }
+  return fixed;
+}

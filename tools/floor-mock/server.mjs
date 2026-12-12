@@ -21,7 +21,7 @@
  * No dependencies: plain Node 22.
  */
 import { createServer } from "node:http";
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -110,6 +110,28 @@ const c = {
   dim: "\x1b[2m",
   off: "\x1b[0m",
 };
+
+/** On restart, reload what was received (so the page keeps its history). Call after the lists exist. */
+function reload() {
+  for (const [file, list] of [
+    ["events.jsonl", events],
+    ["logs.jsonl", logs],
+    ["watchdog.jsonl", checks],
+  ]) {
+    const full = path.join(OUT, file);
+    if (!existsSync(full)) continue;
+    for (const line of readFileSync(full, "utf8").split("\n").slice(-MAX)) {
+      if (!line.trim()) continue;
+      try {
+        const item = JSON.parse(line);
+        push(list, item);
+        if (list === events && item.code === 202 && item.body) apply(item.body);
+      } catch {
+        /* skip a torn line */
+      }
+    }
+  }
+}
 
 function validate(body) {
   const problems = [];
@@ -330,6 +352,7 @@ const server = createServer((req, res) => {
 
 setInterval(() => broadcast("tick", { now: Date.now() }), 5_000);
 
+reload();
 server.listen(PORT, "127.0.0.1", () => {
   console.log(`Factory Floor mock on http://127.0.0.1:${PORT}`);
   console.log(`  FACTORY_FLOOR_URL=http://127.0.0.1:${PORT}/v1/events`);
@@ -382,8 +405,8 @@ const PAGE = /* html */ `<!doctype html>
 </header>
 <main>
   <div class="split">
-    <div class="panel" style="flex:0 0 auto"><h2>Your tile</h2><div id="tile"></div></div>
-    <div class="panel"><h2>Watchdog checks (every 2 min) <span id="wd-count"></span></h2><div class="scroll" id="checks"></div></div>
+    <div class="panel" style="flex:0 1 auto; max-height:58%"><h2>Your tile</h2><div class="scroll" id="tile"></div></div>
+    <div class="panel" style="min-height:240px"><h2>Watchdog checks (every 30 s) <span id="wd-count"></span></h2><div class="scroll" id="checks"></div></div>
   </div>
   <div class="panel"><h2>Heartbeats to the judges (/v1/events) <span id="ev-count"></span></h2><div class="scroll" id="events"></div></div>
   <div class="panel"><h2>Verbose logs (/logs) <input id="filter" placeholder="filter: kind, text…"></h2><div class="scroll" id="logs"></div></div>

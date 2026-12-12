@@ -2,9 +2,9 @@
 /**
  * The heartbeat watchdog: its own process, apart from the reporter that sends the heartbeats.
  *
- * `node dist/status/watchdog.js <target> <runId>`. Every `FACTORY_WATCHDOG_SECONDS` (default 120) it
+ * `node dist/status/watchdog.js <target> <runId>`. Every `FACTORY_WATCHDOG_SECONDS` (default 30) it
  * reads `<run>/logs/floor-last.json` (written by every successful Factory Floor post). If the last
- * success is older than `FACTORY_WATCHDOG_STALE_SECONDS` (default 150, under the 3-minute STALLED
+ * success is older than `FACTORY_WATCHDOG_STALE_SECONDS` (default 90, under the 3-minute STALLED
  * line), it:
  *   1. sends a heartbeat itself (by: "watchdog"), and
  *   2. restarts the reporter if its process is gone.
@@ -53,7 +53,16 @@ export async function checkOnce(
   runId: string,
   options: WatchdogOptions,
 ): Promise<WatchdogCheck> {
-  const store = RunStore.open(target, runId);
+  let store: RunStore;
+  try {
+    store = RunStore.open(target, runId);
+  } catch (error) {
+    const at = (options.now?.() ?? new Date()).toISOString();
+    process.stderr.write(
+      `watchdog: cannot open run: ${error instanceof Error ? error.message : String(error)}\n`,
+    );
+    return { at, runId, healthy: false, reporterAlive: false, actions: ["could not open the run"] };
+  }
   const now = options.now?.() ?? new Date();
   const last = lastFloorOk(store);
   const ageMs = last ? now.getTime() - last.at.getTime() : undefined;
@@ -139,6 +148,13 @@ function isEntryScript(): boolean {
 }
 
 if (isEntryScript()) {
+  // A detached reporting process must never die on a stray error: log it and keep going.
+  process.on("unhandledRejection", (error) => {
+    process.stderr.write(`watchdog: unhandled: ${error instanceof Error ? error.message : String(error)}\n`);
+  });
+  process.on("uncaughtException", (error) => {
+    process.stderr.write(`watchdog: uncaught: ${error.message}\n`);
+  });
   const [target, runId] = process.argv.slice(2);
   if (target === undefined || runId === undefined) {
     process.stderr.write("usage: watchdog <target> <runId>\n");
@@ -153,8 +169,8 @@ if (isEntryScript()) {
   }
   const store = RunStore.open(target, runId);
   store.writeLog(WATCHDOG_PID_FILE, `${String(process.pid)}\n`);
-  const everyMs = Math.max(30, Number(env["FACTORY_WATCHDOG_SECONDS"] ?? 120) || 120) * 1000;
-  const staleMs = Math.max(30, Number(env["FACTORY_WATCHDOG_STALE_SECONDS"] ?? 150) || 150) * 1000;
+  const everyMs = Math.max(30, Number(env["FACTORY_WATCHDOG_SECONDS"] ?? 30) || 30) * 1000;
+  const staleMs = Math.max(30, Number(env["FACTORY_WATCHDOG_STALE_SECONDS"] ?? 90) || 90) * 1000;
   const postUrl = env["FACTORY_WATCHDOG_POST_URL"]?.trim();
   const run = async (): Promise<void> => {
     const check = await checkOnce(target, runId, {
