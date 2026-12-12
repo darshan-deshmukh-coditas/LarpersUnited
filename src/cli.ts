@@ -216,6 +216,23 @@ async function drive(
       { store, events, config: config(), clock: systemClock },
       stations(store, events),
     );
+    // A stop that is not waiting for a person (a check gave up, a model hiccup) retries on its own:
+    // FACTORY_AUTO_RETRY times (default 2), from the station that stopped.
+    const retries = Math.max(0, Number(runEnv["FACTORY_AUTO_RETRY"] ?? 2) || 0);
+    for (let retry = 1; retry <= retries && result.status === "failed"; retry++) {
+      const waiting = store.loadState().questions.some((q) => q.answer === undefined);
+      if (waiting) break;
+      events.append({
+        runId: store.runId,
+        station: result.station,
+        type: "run.retry",
+        data: { retry, note: result.note ?? "" },
+      });
+      result = await runPipeline(
+        { store, events, config: config(), clock: systemClock },
+        stations(store, events),
+      );
+    }
     if (result.status === "failed") await deps.report?.(store).catch(() => undefined);
     // GitHub: push factory/<runId> and open/update its PR (ready when done, a draft "partial" one otherwise).
     await publishRun({ store, events }, { final: result.status === "done", env: runEnv }).catch(() => undefined);

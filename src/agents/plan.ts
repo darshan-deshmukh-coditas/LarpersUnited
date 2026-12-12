@@ -14,7 +14,7 @@ import { CardSchema, type Card } from "../core/schemas.js";
 import { resolveServices, type Services } from "../core/services.js";
 import type { RunContext, Station, StationResult } from "../core/station.js";
 import { NoModelAvailable, SchemaError } from "../router/router.js";
-import { checkPlan, planChecker, isFrontendCard, type CheckOptions } from "./plan-checker.js";
+import { checkPlan, planChecker, isFrontendCard, repairPlan, type CheckOptions } from "./plan-checker.js";
 import { hardProblems, problemLines, softProblems, type PlanProblem } from "./plan-types.js";
 import { loadPrompt, section } from "./prompts.js";
 import { fileLayer, repoView, renderRepoView, type RepoView } from "./repo-view.js";
@@ -457,7 +457,27 @@ export function createPlanStation(deps: PlanStationDeps): Station {
         }
         // Every problem goes back to the planner as a hint, but when the re-plans are used up only the hard
         // ones block the run; style problems become warnings (see SOFT_PROBLEM_KINDS).
-        const hard = hardProblems(problems);
+        let hard = hardProblems(problems);
+        if (hard.length > 0) {
+          // Rules can fix overlaps (serialise the cards) and unknown ids (drop them): repair in code, no
+          // extra model call, and keep only what the repair could not fix.
+          const repaired = repairPlan(cards, spec);
+          const recheck = checkPlan(repaired, spec, {
+            ...checkOptions,
+            setupNeeded: wantsSetup({ services, sunset }) && repaired.some(isFrontendCard),
+          });
+          if (hardProblems(recheck).length < hard.length) {
+            cards = repaired;
+            problems = recheck;
+            hard = hardProblems(recheck);
+            ctx.events.append({
+              runId: ctx.store.runId,
+              station: "plan",
+              type: "plan.repaired",
+              data: { left: problemLines(hard) },
+            });
+          }
+        }
         if (hard.length > 0) {
           const replans = attempts - 1;
           return blocked(

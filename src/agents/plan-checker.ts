@@ -278,3 +278,33 @@ export async function planChecker(
   }
   return { ok: semantic.length === 0, problems: semantic };
 }
+
+/**
+ * Plain-code repair, used when re-plans still leave problems a rule can fix:
+ * - unknown criteria and unknown dependsOn ids are dropped (a card left with no criterion keeps the
+ *   spec's first one, so the schema still holds);
+ * - two cards that could run in parallel but share a file are serialised: the later card (in plan
+ *   order) depends on the earlier one. An edge is only added when neither card already reaches the
+ *   other, so no cycle can appear.
+ */
+export function repairPlan(cards: readonly Card[], spec: SpecDoc): Card[] {
+  const known = new Set(spec.criteria.map((c) => c.id));
+  const fallback = spec.criteria[0]?.id;
+  const ids = new Set(cards.map((c) => c.id));
+  const out: Card[] = cards.map((card) => {
+    let criteria = card.criteria.filter((c) => known.has(c));
+    if (criteria.length === 0 && fallback !== undefined) criteria = [fallback];
+    return { ...card, criteria, dependsOn: card.dependsOn.filter((d) => ids.has(d) && d !== card.id) };
+  });
+  if (findCycle(out)) return out;
+  for (let i = 0; i < out.length; i++) {
+    for (let j = i + 1; j < out.length; j++) {
+      const a = out[i] as Card;
+      const b = out[j] as Card;
+      if (sharedFile(a, b) === undefined) continue;
+      if (dependsPath(out, a.id, b.id) || dependsPath(out, b.id, a.id)) continue;
+      out[j] = { ...b, dependsOn: [...b.dependsOn, a.id] };
+    }
+  }
+  return out;
+}
