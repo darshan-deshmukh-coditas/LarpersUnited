@@ -446,6 +446,9 @@ export function createPlanStation(deps: PlanStationDeps): Station {
           problems = [...planned.problems, ...checked.problems];
           // Only style (soft) problems left: accept the plan now; a re-plan is another slow model call.
           if (hardProblems(problems).length === 0) break;
+          // A few hard problems left: plan repair fixes them in code (drop made-up criteria and ids, attach
+          // uncovered criteria, serialise overlaps); a re-plan is another slow model call. Speed first.
+          if (hardProblems(problems).length <= Math.max(0, Number(process.env["FACTORY_PLAN_REPAIR_MAX"] ?? 3) || 0)) break;
           ctx.events.append({
             runId: ctx.store.runId,
             station: "plan",
