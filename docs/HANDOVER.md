@@ -1,5 +1,17 @@
 # Factory handover
 
+## December 12 (later): production wiring finished
+
+Branch `finish-wiring` (one commit on top of `283eea3`; nothing pushed). The three wiring gaps from the update below are closed:
+
+- **Login tests run in integration.** `src/orchestrator/login.ts` + `integration.ts`: when the sealed vault holds M05's login file, the station picks the app's port first, starts the Potato **stub** on it, starts the app copy with the stub's `POTATO_*` env (`startApp` now takes `env`), runs the 7 tests and turns each failure into a `login` failure (test number, rule, expected/observed, never test source) that becomes a fix card. Sign-in routes come from SPEC.md's `loginRoutes`; the protected page/API default to `/dashboard` and `/api/me` because the spec has no field for them. If the app cannot start the tests are skipped with an `integration.note` event, as for the UI tests.
+- **Per-card gate results reach the merge gate.** `recordGateRun` (`src/release/checks.ts`) writes every gate that let a card land into `state.gates` (with the test count for `run-checks`). The merge gate now requires every registered gate for the services that are on, plus `integration` and `acceptance` (`line.ts`).
+- **The UI reviewer gets its evidence.** `src/orchestrator/ui-review.ts`: for a card that touches a page/form/table/overlay, the app starts from the card's worktree in dev mode, the harness takes screenshots at 375 and 1440 px and runs axe (and Sunset's screen checks when Sunset is on), and the vision model reviews them. `reviewCard`'s `gates` and `ui` deps now receive the worktree context. Capture is skipped with a `review.ui_skipped` event when the app, the browser or a vision model is unavailable: the UI review is a cut-2 extra and never costs a card an attempt. Only page `/` is captured.
+- **Email sign-in next to SSO** in the `login-good` fixture (opt-in `emailLogin` option; `EMAIL_LOGIN_USER` / `EMAIL_LOGIN_PASSWORD` env in `server.js`): scrypt-hashed passwords, signed HttpOnly session cookie, one generic error, 5 failures lock an email for 15 minutes. Without the option the app is SSO only and the 7 login tests are unchanged. It is **not** wired into the planner or the rule cards (generated apps still get Potato SSO only).
+- **Dashboard redesign** (`dashboard/`): Coditas brand palette, Urbanist + Inter bundled via `@fontsource-variable`, light and dark, responsive to 375 px. Behaviour and test ids are unchanged. ESLint ignores `dashboard/` (pre-existing).
+- **Config for a machine with only free model keys:** `services.sunset` is `auto` (was `on`, which stops preflight without registry credentials); the `fast` and `vision` pools got extra fallbacks (`models.yaml`), because the free tiers answer 503/429/timeouts intermittently and a pool with one model fails the probe.
+- A `.env` template exists locally (git-ignored). Potato and Sunset values are blank, so both services are off.
+
 ## December 12 update
 
 PRs #17 and #18 are on `main` at `7a7655f`. The dashboard command and Stop button, slow test project, and fixture cache changes are already on that branch. The local work below builds on that commit.

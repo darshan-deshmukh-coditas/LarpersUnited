@@ -27,7 +27,8 @@ import {
   type PotatoStubSettings,
 } from "../release/index.js";
 import { Budgets } from "../router/budgets.js";
-import { loadModels } from "../router/models.js";
+import { loadModels, type ModelRegistry } from "../router/models.js";
+import { OPENCODE_CONFIG_ENV, openCodeConfig } from "../router/opencode-config.js";
 import { Router } from "../router/router.js";
 import { UsageLog } from "../router/usage.js";
 import type { EventLog } from "../status/events.js";
@@ -41,17 +42,29 @@ import { createPreflightStation } from "./preflight.js";
 import { buildStationList, type LineStation } from "./stations.js";
 
 /** Provider keys for the OpenCode coder. OpenCode reads z.ai's key as `ZHIPU_API_KEY`. */
-export function openCodeEnv(env: Config["env"]): Record<string, string | undefined> {
+export function openCodeEnv(
+  env: Config["env"],
+  registry?: ModelRegistry,
+): Record<string, string | undefined> {
   const out: Record<string, string | undefined> = { ...(env as Record<string, string | undefined>) };
   if (out["ZHIPU_API_KEY"] === undefined && out["ZAI_API_KEY"] !== undefined)
     out["ZHIPU_API_KEY"] = out["ZAI_API_KEY"];
+  // OpenCode only knows its own Zen provider: declare the keyed NVIDIA/Groq/z.ai coder models inline.
+  const config = registry === undefined ? undefined : openCodeConfig(registry, out);
+  if (config !== undefined) out[OPENCODE_CONFIG_ENV] = config;
   return out;
 }
 
 export function makeRouter(store: RunStore, events: EventLog, config: Config): Router {
   const registry = loadModels();
   const budgets = new Budgets(new Map([...registry.providers].map(([name, p]) => [name, p])));
-  return new Router({ registry, budgets, log: new UsageLog(store, events), env: config.env });
+  return new Router({
+    registry,
+    budgets,
+    log: new UsageLog(store, events),
+    env: config.env,
+    timeoutMs: config.factory.models.callTimeoutSeconds * 1000,
+  });
 }
 
 /**
@@ -164,7 +177,7 @@ export function defaultLine(store: RunStore, events: EventLog, config: Config): 
           // Per-rung time share: a slow attempt ends and the ladder moves up (ceilings.ts).
           sessionTimeoutMs: attemptShare(cfg.card).minutes * 60_000,
           // `.env` is parsed into config.env, not process.env: hand the keys to the OpenCode child.
-          opencode: { env: openCodeEnv(config.env) },
+          opencode: { env: openCodeEnv(config.env, getRouter().registry) },
         },
         card,
       ),

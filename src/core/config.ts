@@ -71,6 +71,13 @@ export const FactoryConfigSchema = z.strictObject({
       maxAttempts: z.number().int().positive().default(5),
     })
     .prefault({}),
+  /** Model calls. Free-tier models can take minutes to write a whole test file, so the wait is a setting. */
+  models: z
+    .strictObject({
+      /** Seconds one model call may take before the router tries the next model. */
+      callTimeoutSeconds: z.number().positive().default(60),
+    })
+    .prefault({}),
   spec: z.strictObject({ council: z.boolean().default(true) }).prefault({}),
   reviewers: z
     .strictObject({ ui: z.strictObject({ enabled: z.boolean().default(true) }).prefault({}) })

@@ -58,6 +58,11 @@ const ProviderSchema = z.strictObject({
   baseUrl: z.url(),
   /** The provider's id in OpenCode, when it differs from the name here (`opencode-zen` is `opencode`). */
   opencode: z.string().min(1).optional(),
+  /**
+   * Its `-free` models work through the OpenCode CLI with no key (OpenCode Zen). Such a provider counts as
+   * keyed without one; its models are not probed over HTTP, which refuses anonymous callers.
+   */
+  anonymous: z.boolean().optional(),
   keyEnv: z.enum(ENV_VARS),
   rpm: positiveInt,
   rpd: positiveInt,

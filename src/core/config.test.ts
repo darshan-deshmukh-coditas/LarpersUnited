@@ -92,6 +92,15 @@ describe("factory config", () => {
     expect(config.factory.queue.concurrency).toBeGreaterThanOrEqual(1);
   });
 
+  it("waits 60 s for a model call by default and takes the limit from the YAML", async () => {
+    expect(
+      loadConfig({ envFile, configFile: missingConfig(), env: {} }).factory.models.callTimeoutSeconds,
+    ).toBe(60);
+    const file = path.join(dir, "timeout.config.yaml");
+    await fs.writeFile(file, "models:\n  callTimeoutSeconds: 240\n");
+    expect(loadConfig({ envFile, configFile: file, env: {} }).factory.models.callTimeoutSeconds).toBe(240);
+  });
+
   it("reads overrides from YAML and keeps the other defaults", async () => {
     const file = path.join(dir, "factory.config.yaml");
     await fs.writeFile(file, "card:\n  maxAttempts: 3\nspec:\n  council: false\n");

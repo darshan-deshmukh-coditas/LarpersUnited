@@ -23,6 +23,8 @@ describe("pick", () => {
     spendAll("nvidia");
     expect(pick(registry, budgets, "think-M")?.ref).toBe("gemini-3.8-flash@google");
     spendAll("google");
+    expect(pick(registry, budgets, "think-M")?.ref).toBe("nvidia/nemotron-3-ultra-550b-a55b:free@openrouter");
+    spendAll("openrouter");
     expect(pick(registry, budgets, "think-M")).toBeNull();
   });
 
@@ -32,7 +34,16 @@ describe("pick", () => {
     expect(pick(registry, budgets, "think-M", { notFamily: ["kimi", "glm"] })?.ref).toBe(
       "gemini-3.8-flash@google",
     );
+    // the author's fallbacks, in order, none from a banned family; null once every other provider is spent
     spendAll("google");
+    expect(pick(registry, budgets, "think-M", { notFamily: ["kimi", "glm"] })?.ref).toBe(
+      "mistralai/mistral-large-4-1t-a52b@nvidia",
+    );
+    spendAll("nvidia");
+    expect(pick(registry, budgets, "think-M", { notFamily: ["kimi", "glm"] })?.ref).toBe(
+      "nvidia/nemotron-3-ultra-550b-a55b:free@openrouter",
+    );
+    spendAll("openrouter");
     expect(pick(registry, budgets, "think-M", { notFamily: ["kimi", "glm"] })).toBeNull();
     // review-M: ban the coder's family and the rest of the pool is chosen
     expect(pick(registry, budgets, "review-M", { notFamily: "mistral" })?.family).not.toBe("mistral");

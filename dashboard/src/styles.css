@@ -421,8 +421,14 @@ input[type="file"]::file-selector-button {
   min-width: 0;
 }
 .run-picker select {
+  /* Shrink with the label instead of spilling under the status pill beside it. */
+  min-width: 0;
+  width: 100%;
   max-width: min(440px, 38vw);
   text-overflow: ellipsis;
+}
+.topbar-mid .pill {
+  flex: none;
 }
 .topbar-right {
   display: flex;

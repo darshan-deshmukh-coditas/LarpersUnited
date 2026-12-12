@@ -34,6 +34,7 @@ providers:
   opencode-zen:
     baseUrl: https://opencode.ai/zen/v1
     opencode: opencode # OpenCode's own id for Zen; coder sessions run `--model opencode/<id>`
+    anonymous: true # the -free models need no key inside OpenCode
     keyEnv: OPENCODE_API_KEY
     rpm: 30
     rpd: 2000
@@ -154,7 +155,15 @@ pools:
       "moonshotai/kimi-k3.1-pro@nvidia",
       "nvidia/nemotron-3-ultra-550b-a55b:free@openrouter",
     ]
-  think-M: ["moonshotai/kimi-k3.1-pro@nvidia", "z-ai/glm-5.3-flash@nvidia", gemini-3.8-flash@google]
+  think-M:
+    [
+      "moonshotai/kimi-k3.1-pro@nvidia",
+      "z-ai/glm-5.3-flash@nvidia",
+      gemini-3.8-flash@google,
+      "mistralai/mistral-large-4-1t-a52b@nvidia",
+      "nvidia/nemotron-3-ultra-550b-a55b:free@openrouter",
+      gemini-4-hydrogen@google,
+    ]
   code-S:
     [
       deepseek-v4.1-flash-free@opencode-zen,

@@ -8,6 +8,7 @@ export * from "./capabilities.js";
 export * from "./client.js";
 export * from "./models.js";
 export * from "./opencode.js";
+export * from "./opencode-config.js";
 export * from "./pick.js";
 export * from "./probe.js";
 export * from "./router.js";

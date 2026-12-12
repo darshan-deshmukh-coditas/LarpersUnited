@@ -76,8 +76,21 @@ export function publicContracts(target: string): string {
   return out.join("\n");
 }
 
+/**
+ * Free-tier models answer 503, 429 or nothing at all for minutes at a time. When no model in the pool can
+ * take the call, the author waits and asks again before it blocks the run.
+ */
+export interface AuthorRetry {
+  /** Tries per ask, the first included. Default 4. */
+  attempts?: number;
+  /** Wait before the second try; it grows by this much each time. Default 30 s. */
+  waitMs?: number;
+  sleep?: (ms: number) => Promise<void>;
+}
+
 export interface TestAuthorDeps {
   router: Router;
+  retry?: AuthorRetry;
   /** The public contract excerpts. Default: `publicContracts(target)`. */
   contracts?: (target: string) => string | Promise<string>;
   /** The commit the red check runs on. Default: the target's HEAD. */
@@ -173,17 +186,40 @@ export function createTestAuthorStation(deps: TestAuthorDeps): Station {
       const dir = vaultDir(runId, deps.vault);
       const known = new Set(spec.criteria.map((c) => c.id));
 
-      const ask = async (
-        request: Omit<Ask, "specText" | "contracts">,
-        label: string,
-      ): Promise<TestFile[]> => {
-        const result = await router.call({
+      const call = (messages: ReturnType<typeof authorMessages>) =>
+        router.call({
           pool: AUTHOR_POOL,
           station: "test",
           notFamily: coders,
           schema: TestAuthorOutputSchema,
-          messages: authorMessages({ specText, contracts, ...request }),
+          messages,
         });
+
+      const ask = async (
+        request: Omit<Ask, "specText" | "contracts">,
+        label: string,
+      ): Promise<TestFile[]> => {
+        const messages = authorMessages({ specText, contracts, ...request });
+        const attempts = deps.retry?.attempts ?? 4;
+        const waitMs = deps.retry?.waitMs ?? 30_000;
+        const sleep =
+          deps.retry?.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+        let result: Awaited<ReturnType<typeof call>>;
+        for (let attempt = 1; ; attempt++) {
+          try {
+            result = await call(messages);
+            break;
+          } catch (error) {
+            if (!(error instanceof NoModelAvailable) || attempt >= attempts) throw error;
+            emit("sealed.waiting_model", {
+              label,
+              attempt,
+              waitMs: waitMs * attempt,
+              why: error.message.slice(0, 300),
+            });
+            await sleep(waitMs * attempt);
+          }
+        }
         const files = result.output.files.map((f) => ({
           ...f,
           criteria: f.criteria.filter((c) => known.has(c)),

@@ -62,6 +62,16 @@ async function probeOne(router: Router, model: ModelEntry, options: ProbeOptions
   if (!router.hasKey(model.ref)) {
     return { ...base, status: "down", toolCall: null, ms: 0, detail: "no API key set" };
   }
+  // An anonymous provider (OpenCode Zen's free models) only answers inside the OpenCode CLI, not over HTTP.
+  if (router.registry.provider(model.provider).anonymous === true && !router.hasEnvKey(model.ref)) {
+    return {
+      ...base,
+      status: "healthy",
+      toolCall: null,
+      ms: 0,
+      detail: "anonymous (OpenCode only): not probed",
+    };
+  }
   const wantsTool = model.caps.tools;
   const messages = [
     {

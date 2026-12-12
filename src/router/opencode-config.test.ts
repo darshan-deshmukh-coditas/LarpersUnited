@@ -1,0 +1,32 @@
+import { describe, expect, it } from "vitest";
+import { loadModels } from "./models.js";
+import { openCodeConfig } from "./opencode-config.js";
+
+const registry = loadModels();
+const parse = (text: string | undefined) =>
+  JSON.parse(text ?? "null") as {
+    provider: Record<string, { options: { apiKey: string }; models: Record<string, unknown> }>;
+  };
+
+describe("openCodeConfig", () => {
+  it("declares each keyed coder provider with its coder models, and names the key by reference", () => {
+    const text = openCodeConfig(registry, { NVIDIA_API_KEY: "nvapi-secret-value" });
+    const config = parse(text);
+    expect(Object.keys(config.provider)).toEqual(["nvidia"]);
+    expect(Object.keys(config.provider["nvidia"]?.models ?? {})).toEqual(
+      expect.arrayContaining(["z-ai/glm-5.3-flash", "moonshotai/kimi-k3.1-pro"]),
+    );
+    expect(config.provider["nvidia"]?.options.apiKey).toBe("{env:NVIDIA_API_KEY}");
+    expect(text).not.toContain("nvapi-secret-value");
+  });
+
+  it("leaves out providers without a key, and OpenCode's own provider", () => {
+    const config = parse(openCodeConfig(registry, { NVIDIA_API_KEY: "k", OPENCODE_API_KEY: "z" }));
+    expect(Object.keys(config.provider)).toEqual(["nvidia"]); // no groq or zai key, and Zen is built in
+  });
+
+  it("returns nothing when no coder model needs a config", () => {
+    expect(openCodeConfig(registry, {})).toBeUndefined();
+    expect(openCodeConfig(registry, { OPENCODE_API_KEY: "z" })).toBeUndefined();
+  });
+});

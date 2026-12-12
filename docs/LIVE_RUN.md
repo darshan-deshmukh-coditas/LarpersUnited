@@ -37,6 +37,8 @@ node --env-file=.env dist/cli.js run "$DEMO" --problem test/fixtures/problems/it
 | `POTATO_CLIENT_ID`, `POTATO_CLIENT_SECRET`, `POTATO_REDIRECT_URI`, `POTATO_BASE_URL`, `ENV` (=`dev`) | Potato login checks | Optional (`services.potato: auto` turns it off when unset) |
 | `NPM_THERIXAI_USERNAME`, `NPM_THERIXAI_PASSWORD` | Sunset UI registry | Optional (`services.sunset: auto` turns it off when unset) |
 
+> Free tiers are flaky: the probe can fail one night (503 "high demand", 429, 30 s timeouts) and pass the next. If a pool fails, run `npm run doctor -- --probe` again a few minutes later before changing `models.yaml`. Gemini allows about 20 requests a day, so do not loop it.
+
 **Preflight stops the run unless EVERY pool has at least one healthy model** (think-L, think-M, code-S, review-M, vision, fast). Minimum key set that covers every pool: `NVIDIA_API_KEY` + `GEMINI_API_KEY` (vision and fast come from Gemini). Better: NVIDIA + Gemini + Groq + OpenRouter + OpenCode, so each pool has a fallback.
 
 **Why `node --env-file=.env`:** the factory reads `.env` itself for its own HTTP calls, but the OpenCode coder is a child process that only inherits the shell environment. Without `--env-file` (or `set -a; source .env; set +a`), every coder session runs with no key and every card fails. Always start the factory with `node --env-file=.env dist/cli.js ...`.
