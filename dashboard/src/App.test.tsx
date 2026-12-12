@@ -426,6 +426,23 @@ describe("dashboard: actions", () => {
     expect(screen.getByText(/Run r2 started/)).toBeTruthy();
   });
 
+  it("keeps a very long prompt in a bounded, scrolling text box so Start stays reachable", async () => {
+    render(<App fetcher={makeFetcher()} poster={vi.fn()} pollMs={60_000} />);
+    await screen.findByRole("list", { name: "Runs" });
+    fireEvent.click(screen.getByRole("button", { name: "New run" }));
+    const dialog = await screen.findByRole("dialog", { name: "Start a new run" });
+    const long = Array.from({ length: 600 }, (_, i) => `- requirement number ${String(i)}`).join("\n");
+    const box = within(dialog).getByLabelText("Problem statement");
+    fireEvent.change(box, { target: { value: long } });
+    // The text box has a fixed height with its own scrollbar (it must not grow with its content), and the dialog
+    // itself is capped at the viewport and scrolls, so the footer buttons never leave the screen.
+    expect(box.className).toContain("field-sizing-fixed");
+    expect(box.className).toContain("max-h-");
+    expect(dialog.className).toContain("max-h-[90vh]");
+    expect(within(dialog).getByText(`600 lines · ${String(long.length)} characters`)).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "Start the run" })).toBeTruthy();
+  });
+
   it("answers a question from the Inbox (POST /api/runs/:id/answer)", async () => {
     const poster = vi.fn(async () => ({ questionId: "q-1", requeued: ["C04"] }));
     render(<App fetcher={makeFetcher()} poster={poster} pollMs={60_000} />);
