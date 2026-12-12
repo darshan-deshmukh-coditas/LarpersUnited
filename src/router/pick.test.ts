@@ -39,7 +39,9 @@ describe("pick", () => {
     spendAll("groq");
     spendAll("openrouter");
     // only nvidia has budget left: ban every family it serves in think-M
-    expect(pick(registry, budgets, "think-M", { notFamily: ["kimi", "glm", "mistral", "nemotron"] })).toBeNull();
+    expect(
+      pick(registry, budgets, "think-M", { notFamily: ["kimi", "glm", "mistral", "nemotron"] }),
+    ).toBeNull();
     // review-M: ban the coder's family and the rest of the pool is chosen
     expect(pick(registry, budgets, "review-M", { notFamily: "mistral" })?.family).not.toBe("mistral");
   });

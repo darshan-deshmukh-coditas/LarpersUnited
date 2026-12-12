@@ -100,7 +100,8 @@ function usableFiles(card: Card, view: RepoView | undefined): Card {
   if (bad.size === 0) return card;
   const kept = card.allowedFiles.filter((f) => !bad.has(f));
   if (kept.length > 0) return { ...card, allowedFiles: kept };
-  if (card.nearestPattern && view?.has(card.nearestPattern)) return { ...card, allowedFiles: [card.nearestPattern] };
+  if (card.nearestPattern && view?.has(card.nearestPattern))
+    return { ...card, allowedFiles: [card.nearestPattern] };
   return card;
 }
 
@@ -139,26 +140,27 @@ export function createFixer(deps: FixerDeps): Fixer {
 
   return {
     async fromFailures(failures, spec) {
-      const call = (problems: string[]) => deps.router.call({
-        pool: CHECKER_POOL,
-        station: "plan",
-        schema: FixOutputSchema,
-        messages: [
-          { role: "system", content: loadPrompt("fixer.md") },
-          {
-            role: "user",
-            content: [
-              section("MODE", "failures"),
-              section("CRITERIA", spec.criteria.map((c) => `${c.id}: ${c.text}`).join("\n")),
-              section("FAILURES", failureBlock(failures)),
-              ...(deps.view ? [section("REPO VIEW", renderRepoView(deps.view, 150))] : []),
-              ...(problems.length > 0
-                ? [section("PROBLEMS", `Your last answer had these problems:\n- ${problems.join("\n- ")}`)]
-                : []),
-            ].join("\n\n"),
-          },
-        ],
-      });
+      const call = (problems: string[]) =>
+        deps.router.call({
+          pool: CHECKER_POOL,
+          station: "plan",
+          schema: FixOutputSchema,
+          messages: [
+            { role: "system", content: loadPrompt("fixer.md") },
+            {
+              role: "user",
+              content: [
+                section("MODE", "failures"),
+                section("CRITERIA", spec.criteria.map((c) => `${c.id}: ${c.text}`).join("\n")),
+                section("FAILURES", failureBlock(failures)),
+                ...(deps.view ? [section("REPO VIEW", renderRepoView(deps.view, 150))] : []),
+                ...(problems.length > 0
+                  ? [section("PROBLEMS", `Your last answer had these problems:\n- ${problems.join("\n- ")}`)]
+                  : []),
+              ].join("\n\n"),
+            },
+          ],
+        });
       const pathProblems = (cards: { id: string; allowedFiles: string[] }[]): string[] =>
         cards.flatMap((c) => {
           const bad = badFiles(c.allowedFiles, deps.view);
@@ -277,7 +279,11 @@ export function createFixer(deps: FixerDeps): Fixer {
       }
       if (problems.length === 0) return chain(card, cards);
       const onlyPaths = problems.every((p) => p.includes("allowedFiles has paths"));
-      if (onlyPaths) return chain(card, cards.map((c) => usableFiles(c, deps.view)));
+      if (onlyPaths)
+        return chain(
+          card,
+          cards.map((c) => usableFiles(c, deps.view)),
+        );
       return fallbackSplit(card, fits);
     },
   };

@@ -711,6 +711,8 @@ export interface CardRow {
   calls: number;
   tokens: number;
   findings: { blocker: number; major: number; minor: number };
+  /** Time of the card's last event: the board shows it as "2m ago". */
+  updatedAt?: string;
 }
 
 export function cardRows(
@@ -742,6 +744,7 @@ export function cardRows(
       }
     }
     const origin = origins.get(id);
+    const updatedAt = own.at(-1)?.ts;
     return {
       id,
       title: card?.title ?? id,
@@ -760,6 +763,7 @@ export function cardRows(
       calls: mine.length,
       tokens: mine.reduce((n, c) => n + c.tokensIn + c.tokensOut, 0),
       findings,
+      ...(updatedAt === undefined ? {} : { updatedAt }),
     };
   });
 }

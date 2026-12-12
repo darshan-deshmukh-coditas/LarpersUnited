@@ -88,26 +88,25 @@ export async function runCoderStep(
   }
 
   const registry = options.router.registry;
-  const session =
-    model.provider.startsWith("claude-coder")
-      ? await runClaudeCoder({
-          worktree: worktree.dir,
-          model: model.id,
-          prompt: packed.prompt,
-          timeoutMs: options.sessionTimeoutMs,
-          env: options.opencode?.env ?? process.env,
-        })
-      : await runOpenCode({
-          worktree: worktree.dir,
-          model: openCodeModel(registry, model),
-          agent: options.opencode?.agent ?? "build",
-          prompt: packed.prompt,
-          timeoutMs: options.sessionTimeoutMs,
-          ...(options.opencode?.bin === undefined ? {} : { bin: options.opencode.bin }),
-          ...(options.opencode?.binArgs === undefined ? {} : { binArgs: options.opencode.binArgs }),
-          ...(options.opencode?.env === undefined ? {} : { env: options.opencode.env }),
-          usage: { log: options.usage, station: "build", cardId: card.id, provider: model.provider },
-        });
+  const session = model.provider.startsWith("claude-coder")
+    ? await runClaudeCoder({
+        worktree: worktree.dir,
+        model: model.id,
+        prompt: packed.prompt,
+        timeoutMs: options.sessionTimeoutMs,
+        env: options.opencode?.env ?? process.env,
+      })
+    : await runOpenCode({
+        worktree: worktree.dir,
+        model: openCodeModel(registry, model),
+        agent: options.opencode?.agent ?? "build",
+        prompt: packed.prompt,
+        timeoutMs: options.sessionTimeoutMs,
+        ...(options.opencode?.bin === undefined ? {} : { bin: options.opencode.bin }),
+        ...(options.opencode?.binArgs === undefined ? {} : { binArgs: options.opencode.binArgs }),
+        ...(options.opencode?.env === undefined ? {} : { env: options.opencode.env }),
+        usage: { log: options.usage, station: "build", cardId: card.id, provider: model.provider },
+      });
   const counted = parseTranscript(session.transcript);
   let tokens =
     (counted.tokensIn ?? Math.ceil(packed.prompt.length / 4)) +

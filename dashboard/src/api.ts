@@ -81,6 +81,7 @@ export type CardRow = {
   calls: number;
   tokens: number;
   findings: { blocker: number; major: number; minor: number };
+  updatedAt?: string;
 };
 
 export type QuestionView = {
@@ -316,6 +317,7 @@ const q = (runId: string | undefined, extra: Record<string, string> = {}): strin
 
 export const urls = {
   runs: () => "/api/runs",
+  board: () => "/api/board",
   run: (runId?: string) => `/api/run${q(runId)}`,
   events: (runId?: string, since?: string) => `/api/events${q(runId, since ? { since } : {})}`,
   card: (runId: string | undefined, cardId: string) => `/api/cards/${encodeURIComponent(cardId)}${q(runId)}`,

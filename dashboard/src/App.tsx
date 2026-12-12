@@ -1,7 +1,11 @@
+// The factory's home screen: a Multica-style workspace (shadcn/ui). Every run the factory knows shows up
+// on one board; a run opens its own board, an Overview and the Details tabs.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { FileText, LayoutGrid, Loader, Play, Plus, Square } from "lucide-react";
 import {
   defaultFetcher,
   defaultPoster,
+  formatMinutes,
   urls,
   type FactoryEvent,
   type Fetcher,
@@ -10,21 +14,59 @@ import {
   type RunDetail,
   type RunSummary,
 } from "./api";
-import { LIFECYCLE_TEXT, Pill } from "./ui";
+import { LIFECYCLE_TEXT } from "./ui";
 import { DetailedView, PipelineExplainer, SimpleView } from "./Views";
+import {
+  Board,
+  CardPanel,
+  Rail,
+  Sidebar,
+  isWorking,
+  liveRunIds,
+  runColor,
+  type BoardCard,
+  type BoardData,
+  type Page,
+  type ViewId,
+} from "./Workspace";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 
 export const TAIL_CAP = 500;
 export type Mode = "simple" | "detailed";
+type RunTab = "board" | "overview" | "details";
 
 export type AppProps = { fetcher?: Fetcher; poster?: Poster; pollMs?: number; initialMode?: Mode };
 
-function storedMode(): Mode {
+function storedTab(): RunTab {
   try {
-    return localStorage.getItem("factory.mode") === "detailed" ? "detailed" : "simple";
+    const t = localStorage.getItem("factory.tab");
+    return t === "overview" || t === "details" ? t : "board";
   } catch {
-    return "simple";
+    return "board";
   }
 }
+
+const LIFE_BADGE: Record<string, string> = {
+  muted: "bg-muted text-muted-foreground",
+  info: "bg-blue-50 text-blue-700 border-blue-200",
+  ok: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  warn: "bg-amber-50 text-amber-800 border-amber-200",
+  bad: "bg-red-50 text-red-700 border-red-200",
+};
 
 export function App({
   fetcher = defaultFetcher,
@@ -32,11 +74,14 @@ export function App({
   pollMs = 4000,
   initialMode,
 }: AppProps) {
-  const [runs, setRuns] = useState<RunSummary[] | null>(null);
+  const [board, setBoard] = useState<BoardData | null>(null);
+  const [page, setPage] = useState<Page>("work");
+  const [view, setView] = useState<ViewId>("all");
   const [selected, setSelected] = useState<string | undefined>(undefined);
+  const [tab, setTabState] = useState<RunTab>(initialMode === "detailed" ? "details" : storedTab());
+  const [card, setCard] = useState<{ runId: string; cardId: string } | undefined>(undefined);
   const [detail, setDetail] = useState<RunDetail | null>(null);
   const [events, setEvents] = useState<FactoryEvent[]>([]);
-  const [mode, setModeState] = useState<Mode>(initialMode ?? storedMode());
   const [error, setError] = useState<string | null>(null);
   const [showNew, setShowNew] = useState(false);
   const [showQuestions, setShowQuestions] = useState(false);
@@ -44,46 +89,54 @@ export function App({
   const lastTs = useRef<{ run?: string; ts?: string }>({});
   const [tick, setTick] = useState(0);
 
-  const setMode = (m: Mode) => {
-    setModeState(m);
+  const setTab = (t: RunTab) => {
+    setTabState(t);
     try {
-      localStorage.setItem("factory.mode", m);
+      localStorage.setItem("factory.tab", t);
     } catch {
       // storage unavailable
     }
   };
-
   const refresh = useCallback(() => setTick((t) => t + 1), []);
 
+  // Escape closes the card panel (the dialogs close themselves on Escape).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !showNew && !showQuestions) setCard(undefined);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showNew, showQuestions]);
+
+  // The board across runs, and the selected run's detail and events.
   useEffect(() => {
     let alive = true;
     const load = async () => {
       try {
-        const list = (await fetcher(urls.runs())) as RunSummary[];
+        const b = (await fetcher(urls.board())) as BoardData;
         if (!alive) return;
-        setRuns(list);
-        const runId = selected ?? list[0]?.runId;
-        if (!runId) {
+        setBoard(b);
+        if (!selected) {
           setDetail(null);
           setError(null);
           return;
         }
         const [d, ev] = await Promise.all([
-          fetcher(urls.run(runId)) as Promise<RunDetail>,
+          fetcher(urls.run(selected)) as Promise<RunDetail>,
           fetcher(
-            urls.events(runId, lastTs.current.run === runId ? lastTs.current.ts : undefined),
+            urls.events(selected, lastTs.current.run === selected ? lastTs.current.ts : undefined),
           ) as Promise<FactoryEvent[]>,
         ]);
         if (!alive) return;
         setDetail(d);
-        if (lastTs.current.run !== runId) {
-          lastTs.current = { run: runId };
+        if (lastTs.current.run !== selected) {
+          lastTs.current = { run: selected };
           setEvents(ev.slice(-TAIL_CAP));
         } else if (ev.length > 0) {
           setEvents((prev) => [...prev, ...ev].slice(-TAIL_CAP));
         }
         const last = ev.at(-1);
-        if (last) lastTs.current = { run: runId, ts: last.ts };
+        if (last) lastTs.current = { run: selected, ts: last.ts };
         setError(null);
       } catch (e) {
         if (alive) setError(e instanceof Error ? e.message : String(e));
@@ -97,8 +150,37 @@ export function App({
     };
   }, [fetcher, pollMs, selected, tick]);
 
+  const runs = board?.runs ?? [];
+  const allCards = board?.cards ?? [];
+  const inbox = runs.reduce((n, r) => n + r.openQuestions, 0);
   const openQs = detail?.questions.filter((q) => q.open) ?? [];
   const runId = detail?.runId;
+  const titleOf = (id: string) => runs.find((r) => r.runId === id)?.title ?? detail?.title ?? id;
+
+  const boardCards: BoardCard[] = selected
+    ? (detail?.cards ?? allCards.filter((c) => c.runId === selected)).map((c) => ({ ...c, runId: selected }))
+    : view === "working"
+      ? allCards.filter((c) => isWorking(c) && liveRunIds(runs).has(c.runId))
+      : view === "needs-you"
+        ? allCards.filter((c) => c.status === "paused" || c.status === "parked")
+        : allCards;
+  const live = liveRunIds(runs);
+  const working = (selected ? boardCards : allCards).filter((c) => isWorking(c) && live.has(c.runId)).length;
+
+  const openRun = (id: string) => {
+    setPage("work");
+    setSelected(id);
+    setDetail(null);
+    setEvents([]);
+    setCard(undefined);
+  };
+  const openView = (v: ViewId) => {
+    setPage("work");
+    setView(v);
+    setSelected(undefined);
+    setDetail(null);
+    setCard(undefined);
+  };
 
   const resume = async () => {
     if (!runId) return;
@@ -122,133 +204,350 @@ export function App({
     }
   };
 
+  const viewName = { all: "All cards", working: "Agents' work", "needs-you": "Needs you" }[view];
+  const life = detail ? LIFECYCLE_TEXT[detail.lifecycle] : undefined;
+
   return (
-    <div className="app">
-      <header className="topbar">
-        <div className="brand">
-          <span className="logo" aria-hidden="true">
-            ◆
-          </span>
-          <div>
-            <div className="brand-name">Software Factory</div>
-            <div className="brand-sub">from a problem statement to a deployed app</div>
-          </div>
-        </div>
-        <div className="topbar-mid">
-          {runs && runs.length > 0 && (
-            <label className="run-picker">
-              <span>Run</span>
-              <select
-                aria-label="Choose a run"
-                value={runId ?? ""}
-                onChange={(e) => {
-                  setSelected(e.target.value);
-                  setDetail(null);
-                  setEvents([]);
-                }}
-              >
-                {runs.map((r) => (
-                  <option key={r.runId} value={r.runId}>
-                    {r.title} · {LIFECYCLE_TEXT[r.lifecycle].label} · {r.runId}
-                  </option>
-                ))}
-              </select>
-            </label>
+    <TooltipProvider delayDuration={300}>
+      <div
+        className={cn(
+          "grid h-screen bg-background text-foreground antialiased",
+          card ? "grid-cols-[60px_252px_minmax(0,1fr)_440px]" : "grid-cols-[60px_252px_minmax(0,1fr)]",
+        )}
+      >
+        <Rail page={page} inbox={inbox} onPage={setPage} onNew={() => setShowNew(true)} />
+        <Sidebar
+          board={board}
+          view={view}
+          runId={page === "work" ? selected : undefined}
+          onView={openView}
+          onRun={openRun}
+          onCard={(r, c) => {
+            openRun(r);
+            setTab("board");
+            setCard({ runId: r, cardId: c });
+          }}
+          onNew={() => setShowNew(true)}
+        />
+
+        <main className="flex min-w-0 flex-col overflow-hidden">
+          <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b px-4">
+            {page === "inbox" ? (
+              <div className="flex items-center gap-2 text-sm font-medium">Inbox</div>
+            ) : selected ? (
+              <div className="flex min-w-0 items-center gap-2 text-sm font-medium">
+                <span className="size-3 shrink-0 rounded-[3px]" style={{ background: runColor(selected) }} />
+                <span className="max-w-[340px] truncate" title={selected}>
+                  {titleOf(selected)}
+                </span>
+                {life && (
+                  <Badge
+                    variant="outline"
+                    className={cn("h-5 rounded-md font-normal", LIFE_BADGE[life.tone])}
+                    title={life.help}
+                  >
+                    {life.label}
+                  </Badge>
+                )}
+                <Tabs value={tab} onValueChange={(v) => setTab(v as RunTab)} className="ml-2">
+                  <TabsList className="h-7">
+                    <TabsTrigger value="board" className="px-2.5 text-xs">
+                      Board
+                    </TabsTrigger>
+                    <TabsTrigger value="overview" className="px-2.5 text-xs">
+                      Overview
+                    </TabsTrigger>
+                    <TabsTrigger value="details" className="px-2.5 text-xs">
+                      Details
+                    </TabsTrigger>
+                  </TabsList>
+                </Tabs>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 text-sm font-medium">
+                <LayoutGrid className="size-4 text-muted-foreground" /> {viewName}
+                <span className="font-normal text-muted-foreground">· {runs.length} runs</span>
+              </div>
+            )}
+            <div className="flex items-center gap-2">
+              {working > 0 && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700">
+                  <Loader className="size-3 animate-spin" /> {working} {working === 1 ? "agent" : "agents"}{" "}
+                  working
+                </span>
+              )}
+              {detail?.preview?.url && (
+                <Button variant="outline" size="sm" asChild>
+                  <a href={detail.preview.url} target="_blank" rel="noreferrer">
+                    Open app ↗
+                  </a>
+                </Button>
+              )}
+              {detail?.reportExists && (
+                <Button variant="outline" size="sm" onClick={() => setTab("overview")}>
+                  <FileText /> Report
+                </Button>
+              )}
+              {detail?.canResume && (
+                <Button size="sm" onClick={() => void resume()}>
+                  <Play /> Resume
+                </Button>
+              )}
+              {detail?.process?.alive && (
+                <Button variant="outline" size="sm" onClick={() => void stop()}>
+                  <Square /> Stop
+                </Button>
+              )}
+              <Button size="sm" onClick={() => setShowNew(true)}>
+                <Plus /> New run
+              </Button>
+            </div>
+          </header>
+
+          {error && (
+            <div
+              role="alert"
+              className="mx-4 mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+            >
+              Cannot reach the factory: {error}
+            </div>
           )}
-          {detail && (
-            <Pill tone={LIFECYCLE_TEXT[detail.lifecycle].tone} title={LIFECYCLE_TEXT[detail.lifecycle].help}>
-              {LIFECYCLE_TEXT[detail.lifecycle].label}
-            </Pill>
+          {notice && (
+            <div
+              role="status"
+              className="mx-4 mt-3 flex items-center gap-3 rounded-lg border bg-muted/50 px-3 py-2 text-sm"
+            >
+              <span className="flex-1">{notice}</span>
+              <Button variant="ghost" size="xs" onClick={() => setNotice(null)}>
+                Dismiss
+              </Button>
+            </div>
           )}
-        </div>
-        <div className="topbar-right">
-          <button
-            type="button"
-            className={`bell ${openQs.length > 0 ? "has" : ""}`}
-            aria-label={`Questions for you: ${openQs.length}`}
-            onClick={() => setShowQuestions(true)}
-          >
-            ✉ Questions <span className="badge">{openQs.length}</span>
-          </button>
-          <div className="toggle" role="group" aria-label="View mode">
-            <button type="button" aria-pressed={mode === "simple"} onClick={() => setMode("simple")}>
-              Simple
-            </button>
-            <button type="button" aria-pressed={mode === "detailed"} onClick={() => setMode("detailed")}>
-              Detailed
-            </button>
+          {page === "work" && openQs.length > 0 && !showQuestions && (
+            <div
+              role="status"
+              className="mx-4 mt-3 flex items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+            >
+              <span className="flex-1">
+                The factory has {openQs.length === 1 ? "a question" : `${openQs.length} questions`} for you.
+              </span>
+              <Button size="xs" onClick={() => setShowQuestions(true)}>
+                Answer now
+              </Button>
+            </div>
+          )}
+
+          <div className="flex min-h-0 flex-1 flex-col overflow-auto bg-zinc-50/50">
+            {page === "inbox" ? (
+              <Inbox runs={runs} fetcher={fetcher} poster={poster} onAnswered={refresh} onOpenRun={openRun} />
+            ) : board === null && !error ? (
+              <p className="p-6 text-sm text-muted-foreground">Loading…</p>
+            ) : runs.length === 0 && board !== null ? (
+              <div className="legacy p-6">
+                <Welcome fetcher={fetcher} onStart={() => setShowNew(true)} />
+              </div>
+            ) : selected && tab !== "board" ? (
+              detail ? (
+                <div className="legacy px-5 py-4">
+                  {tab === "overview" ? (
+                    <SimpleView
+                      detail={detail}
+                      fetcher={fetcher}
+                      onAnswer={() => setShowQuestions(true)}
+                      onResume={() => void resume()}
+                      onStop={() => void stop()}
+                    />
+                  ) : (
+                    <DetailedView
+                      detail={detail}
+                      events={events}
+                      fetcher={fetcher}
+                      onResume={() => void resume()}
+                      onStop={() => void stop()}
+                    />
+                  )}
+                </div>
+              ) : (
+                <p className="p-6 text-sm text-muted-foreground">Loading…</p>
+              )
+            ) : (
+              <>
+                {selected && detail ? <RunStrip detail={detail} /> : <WorkspaceStrip board={board} />}
+                <Board
+                  cards={boardCards}
+                  runs={runs}
+                  showRun={!selected}
+                  selected={card}
+                  onCard={(r, c) => setCard({ runId: r, cardId: c })}
+                />
+              </>
+            )}
           </div>
-          <button type="button" className="primary" onClick={() => setShowNew(true)}>
-            + New run
-          </button>
-        </div>
-      </header>
+        </main>
 
-      {error && (
-        <div className="banner bad" role="alert">
-          Cannot reach the factory: {error}
-        </div>
-      )}
-      {notice && (
-        <div className="banner info" role="status">
-          {notice}
-          <button type="button" className="link" onClick={() => setNotice(null)}>
-            dismiss
-          </button>
-        </div>
-      )}
-      {openQs.length > 0 && !showQuestions && (
-        <div className="banner warn" role="status">
-          The factory has {openQs.length === 1 ? "a question" : `${openQs.length} questions`} for you.{" "}
-          <button type="button" className="link" onClick={() => setShowQuestions(true)}>
-            Answer now
-          </button>
-        </div>
-      )}
+        {card && (
+          <CardPanel
+            runId={card.runId}
+            runTitle={titleOf(card.runId)}
+            cardId={card.cardId}
+            fetcher={fetcher}
+            onClose={() => setCard(undefined)}
+          />
+        )}
 
-      <main className="content">
-        {runs === null && !error && <p className="empty">Loading…</p>}
-        {runs !== null && runs.length === 0 && <Welcome fetcher={fetcher} onStart={() => setShowNew(true)} />}
-        {detail &&
-          (mode === "simple" ? (
-            <SimpleView
-              detail={detail}
-              fetcher={fetcher}
-              onAnswer={() => setShowQuestions(true)}
-              onResume={resume}
-              onStop={stop}
-            />
-          ) : (
-            <DetailedView detail={detail} events={events} fetcher={fetcher} onResume={resume} onStop={stop} />
-          ))}
-      </main>
-
-      {showNew && (
         <NewRunDialog
+          open={showNew}
           poster={poster}
           onClose={() => setShowNew(false)}
           onStarted={(id) => {
             setShowNew(false);
-            setSelected(id);
-            setDetail(null);
-            setEvents([]);
+            openRun(id);
             setNotice(`Run ${id} started. Follow it here; it takes a while.`);
             refresh();
           }}
         />
-      )}
-      {showQuestions && detail && (
-        <QuestionsDialog
-          questions={detail.questions}
-          runId={detail.runId}
-          poster={poster}
-          onClose={() => setShowQuestions(false)}
-          onAnswered={() => refresh()}
+        {detail && (
+          <QuestionsDialog
+            open={showQuestions}
+            questions={detail.questions}
+            runId={detail.runId}
+            poster={poster}
+            onClose={() => setShowQuestions(false)}
+            onAnswered={() => refresh()}
+          />
+        )}
+      </div>
+    </TooltipProvider>
+  );
+}
+
+/* ---------------- numbers above the board ---------------- */
+
+function Strip({ stats }: { stats: [string, string | number][] }) {
+  return (
+    <dl className="mx-4 mt-3.5 flex shrink-0 overflow-x-auto rounded-xl border bg-background shadow-xs">
+      {stats.map(([k, v]) => (
+        <div key={k} className="min-w-[84px] flex-1 border-r px-3.5 py-2 last:border-r-0">
+          <dt className="text-[11px] text-muted-foreground">{k}</dt>
+          <dd className="mt-0.5 truncate text-[15px] font-semibold tabular-nums">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** The whole workspace: runs live, cards per column, questions. */
+function WorkspaceStrip({ board }: { board: BoardData | null }) {
+  if (!board) return null;
+  const c = board.cards;
+  const live = board.runs.filter((r) => r.lifecycle === "running" || r.lifecycle === "waiting").length;
+  return (
+    <Strip
+      stats={[
+        ["Runs live", `${live} / ${board.runs.length}`],
+        ["Cards", c.length],
+        ["Building", c.filter((x) => x.status === "building").length],
+        ["In review", c.filter((x) => x.status === "review").length],
+        ["Done", c.filter((x) => x.status === "committed").length],
+        ["Parked", c.filter((x) => x.status === "parked").length],
+        ["Questions", board.runs.reduce((n, r) => n + r.openQuestions, 0)],
+      ]}
+    />
+  );
+}
+
+/** The selected run: progress, step, cards, criteria, tests, calls, cost, time. */
+function RunStrip({ detail }: { detail: RunDetail }) {
+  const k = detail.kpis;
+  return (
+    <>
+      <Strip
+        stats={[
+          ["Progress", `${detail.progress}%`],
+          ["Step", detail.stages.find((s) => s.id === detail.stage)?.plain ?? detail.station],
+          ["Cards done", `${k.cards.committed} / ${k.cards.total}`],
+          ["Criteria", `${k.criteria.done} / ${k.criteria.total}`],
+          ["Tests", k.tests.total > 0 ? `${k.tests.passing} / ${k.tests.total}` : "—"],
+          ["Model calls", k.calls],
+          ["Cost", `$${k.costUsd.toFixed(2)}`],
+          ["Elapsed", formatMinutes(detail.clock.elapsedMinutes)],
+        ]}
+      />
+      <div className="mx-4 mt-2.5 h-1 overflow-hidden rounded-full bg-zinc-200" aria-label="Run progress">
+        <div
+          className="h-full rounded-full bg-zinc-900 transition-[width] duration-700"
+          style={{ width: `${detail.progress}%` }}
         />
-      )}
+      </div>
+      <p className="mx-4 mt-2 text-[12.5px] text-muted-foreground">{detail.headline}</p>
+    </>
+  );
+}
+
+/* ---------------- inbox ---------------- */
+
+/** Every open question across runs, answerable in place. */
+function Inbox({
+  runs,
+  fetcher,
+  poster,
+  onAnswered,
+  onOpenRun,
+}: {
+  runs: RunSummary[];
+  fetcher: Fetcher;
+  poster: Poster;
+  onAnswered: () => void;
+  onOpenRun: (runId: string) => void;
+}) {
+  const asking = runs.filter((r) => r.openQuestions > 0);
+  const [details, setDetails] = useState<RunDetail[]>([]);
+  const key = asking.map((r) => `${r.runId}:${r.openQuestions}`).join(",");
+  useEffect(() => {
+    let alive = true;
+    const ids = key === "" ? [] : key.split(",").map((k) => k.split(":")[0] as string);
+    void Promise.all(ids.map((id) => fetcher(urls.run(id)) as Promise<RunDetail>))
+      .then((list) => {
+        if (alive) setDetails(list);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [fetcher, key]);
+  if (asking.length === 0)
+    return (
+      <div className="m-auto py-16 text-center">
+        <p className="font-medium">Inbox zero</p>
+        <p className="text-sm text-muted-foreground">When a run needs a decision, its question lands here.</p>
+      </div>
+    );
+  return (
+    <div className="flex max-w-3xl flex-col gap-4 p-5">
+      {details.map((d) => (
+        <section key={d.runId} className="rounded-xl border bg-background p-4 shadow-xs">
+          <button
+            type="button"
+            className="mb-3 flex items-center gap-2 text-sm font-semibold hover:underline"
+            onClick={() => onOpenRun(d.runId)}
+          >
+            <span className="size-3 rounded-[3px]" style={{ background: runColor(d.runId) }} />
+            {d.title} <span className="font-normal text-muted-foreground">· {d.runId}</span>
+          </button>
+          <div className="space-y-3">
+            {d.questions
+              .filter((q) => q.open)
+              .map((q) => (
+                <AnswerForm key={q.id} q={q} runId={d.runId} poster={poster} onAnswered={onAnswered} />
+              ))}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }
+
+/* ---------------- welcome and dialogs ---------------- */
 
 function Welcome({ fetcher, onStart }: { fetcher: Fetcher; onStart: () => void }) {
   return (
@@ -268,10 +567,12 @@ function Welcome({ fetcher, onStart }: { fetcher: Fetcher; onStart: () => void }
 }
 
 function NewRunDialog({
+  open,
   poster,
   onClose,
   onStarted,
 }: {
+  open: boolean;
   poster: Poster;
   onClose: () => void;
   onStarted: (runId: string) => void;
@@ -300,6 +601,7 @@ function NewRunDialog({
       } catch {
         // ignore
       }
+      setProblem("");
       onStarted(res.runId);
     } catch (e2) {
       setErr(e2 instanceof Error ? e2.message : String(e2));
@@ -308,41 +610,34 @@ function NewRunDialog({
     }
   };
 
-  const loadFile = async (file: File | undefined) => {
-    if (!file) return;
-    setProblem(await file.text());
-  };
-
   return (
-    <div className="modal-backdrop" role="presentation" onClick={onClose}>
-      <div
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Start a new run"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h2>Start a new run</h2>
-        <form onSubmit={(e) => void submit(e)}>
-          <label className="field">
-            <span>Project folder</span>
-            <small>The full path of the project on this computer. It must be a git repository.</small>
-            <input
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-xl" aria-label="Start a new run">
+        <DialogHeader>
+          <DialogTitle>Start a new run</DialogTitle>
+          <DialogDescription>
+            Runs go side by side on one board. One run per project at a time.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={(e) => void submit(e)} className="space-y-4">
+          <label className="block space-y-1.5">
+            <span className="text-sm font-medium">Project folder</span>
+            <Input
               aria-label="Project folder"
-              placeholder="C:\\projects\\my-app"
+              placeholder="C:\projects\my-app"
               value={target}
               onChange={(e) => setTarget(e.target.value)}
             />
+            <span className="block text-xs text-muted-foreground">
+              The full path of a git repository on this computer.
+            </span>
           </label>
-          <label className="field">
-            <span>What should the factory build?</span>
-            <small>
-              Write it like you would for a developer: the goal, who uses it, and how you will know it works.
-              Markdown is fine.
-            </small>
-            <textarea
+          <label className="block space-y-1.5">
+            <span className="text-sm font-medium">What should the factory build?</span>
+            <Textarea
               aria-label="Problem statement"
-              rows={12}
+              rows={10}
+              className="font-mono text-xs"
               placeholder={
                 "# Risk filters on the items page\n\nUsers should be able to filter items by risk level...\n\nDone when:\n- ..."
               }
@@ -350,31 +645,34 @@ function NewRunDialog({
               onChange={(e) => setProblem(e.target.value)}
             />
           </label>
-          <label className="field file">
-            <span>…or load a Markdown file</span>
-            <input
+          <label className="block space-y-1.5">
+            <span className="text-sm font-medium">…or load a Markdown file</span>
+            <Input
               aria-label="Load problem file"
               type="file"
               accept=".md,.markdown,.txt"
-              onChange={(e) => void loadFile(e.target.files?.[0])}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void f.text().then(setProblem);
+              }}
             />
           </label>
           {err && (
-            <p className="form-error" role="alert">
+            <p role="alert" className="text-sm text-destructive">
               {err}
             </p>
           )}
-          <div className="modal-actions">
-            <button type="button" onClick={onClose}>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
               Cancel
-            </button>
-            <button type="submit" className="primary" disabled={busy}>
+            </Button>
+            <Button type="submit" disabled={busy}>
               {busy ? "Starting…" : "Start the run"}
-            </button>
-          </div>
+            </Button>
+          </DialogFooter>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -385,54 +683,53 @@ const REASON_TITLE: Record<QuestionView["reason"], string> = {
 };
 
 function QuestionsDialog({
+  open,
   questions,
   runId,
   poster,
   onClose,
   onAnswered,
 }: {
+  open: boolean;
   questions: QuestionView[];
   runId: string;
   poster: Poster;
   onClose: () => void;
   onAnswered: () => void;
 }) {
-  const open = questions.filter((q) => q.open);
+  const pending = questions.filter((q) => q.open);
   const answered = questions.filter((q) => !q.open);
   return (
-    <div className="modal-backdrop" role="presentation" onClick={onClose}>
-      <div
-        className="modal"
-        role="dialog"
-        aria-modal="true"
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent
+        className="max-h-[85vh] overflow-y-auto sm:max-w-xl"
         aria-label="Questions from the factory"
-        onClick={(e) => e.stopPropagation()}
       >
-        <h2>Questions from the factory</h2>
-        {open.length === 0 && <p className="empty">No open questions. The factory is working on its own.</p>}
-        {open.map((q) => (
-          <AnswerForm key={q.id} q={q} runId={runId} poster={poster} onAnswered={onAnswered} />
-        ))}
+        <DialogHeader>
+          <DialogTitle>Questions from the factory</DialogTitle>
+          <DialogDescription>Other work keeps going while a question waits.</DialogDescription>
+        </DialogHeader>
+        {pending.length === 0 && <p className="text-sm text-muted-foreground">No open questions.</p>}
+        <div className="space-y-3">
+          {pending.map((q) => (
+            <AnswerForm key={q.id} q={q} runId={runId} poster={poster} onAnswered={onAnswered} />
+          ))}
+        </div>
         {answered.length > 0 && (
-          <details className="answered">
-            <summary>Answered ({answered.length})</summary>
-            {answered.map((q) => (
-              <div key={q.id} className="qa">
-                <p>
-                  <strong>{q.text}</strong>
-                </p>
-                <p>→ {q.answer}</p>
-              </div>
-            ))}
+          <details className="text-sm">
+            <summary className="cursor-pointer text-muted-foreground">Answered ({answered.length})</summary>
+            <div className="mt-2 space-y-2">
+              {answered.map((q) => (
+                <div key={q.id} className="rounded-lg border p-3">
+                  <p className="font-medium">{q.text}</p>
+                  <p className="mt-1 text-muted-foreground">→ {q.answer}</p>
+                </div>
+              ))}
+            </div>
           </details>
         )}
-        <div className="modal-actions">
-          <button type="button" onClick={onClose}>
-            Close
-          </button>
-        </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -465,14 +762,24 @@ function AnswerForm({
     }
   };
   if (state === "done")
-    return <div className="question done">Thanks — your answer was sent. Paused work resumes.</div>;
+    return (
+      <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+        Thanks — your answer was sent. Paused work resumes.
+      </div>
+    );
   return (
-    <form className="question" onSubmit={(e) => void submit(e)} aria-label={`Question ${q.id}`}>
-      <div className="question-kind">{REASON_TITLE[q.reason]}</div>
-      <p className="question-text">{q.text}</p>
-      <p className="question-help">{q.help}</p>
-      {q.blocks.length > 0 && <p className="question-meta">Waiting on this: {q.blocks.join(", ")}</p>}
-      <textarea
+    <form
+      className="space-y-2 rounded-lg border p-3"
+      onSubmit={(e) => void submit(e)}
+      aria-label={`Question ${q.id}`}
+    >
+      <div className="text-xs font-medium text-amber-700">{REASON_TITLE[q.reason]}</div>
+      <p className="text-sm font-medium">{q.text}</p>
+      <p className="text-xs text-muted-foreground">{q.help}</p>
+      {q.blocks.length > 0 && (
+        <p className="text-xs text-muted-foreground">Waiting on this: {q.blocks.join(", ")}</p>
+      )}
+      <Textarea
         aria-label={`Answer to ${q.id}`}
         rows={3}
         value={text}
@@ -480,13 +787,13 @@ function AnswerForm({
         placeholder="Your answer"
       />
       {err && (
-        <p className="form-error" role="alert">
+        <p role="alert" className="text-sm text-destructive">
           {err}
         </p>
       )}
-      <button type="submit" className="primary" disabled={state === "busy"}>
+      <Button type="submit" size="sm" disabled={state === "busy"}>
         {state === "busy" ? "Sending…" : "Send answer"}
-      </button>
+      </Button>
     </form>
   );
 }
