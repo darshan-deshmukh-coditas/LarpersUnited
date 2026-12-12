@@ -110,6 +110,39 @@ describe("probeModels (M02.T16)", () => {
   });
 });
 
+describe("anonymous providers (OpenCode Zen's free models)", () => {
+  const anonymousA = (router: ReturnType<typeof makeRouter>["router"]): void => {
+    (router.registry.providers.get("pa") as { anonymous?: boolean }).anonymous = true;
+  };
+
+  it("counts as keyed without a key, can be picked, and is not probed over HTTP", async () => {
+    const { router } = makeRouter(llm, { env: { NVIDIA_API_KEY: "k-b-value" } });
+    anonymousA(router);
+    expect(router.hasKey("a1@pa")).toBe(true);
+    expect(router.hasEnvKey("a1@pa")).toBe(false);
+    expect(router.hasKey("c1@pc")).toBe(false); // an ordinary provider still needs its key
+    expect(router.pick("code-S")?.ref).toBe("a1@pa");
+
+    const rows = await probeModels(router);
+    expect(rows.find((row) => row.model === "a1@pa")).toMatchObject({
+      status: "healthy",
+      toolCall: null,
+      ms: 0,
+      detail: expect.stringContaining("anonymous") as string,
+    });
+    expect(llm.requestsFor("a1")).toHaveLength(0);
+  });
+
+  it("is probed normally once a real key is set", async () => {
+    const { router } = makeRouter(llm);
+    anonymousA(router);
+    llm.script("a1", ping);
+    const rows = await probeModels(router);
+    expect(rows.find((row) => row.model === "a1@pa")?.status).toBe("healthy");
+    expect(llm.requestsFor("a1")).toHaveLength(1);
+  });
+});
+
 describe("Anthropic assertion (M02.T17)", () => {
   it("fails the run if any configured endpoint is Anthropic", async () => {
     const { router } = makeRouter(llm);

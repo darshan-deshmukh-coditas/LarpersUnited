@@ -24,7 +24,7 @@ import { DEFAULT_MODELS_FILE, loadModels } from "../router/models.js";
 import {
   ActionError,
   DEFAULT_CLI,
-  answer,
+  answerAndResume,
   nodeLauncher,
   resume,
   startRun,
@@ -32,7 +32,9 @@ import {
   type ActionDeps,
   type Launcher,
 } from "./actions.js";
+import { mergeRun } from "./merge.js";
 import { openReadOnly } from "./events.js";
+import { cardOutput, runOutput } from "./output.js";
 import { renderStatus } from "./render.js";
 import {
   STAGES,
@@ -41,6 +43,7 @@ import {
   logTail,
   questionViews,
   readEnvelopes,
+  readProcess,
   reportView,
   runDetail,
   runsIn,
@@ -291,6 +294,32 @@ export interface BoardView {
   cards: (CardRow & { runId: string })[];
 }
 
+/**
+ * What a run's card rows depend on, cheaply: when its state and event files last changed, and whether its
+ * process is alive (a process that dies changes no file, but its cards stop "working").
+ */
+function runSignature(store: RunStore, isAlive?: (pid: number) => boolean): string {
+  const stamp = (file: string): string => {
+    try {
+      const info = statSync(file);
+      return `${String(info.mtimeMs)}:${String(info.size)}`;
+    } catch {
+      return "-";
+    }
+  };
+  const alive = readProcess(store.dir, isAlive)?.alive === true;
+  return [
+    stamp(path.join(store.dir, "state.json")),
+    stamp(store.eventsFile),
+    stamp(`${store.eventsFile}-wal`),
+    stamp(path.join(store.dir, "logs", "process.json")),
+    alive ? "alive" : "idle",
+  ].join("|");
+}
+
+/** The last card rows built for a run, reused while its signature is unchanged (/api/board took ~5 s with 4 runs). */
+const boardCardCache = new Map<string, { signature: string; cards: CardRow[] }>();
+
 /** One board across runs (Multica-style): every card of the runs worth watching, tagged with its run. */
 export function boardView(options: ServerOptions): BoardView {
   const all = listRuns(options.indexFile, extraRuns(options), viewOptions(options)).filter((r) => !r.missing);
@@ -302,8 +331,14 @@ export function boardView(options: ServerOptions): BoardView {
     const store = tryOpen(run.target, run.runId);
     if (!store) continue;
     try {
-      for (const card of runDetail(store, viewOptions(options)).cards)
-        cards.push({ ...card, runId: run.runId });
+      const key = `${store.target}|${run.runId}`;
+      const signature = runSignature(store, options.isAlive);
+      let entry = boardCardCache.get(key);
+      if (entry?.signature !== signature) {
+        entry = { signature, cards: runDetail(store, viewOptions(options)).cards };
+        boardCardCache.set(key, entry);
+      }
+      for (const card of entry.cards) cards.push({ ...card, runId: run.runId });
     } catch {
       /* a run folder mid-write: show it next poll */
     }
@@ -406,7 +441,7 @@ async function handlePost(
   options: ServerOptions,
 ): Promise<void> {
   const isRunsRoute = url.pathname === "/api/runs";
-  const match = /^\/api\/runs\/([A-Za-z0-9._-]+)\/(answer|resume|stop)$/.exec(url.pathname);
+  const match = /^\/api\/runs\/([A-Za-z0-9._-]+)\/(answer|resume|stop|merge)$/.exec(url.pathname);
   if (!isRunsRoute && !match) {
     res.setHeader("allow", "GET, HEAD");
     sendJson(res, 405, { error: "no write action here" });
@@ -454,11 +489,22 @@ async function handlePost(
     return;
   }
   if (action === "answer") {
-    sendJson(res, 200, answer(store, body));
+    const other = active.find((r) => r.runId !== store.runId && sameTarget(r.target, store.target));
+    sendJson(
+      res,
+      200,
+      answerAndResume(store, body, deps, () =>
+        other === undefined ? undefined : `Another run is in progress on this project (${other.runId}).`,
+      ),
+    );
     return;
   }
   if (action === "stop") {
     sendJson(res, 202, stop(store, deps));
+    return;
+  }
+  if (action === "merge") {
+    sendJson(res, 200, mergeRun(store, deps.isAlive));
     return;
   }
   const detail = runDetail(store, viewOptions(options));
@@ -502,7 +548,7 @@ function handleGet(res: ServerResponse, url: URL, options: ServerOptions, distDi
     sendJson(res, 200, STAGES);
     return;
   }
-  const requested = url.searchParams.get("run");
+  const requested = url.searchParams.get("run") ?? url.searchParams.get("runId");
   const store = resolveRun(options, requested);
   if (!store) {
     if (requested) sendJson(res, 404, { error: `unknown run ${requested}` });
@@ -541,8 +587,24 @@ function handleGet(res: ServerResponse, url: URL, options: ServerOptions, distDi
     case "/api/envelopes":
       sendJson(res, 200, readEnvelopes(store.dir));
       return;
+    case "/api/output":
+      // What the run produced: its branch `factory/<runId>`, the commits on it, the run folder's files.
+      sendJson(res, 200, runOutput(store.target, store.runId, store.dir));
+      return;
     default:
       break;
+  }
+  const commit = /^\/api\/commits\/([0-9a-fA-F]{4,40})$/.exec(p);
+  if (commit?.[1]) {
+    // One commit of this run's branch with its patch. Only commits the run produced are served.
+    const wanted = commit[1].toLowerCase();
+    const known = runOutput(store.target, store.runId, store.dir).commits.some((c) =>
+      c.sha.startsWith(wanted),
+    );
+    const detail = known ? cardOutput(store.target, wanted) : undefined;
+    if (detail) sendJson(res, 200, detail);
+    else sendJson(res, 404, { error: "no such commit on this run's branch" });
+    return;
   }
   const card = /^\/api\/cards\/([^/]+)$/.exec(p);
   if (card?.[1]) {

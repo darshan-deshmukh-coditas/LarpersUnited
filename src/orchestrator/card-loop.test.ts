@@ -18,6 +18,7 @@ import { resetHooks, setHook } from "./hooks.js";
 const T = 300_000;
 const limits = { maxTokens: 1_000_000, maxMinutes: 60, maxAttempts: 5 };
 const appTs = readFileSync(fixturePath("sample-app/server/app.ts"), "utf8");
+const appTestTs = readFileSync(fixturePath("sample-app/server/app.test.ts"), "utf8");
 let fx: CardFixture;
 let gateList: Gate[];
 
@@ -89,6 +90,29 @@ const brokenEdits = {
 
 describe("runCard", () => {
   it(
+    "M03.T22 lets a card that lists only a source file change that file's test, which the tests-required gate asks for",
+    async () => {
+      // A fix card made from a failing test lists just `server/app.ts`. Before, the scope gate rejected the test
+      // file and tests-required rejected its absence, so no attempt could pass.
+      const edits = {
+        "server/app.ts": `${appTs}\nexport const HEALTH = "ok";\n`,
+        "server/app.test.ts": `${appTestTs}\nit("still returns 200", async () => {\n  expect((await request(createApp()).get("/api/items")).status).toBe(200);\n});\n`,
+      };
+      // Its own fixture: a landed commit on the shared run branch would break the commit counts of the other tests.
+      const own = await cardFixture("sample-app", { deps: "link" });
+      try {
+        const done = reply("done", "Added a constant and a test.", Object.keys(edits));
+        const script = own.script([{ edits, reply: done }]);
+        const outcome = await runCard(context(script, own), card("C22", { allowedFiles: ["server/app.ts"] }));
+        expect(outcome).toMatchObject({ status: "committed", attempts: 1 });
+      } finally {
+        await own.cleanup();
+      }
+    },
+    T,
+  );
+
+  it(
     "M03.T16 lands a good card as one commit on the run branch and marks it committed",
     async () => {
       const done = reply("done", "Added HEALTH and a test.", Object.keys(goodEdits));
@@ -104,6 +128,11 @@ describe("runCard", () => {
 
       const pass = fx.events.tail(500).find((e) => e.type === "card.gate.pass" && gateOf(e) === "run-checks");
       expect(pass?.data).toMatchObject({ passing: 2, total: 2 });
+
+      // Run-wide: every gate that let the card land is recorded, with the test count, for the merge gate.
+      const recorded = fx.store.loadState().gates;
+      for (const gate of gateList) expect(recorded[gate.name], gate.name).toMatchObject({ ok: true });
+      expect(recorded["run-checks"]).toMatchObject({ ok: true, tests: 2 });
     },
     T,
   );

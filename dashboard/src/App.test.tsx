@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "./App";
-import type { FactoryEvent, RunDetail, RunSummary, Stage } from "./api";
+import type { CardOutput, FactoryEvent, RunDetail, RunOutput, RunSummary, Stage } from "./api";
+import { eventLine } from "./Workspace";
 
 const stage = (id: Stage["id"], n: number, status: Stage["status"], plain: string): Stage => ({
   id,
@@ -48,6 +49,13 @@ const detail: RunDetail = {
   completed: ["understand", "specify", "plan"],
   lifecycle: "waiting",
   canResume: false,
+  activity: {
+    state: "waiting",
+    inFlight: 0,
+    question: "C03 keeps failing lint. Skip it?",
+    sinceSeconds: 40,
+    lastActivitySeconds: 7,
+  },
   headline: "Building feature 3 of 4",
   progress: 42,
   stage: "build",
@@ -194,12 +202,57 @@ const events: FactoryEvent[] = [
   },
 ];
 
-function makeFetcher(runs: RunSummary[] = [run]) {
+const patchText = [
+  "diff --git a/src/api/items.ts b/src/api/items.ts",
+  "@@ -1,2 +1,3 @@",
+  " export const a = 1;",
+  "-export const b = 2;",
+  "+export const b = 3;",
+  "+export const c = 4;",
+].join("\n");
+
+const prCommit: CardOutput = {
+  sha: "2bc33c28b43a9e96ac5d30e425c29e35c1d2d5b1",
+  short: "2bc33c2",
+  subject: "C02: filter items by name",
+  at: "2026-12-11T10:30:00Z",
+  files: [
+    { path: "src/api/items.ts", added: 2, removed: 1 },
+    { path: "src/ItemsPage.tsx", added: 10, removed: 0 },
+  ],
+  patch: patchText,
+  truncated: false,
+};
+
+const runOutput: RunOutput = {
+  branch: "factory/r1",
+  exists: true,
+  base: "main",
+  merged: false,
+  commits: [
+    { sha: "aaa111bbb222", short: "aaa111b", subject: "C01: items route", at: prCommit.at, files: [] },
+    {
+      sha: prCommit.sha,
+      short: prCommit.short,
+      subject: prCommit.subject,
+      at: prCommit.at,
+      files: prCommit.files,
+    },
+  ],
+  files: prCommit.files,
+  artifacts: [{ name: "SPEC.md", path: "/x/SPEC.md", bytes: 10 }],
+};
+
+type Over = { detail?: Partial<RunDetail>; output?: RunOutput; cardOutput?: CardOutput };
+
+function makeFetcher(runs: RunSummary[] = [run], over: Over = {}) {
   return vi.fn(async (url: string): Promise<unknown> => {
     if (url === "/api/runs") return runs;
+    if (url.startsWith("/api/output")) return over.output ?? runOutput;
+    if (url.startsWith("/api/commits/")) return prCommit;
     if (url === "/api/board")
       return { runs, cards: runs.length > 0 ? detail.cards.map((c) => ({ ...c, runId: "r1" })) : [] };
-    if (url.startsWith("/api/run?")) return detail;
+    if (url.startsWith("/api/run?")) return { ...detail, ...over.detail };
     if (url.startsWith("/api/events")) return url.includes("since=") ? [] : events;
     if (url === "/api/stages") return stages;
     if (url.startsWith("/api/report")) return { written: false, markdown: "# Run report" };
@@ -256,6 +309,7 @@ function makeFetcher(runs: RunSummary[] = [run]) {
         calls: [],
         notes: [],
         questions: [],
+        ...(over.cardOutput ? { output: over.cardOutput } : {}),
       };
     }
     throw new Error(`unexpected url ${url}`);
@@ -385,5 +439,213 @@ describe("dashboard: actions", () => {
       expect(poster).toHaveBeenCalledWith("/api/runs/r1/answer", { questionId: "q-1", text: "Skip it" }),
     );
     expect(await screen.findByText(/your answer was sent/)).toBeTruthy();
+  });
+});
+
+const liveRun = { ...run, lifecycle: "running" as const, openQuestions: 0 };
+const withActivity = (activity: RunDetail["activity"], extra: Partial<RunDetail> = {}): Over => ({
+  detail: { activity, lifecycle: "running", questions: [], ...extra },
+});
+
+describe("dashboard: the live status line", () => {
+  it("working: agent, model and seconds, plus the last activity", async () => {
+    const fetcher = makeFetcher(
+      [liveRun],
+      withActivity({
+        state: "working",
+        agent: "Planner",
+        model: "openai/gpt-oss-120b@groq",
+        inFlight: 1,
+        sinceSeconds: 12,
+        lastActivitySeconds: 3,
+      }),
+    );
+    render(<App fetcher={fetcher} poster={vi.fn()} pollMs={60_000} />);
+    await openRun();
+    const line = await screen.findByRole("status", { name: "Run status" });
+    expect(line.textContent).toMatch(/Working · Planner · gpt-oss-120b · 12 s/);
+    expect(line.textContent).toMatch(/last activity 3 s ago/);
+    expect(line.getAttribute("data-state")).toBe("working");
+  });
+
+  it("waiting: shows the question and opens the answer dialog", async () => {
+    render(<App fetcher={makeFetcher()} poster={vi.fn()} pollMs={60_000} />);
+    await openRun();
+    const line = await screen.findByRole("status", { name: "Run status" });
+    expect(line.textContent).toMatch(/Waiting for your answer: C03 keeps failing lint\. Skip it\?/);
+    fireEvent.click(within(line).getByRole("button", { name: "Answer" }));
+    expect(await screen.findByRole("dialog", { name: /question/i })).toBeTruthy();
+  });
+
+  it("stopped: gives the reason and a Resume button that resumes the run", async () => {
+    const poster = vi.fn(async () => ({}));
+    const fetcher = makeFetcher(
+      [{ ...run, lifecycle: "stopped", openQuestions: 0 }],
+      withActivity(
+        { state: "stopped", inFlight: 0, reason: "plan rejected: AC-2 has no card." },
+        { lifecycle: "stopped", canResume: true },
+      ),
+    );
+    render(<App fetcher={fetcher} poster={poster} pollMs={60_000} />);
+    await openRun();
+    const line = await screen.findByRole("status", { name: "Run status" });
+    expect(line.textContent).toMatch(/Stopped: plan rejected: AC-2 has no card\./);
+    fireEvent.click(within(line).getByRole("button", { name: /Resume/ }));
+    await waitFor(() => expect(poster).toHaveBeenCalledWith("/api/runs/r1/resume", {}));
+  });
+
+  it("done", async () => {
+    const fetcher = makeFetcher(
+      [{ ...run, lifecycle: "done", openQuestions: 0 }],
+      withActivity({ state: "done", inFlight: 0 }, { lifecycle: "done" }),
+    );
+    render(<App fetcher={fetcher} poster={vi.fn()} pollMs={60_000} />);
+    await openRun();
+    expect((await screen.findByRole("status", { name: "Run status" })).textContent).toMatch(/^Done/);
+  });
+});
+
+describe("dashboard: working only while the run's process is alive", () => {
+  it("says the agent is working while the run is live", async () => {
+    render(<App fetcher={makeFetcher()} poster={vi.fn()} pollMs={60_000} />);
+    fireEvent.click(await screen.findByRole("button", { name: /C02 RTK endpoint/ }));
+    const panel = await screen.findByRole("dialog", { name: "Card C02" });
+    expect(await within(panel).findByText("Coder Agent is working")).toBeTruthy();
+  });
+
+  it("does not, on a run that stopped hours ago", async () => {
+    const stopped = { ...run, lifecycle: "stopped" as const };
+    render(<App fetcher={makeFetcher([stopped])} poster={vi.fn()} pollMs={60_000} />);
+    fireEvent.click(await screen.findByRole("button", { name: /C02 RTK endpoint/ }));
+    const panel = await screen.findByRole("dialog", { name: "Card C02" });
+    expect(await within(panel).findByText("Run not running")).toBeTruthy();
+    expect(within(panel).queryByText(/is working/)).toBeNull();
+    expect(screen.queryByText("Working")).toBeNull();
+  });
+});
+
+describe("dashboard: the output", () => {
+  it("shows a committed card as a PR card with +/-, the files and a collapsible patch", async () => {
+    render(<App fetcher={makeFetcher([run], { cardOutput: prCommit })} poster={vi.fn()} pollMs={60_000} />);
+    fireEvent.click(await screen.findByRole("button", { name: /C02 RTK endpoint/ }));
+    const panel = await screen.findByRole("dialog", { name: "Card C02" });
+    const pr = await within(panel).findByTestId("pr-card");
+    expect(within(pr).getByText("C02: filter items by name")).toBeTruthy();
+    expect(within(pr).getByText("+12")).toBeTruthy();
+    expect(within(pr).getAllByText("−1").length).toBeGreaterThan(0);
+    expect(
+      within(within(pr).getByRole("list", { name: "Files changed" })).getAllByRole("listitem"),
+    ).toHaveLength(2);
+    expect(within(pr).queryByLabelText("Patch")).toBeNull();
+    fireEvent.click(within(pr).getByRole("button", { name: "Show patch" }));
+    expect((await within(pr).findByLabelText("Patch")).textContent).toContain("+export const c = 4;");
+  });
+
+  it("the Output tab shows the branch, whether it is merged, each commit's diff, SPEC and the report", async () => {
+    const fetcher = makeFetcher();
+    render(<App fetcher={fetcher} poster={vi.fn()} pollMs={60_000} />);
+    await openRun();
+    pickTab("Output");
+    const tab = await screen.findByLabelText("Run output");
+    expect(within(tab).getByText("factory/r1")).toBeTruthy();
+    expect(within(tab).getByText("Not merged into main")).toBeTruthy();
+    const commits = within(tab).getByRole("region", { name: "Commits" });
+    const cards = within(commits).getAllByTestId("pr-card");
+    expect(cards).toHaveLength(2);
+    expect(within(cards[0] as HTMLElement).getByText("C02: filter items by name")).toBeTruthy();
+    fireEvent.click(within(cards[0] as HTMLElement).getByRole("button", { name: "Show patch" }));
+    expect((await within(cards[0] as HTMLElement).findByLabelText("Patch")).textContent).toContain(
+      "-export const b = 2;",
+    );
+    expect(fetcher).toHaveBeenCalledWith("/api/commits/2bc33c28b43a9e96ac5d30e425c29e35c1d2d5b1?run=r1");
+    expect(within(tab).getByText("SPEC.md")).toBeTruthy();
+    expect(await within(tab).findByText("SPEC")).toBeTruthy();
+    fireEvent.click(within(tab).getByText("RUN_REPORT.md"));
+    await waitFor(() => expect(within(tab).getAllByText("Run report")).toHaveLength(2));
+    expect(localStorage.getItem("factory.tab")).toBe("output");
+  });
+
+  it("says so when the branch is merged, and when there is no branch yet", async () => {
+    const merged = { ...runOutput, merged: true, commits: [] };
+    const { unmount } = render(
+      <App fetcher={makeFetcher([run], { output: merged })} poster={vi.fn()} pollMs={60_000} />,
+    );
+    await openRun();
+    pickTab("Output");
+    expect(await screen.findByText("Merged into main")).toBeTruthy();
+    unmount();
+    cleanup();
+    render(
+      <App
+        fetcher={makeFetcher([run], {
+          output: { ...runOutput, exists: false, commits: [], files: [] },
+        })}
+        poster={vi.fn()}
+        pollMs={60_000}
+      />,
+    );
+    await openRun();
+    pickTab("Output");
+    expect(await screen.findByText("No branch yet")).toBeTruthy();
+  });
+});
+
+describe("dashboard: plain sentences for every event (never raw JSON)", () => {
+  const e = (type: string, data: unknown, station: FactoryEvent["station"] = "build"): FactoryEvent => ({
+    ts: "2026-12-11T10:00:00Z",
+    runId: "r1",
+    station,
+    type,
+    data,
+  });
+
+  it("writes a sentence for fix.created and the other events seen in events.db", () => {
+    expect(eventLine(e("fix.created", { cardId: "F-1", criteria: ["AC-4"], title: "x" }))).toBe(
+      "created a fix card F-1 for AC-4",
+    );
+    expect(eventLine(e("run.resume", { completed: ["understand"] }))).toBe("resumed the run");
+    expect(eventLine(e("station.end", { ok: false, ms: 5, note: "plan rejected" }, "plan"))).toBe(
+      "stopped at planning: plan rejected",
+    );
+    expect(eventLine(e("line.loop", { round: 1, why: "integration: 4 failure(s)" }))).toBe(
+      "went around again (round 1): integration: 4 failure(s)",
+    );
+    expect(eventLine(e("model.fallback", { from: "a@p", to: "b@q", reason: "timeout" }))).toBe(
+      "switched from a to b (timeout)",
+    );
+    expect(eventLine(e("integration.result", { passing: 2, total: 6 }, "test"))).toBe(
+      "ran the full test suite: 2 of 6 passing",
+    );
+  });
+
+  it("falls back to the event name in words, never JSON", () => {
+    const line = eventLine(e("something.brand_new", { cardId: "C1", nested: { a: 1 } }));
+    expect(line).toBe("something brand new");
+    expect(line).not.toMatch(/[{}"]/);
+  });
+
+  it("shows no braces anywhere in a card's activity, even for an unknown event", async () => {
+    const fetcher = makeFetcher();
+    const base = fetcher.getMockImplementation() as (url: string) => Promise<unknown>;
+    const withFix = vi.fn(async (url: string) => {
+      const out = await base(url);
+      if (!url.startsWith("/api/cards/C02")) return out;
+      const card = out as { events: FactoryEvent[] };
+      return {
+        ...card,
+        events: [
+          ...card.events,
+          e("fix.created", { cardId: "F-1", criteria: ["AC-4"] }),
+          e("model.start", { model: "a@p" }),
+          e("mystery.event", { cardId: "C02", x: 1 }),
+        ],
+      };
+    });
+    render(<App fetcher={withFix} poster={vi.fn()} pollMs={60_000} />);
+    fireEvent.click(await screen.findByRole("button", { name: /C02 RTK endpoint/ }));
+    const panel = await screen.findByRole("dialog", { name: "Card C02" });
+    expect(await within(panel).findByText("created a fix card F-1 for AC-4")).toBeTruthy();
+    expect(within(panel).getByText("mystery event")).toBeTruthy();
+    expect(panel.textContent).not.toMatch(/[{}]/);
   });
 });

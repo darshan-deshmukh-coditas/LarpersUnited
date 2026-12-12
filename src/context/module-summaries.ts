@@ -65,10 +65,10 @@ export async function summarizeModules(map: RepoMap, options: SummaryOptions): P
   const cached: Summaries = existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as Summaries) : {};
   const todo = map.modules.filter((mod) => cached[mod.dir] === undefined);
   if (todo.length === 0) return cached;
-  if (poolBudgetShare(options.router) < MIN_BUDGET_SHARE) return cached;
 
   const out: Summaries = { ...cached };
   for (const mod of todo) {
+    if (poolBudgetShare(options.router) < MIN_BUDGET_SHARE) break;
     try {
       const result = await options.router.call({
         pool: SUMMARY_POOL,

@@ -40,6 +40,7 @@ import { probeModels, type ProbeRow } from "../router/probe.js";
 import type { Router } from "../router/router.js";
 import { ask } from "./questions.js";
 import { buildRepoMap } from "../context/repo-map.js";
+import { renderMapMd, summarizeModules } from "../context/module-summaries.js";
 import { writeAgentsMd } from "../context/agents-md.js";
 import { RUN_REPORT_FILE as REPORT_FILE } from "../status/run-report.js";
 import { SERVICES_FILE } from "../status/trail.js";
@@ -75,7 +76,7 @@ export interface PreflightDeps {
   install?: (target: string, sunset: SunsetMode, config: Config) => Promise<InstallResult>;
   potato?: (config: Config, mode: PotatoMode) => Promise<PotatoCheckResult>;
   baseline?: (target: string, store: RunStore) => Promise<Baseline>;
-  repoMap?: (target: string) => Promise<unknown>;
+  repoMap?: typeof buildRepoMap;
   agentsMd?: (worktree: string, baseline: Baseline) => string;
   /** Where `AGENTS.md` goes. Default: the target itself. */
   baseWorktree?: (target: string) => string;
@@ -285,7 +286,9 @@ export function createPreflightStation(deps: PreflightDeps): PreflightStation {
       step("baseline", { testCount: baseline.testCount, lintCount: baseline.lintCount });
 
       // 8. repo map, 9. AGENTS.md
-      await (deps.repoMap ?? ((t: string) => buildRepoMap(t)))(target);
+      const map = await (deps.repoMap ?? buildRepoMap)(target);
+      const summaries = await summarizeModules(map, { router });
+      store.writeText("map.md", renderMapMd(map, summaries));
       step("repo-map");
       const agentsFile = (deps.agentsMd ?? ((w: string, b: Baseline) => writeAgentsMd(w, b)))(
         (deps.baseWorktree ?? ((t: string) => t))(target),

@@ -82,6 +82,40 @@ export type CardRow = {
   tokens: number;
   findings: { blocker: number; major: number; minor: number };
   updatedAt?: string;
+  /** What a building or review card is doing right now ("Attempt 2 started on glm-5.3"). */
+  doing?: string;
+};
+
+/** The run's live status line (src/status/activity.ts). */
+export type Activity = {
+  state: "working" | "waiting" | "stopped" | "done" | "idle";
+  agent?: string;
+  model?: string;
+  cardId?: string;
+  step?: string;
+  inFlight: number;
+  since?: string;
+  sinceSeconds?: number;
+  question?: string;
+  reason?: string;
+  lastEventAt?: string;
+  lastEventType?: string;
+  lastActivitySeconds?: number;
+};
+
+export type FileChange = { path: string; added: number; removed: number };
+export type CommitView = { sha: string; short: string; subject: string; at: string; files: FileChange[] };
+/** A card's commit as a pull-request card. */
+export type CardOutput = CommitView & { patch: string; truncated: boolean };
+/** What a run produced: its branch, the commits on it and the run folder's files. */
+export type RunOutput = {
+  branch: string;
+  exists: boolean;
+  base?: string;
+  merged: boolean;
+  commits: CommitView[];
+  files: FileChange[];
+  artifacts: { name: string; path: string; bytes: number }[];
 };
 
 export type QuestionView = {
@@ -134,6 +168,7 @@ export type RunDetail = {
   lifecycle: Lifecycle;
   canResume: boolean;
   process?: { pid: number; mode: string; startedAt: string; alive: boolean };
+  activity: Activity;
   headline: string;
   progress: number;
   stage?: StageId;
@@ -263,6 +298,7 @@ export type CardDetail = {
   }[];
   notes: ReviewNote[];
   questions: QuestionView[];
+  output?: CardOutput;
 };
 
 export type SpecView = { exists: boolean; markdown: string; criteria: Criterion[] };
@@ -322,10 +358,13 @@ export const urls = {
   events: (runId?: string, since?: string) => `/api/events${q(runId, since ? { since } : {})}`,
   card: (runId: string | undefined, cardId: string) => `/api/cards/${encodeURIComponent(cardId)}${q(runId)}`,
   spec: (runId?: string) => `/api/spec${q(runId)}`,
+  output: (runId: string) => `/api/output${q(runId)}`,
+  commit: (runId: string, sha: string) => `/api/commits/${encodeURIComponent(sha)}${q(runId)}`,
   report: (runId?: string) => `/api/report${q(runId)}`,
   log: (runId: string | undefined, name: string) => `/api/logs/${encodeURIComponent(name)}${q(runId)}`,
   startRun: () => "/api/runs",
   answer: (runId: string) => `/api/runs/${encodeURIComponent(runId)}/answer`,
+  merge: (runId: string) => `/api/runs/${encodeURIComponent(runId)}/merge`,
   resume: (runId: string) => `/api/runs/${encodeURIComponent(runId)}/resume`,
   stop: (runId: string) => `/api/runs/${encodeURIComponent(runId)}/stop`,
 };
@@ -343,6 +382,14 @@ export function formatTime(ts: string | undefined): string {
   const d = new Date(ts);
   if (Number.isNaN(d.getTime())) return ts;
   return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
+/** "12 s", "3 min 05 s", "2 h 10 min". */
+export function formatSeconds(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  if (s < 60) return `${s} s`;
+  if (s < 3600) return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`;
+  return `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")} min`;
 }
 
 export const formatNumber = (n: number): string =>

@@ -145,6 +145,12 @@ export class Router {
 
   /** Is there an API key for this model's provider? */
   hasKey(ref: string): boolean {
+    const provider = this.registry.provider(this.registry.model(ref).provider);
+    return provider.anonymous === true || Boolean(this.env[provider.keyEnv]);
+  }
+
+  /** Is there a real API key in the environment for this model's provider? (Not just anonymous access.) */
+  hasEnvKey(ref: string): boolean {
     return Boolean(this.env[this.registry.provider(this.registry.model(ref).provider).keyEnv]);
   }
 
@@ -300,6 +306,13 @@ export class Router {
       model.caps,
     );
     const started = Date.now();
+    // Before the call, so the dashboard can say which model is working right now (the matching
+    // `model.call` is written when it answers).
+    this.emit(options, "model.start", {
+      model: model.ref,
+      provider: model.provider,
+      ...(options.pool === "" ? {} : { pool: options.pool }),
+    });
     try {
       const result =
         provider.baseUrl === CLAUDE_CLI_BASE
@@ -411,7 +424,7 @@ export class Router {
   /** Models whose provider has no API key set. */
   private keyless(): string[] {
     return [...this.registry.models.values()]
-      .filter((model) => !this.env[this.registry.provider(model.provider).keyEnv])
+      .filter((model) => !this.hasKey(model.ref))
       .map((model) => model.ref);
   }
 

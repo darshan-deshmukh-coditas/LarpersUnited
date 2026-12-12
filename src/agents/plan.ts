@@ -6,15 +6,16 @@
  * come first) and fills in what is mechanical (the setup card, the sign-in rule ids). The plan checker
  * runs after that, and one failure goes back to the planner once.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import { truncate } from "../context/truncate.js";
 import { CardSchema, type Card } from "../core/schemas.js";
 import { resolveServices, type Services } from "../core/services.js";
 import type { RunContext, Station, StationResult } from "../core/station.js";
 import { NoModelAvailable, SchemaError } from "../router/router.js";
 import { checkPlan, planChecker, isFrontendCard, type CheckOptions } from "./plan-checker.js";
-import { problemLines, type PlanProblem } from "./plan-types.js";
+import { hardProblems, problemLines, softProblems, type PlanProblem } from "./plan-types.js";
 import { loadPrompt, section } from "./prompts.js";
 import { fileLayer, repoView, renderRepoView, type RepoView } from "./repo-view.js";
 import { problemSentences, parseSpecMd, renderSpecMd, sentenceMap, type SpecDoc } from "./spec-doc.js";
@@ -50,6 +51,7 @@ export const PlanOutputSchema = z.object({ cards: z.array(PlannedCardSchema).min
 
 export interface PlanOptions {
   services: Pick<Services, "potato" | "sunset">;
+  repoMap?: string;
   sunset?: SunsetPlanInfo | undefined;
   /** Problems from the last attempt, for the re-plan. */
   problems?: readonly PlanProblem[];
@@ -278,6 +280,7 @@ export async function planCards(
         content: [
           section("SPEC", renderSpecMd(spec)),
           section("REPO VIEW", renderRepoView(view)),
+          ...(options.repoMap ? [section("REPO MAP", options.repoMap)] : []),
           ...(sunsetOn ? [section("COMPONENT INDEX", options.sunset?.indexText ?? "")] : []),
           ...(options.problems && options.problems.length > 0
             ? [
@@ -394,6 +397,11 @@ export function createPlanStation(deps: PlanStationDeps): Station {
 
       const services = resolveServices(ctx.config);
       const view = repoView(ctx.store.target);
+      // Runs created before preflight saved map.md can still resume from their file listing.
+      const mapFile = path.join(ctx.store.dir, "map.md");
+      const repoMap = existsSync(mapFile)
+        ? truncate(readFileSync(mapFile, "utf8"), { dir: path.join(ctx.store.dir, "logs"), head: 120 }).text
+        : undefined;
       const sunset = services.sunset === "on" ? (deps.sunset ?? loadSunsetInfo)(ctx.store.target) : undefined;
       const checkOptions: CheckOptions = {
         budgetTokens: Math.floor(deps.router.poolContext("code-S") * CARD_BUDGET_SHARE),
@@ -417,6 +425,7 @@ export function createPlanStation(deps: PlanStationDeps): Station {
           const planned = await planCards(agent, spec, view, {
             services,
             sunset,
+            ...(repoMap === undefined ? {} : { repoMap }),
             ...(attempt > 1 ? { problems } : {}),
           });
           cards = planned.cards;
@@ -441,14 +450,27 @@ export function createPlanStation(deps: PlanStationDeps): Station {
           if (attempt >= 2 && problems.length >= previous) break;
           previous = problems.length;
         }
-        if (problems.length > 0) {
+        // Every problem goes back to the planner as a hint, but when the re-plans are used up only the hard
+        // ones block the run; style problems become warnings (see SOFT_PROBLEM_KINDS).
+        const hard = hardProblems(problems);
+        if (hard.length > 0) {
           const replans = attempts - 1;
           return blocked(
-            `The plan still has ${String(problems.length)} problem(s) after ${String(replans)} re-plan${replans === 1 ? "" : "s"}.`,
+            `The plan still has ${String(hard.length)} problem(s) after ${String(replans)} re-plan${replans === 1 ? "" : "s"}.`,
             {
-              problems: problemLines(problems),
+              problems: problemLines(hard),
             },
           );
+        }
+        const warnings = softProblems(problems);
+        if (warnings.length > 0) {
+          ctx.store.writeText("plan/warnings.json", `${JSON.stringify(problemLines(warnings), null, 2)}\n`);
+          ctx.events.append({
+            runId: ctx.store.runId,
+            station: "plan",
+            type: "plan.warnings",
+            data: { problems: problemLines(warnings) },
+          });
         }
         for (const card of cards) ctx.store.writeCard(card);
         ctx.store.writeText(
@@ -468,7 +490,10 @@ export function createPlanStation(deps: PlanStationDeps): Station {
           type: "plan.written",
           data: { cards: cards.length },
         });
-        return { ok: true, note: `${String(cards.length)} cards written.` };
+        return {
+          ok: true,
+          note: `${String(cards.length)} cards written${warnings.length > 0 ? `, ${String(warnings.length)} warning(s)` : ""}.`,
+        };
       } catch (error) {
         if (error instanceof NoModelAvailable || error instanceof SchemaError) return blocked(error.message);
         throw error;

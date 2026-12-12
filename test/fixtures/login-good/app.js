@@ -1,16 +1,51 @@
 // A tiny app with Potato login done the way the AUTH-POTATO rule card says (AUTH-01 to AUTH-07).
 // Plain node:http and node:crypto only, so the fixture needs no install.
-import { createHash, createPublicKey, randomBytes, verify } from "node:crypto";
+import {
+  createHash,
+  createHmac,
+  createPublicKey,
+  randomBytes,
+  scryptSync,
+  timingSafeEqual,
+  verify,
+} from "node:crypto";
 import http from "node:http";
 
 const DOMAIN = "@coditas.com";
 
+const MAX_FAILED_EMAIL_LOGINS = 5;
+const EMAIL_LOCK_MS = 15 * 60_000;
+const EMAIL_SESSION_SECONDS = 8 * 60 * 60;
+const MAX_FORM_BYTES = 4096;
+
+/** A password as `scrypt$<salt>$<hash>`, for the `emailLogin` accounts. Never store the password itself. */
+export function hashPassword(password) {
+  const salt = randomBytes(16).toString("base64url");
+  return `scrypt$${salt}$${scryptSync(password, salt, 32).toString("base64url")}`;
+}
+
+function passwordMatches(password, stored) {
+  const [kind, salt, hash] = stored.split("$");
+  if (kind !== "scrypt" || !salt || !hash) return false;
+  const expected = Buffer.from(hash, "base64url");
+  const actual = scryptSync(password, salt, expected.length);
+  return timingSafeEqual(actual, expected);
+}
+
 /**
- * @param {{ checkState?: boolean }} [options] `checkState: false` builds the broken copy used by
- *   login-no-state: the callback then accepts any `state`.
+ * @param {{
+ *   checkState?: boolean,
+ *   emailLogin?: { accounts: { email: string, name?: string, passwordHash: string }[], secret?: string }
+ * }} [options] `checkState: false` builds the broken copy used by login-no-state: the callback then
+ *   accepts any `state`. `emailLogin` adds a normal email and password sign-in next to Potato SSO: the
+ *   accounts are given up front (passwords hashed with `hashPassword`); without it the app is SSO only.
  */
 export function createLoginApp(options = {}) {
   const checkState = options.checkState !== false;
+  const emailLogin = options.emailLogin;
+  const sessionSecret = emailLogin?.secret ?? randomBytes(32).toString("base64url");
+  /** email -> { count, until }: five wrong passwords lock that email for 15 minutes. */
+  const failures = new Map();
   const env = () => ({
     base: (process.env.POTATO_BASE_URL ?? "").replace(/\/$/, ""),
     clientId: process.env.POTATO_CLIENT_ID ?? "",
@@ -56,11 +91,35 @@ export function createLoginApp(options = {}) {
     }
   }
 
+  const sign = (payload) => createHmac("sha256", sessionSecret).update(payload).digest("base64url");
+
+  /** The email session cookie: `<payload>.<hmac>`. Tampering or expiry makes it worthless. */
+  function emailSession(email, name) {
+    const payload = Buffer.from(
+      JSON.stringify({ email, name, exp: Math.floor(Date.now() / 1000) + EMAIL_SESSION_SECONDS }),
+    ).toString("base64url");
+    return `${payload}.${sign(payload)}`;
+  }
+
+  function emailUser(req) {
+    const [payload, mac] = (cookies(req).es ?? "").split(".");
+    if (!emailLogin || !payload || !mac) return undefined;
+    const good = Buffer.from(sign(payload));
+    const given = Buffer.from(mac);
+    if (good.length !== given.length || !timingSafeEqual(good, given)) return undefined;
+    try {
+      const claims = JSON.parse(Buffer.from(payload, "base64url").toString());
+      return typeof claims.exp === "number" && claims.exp > Date.now() / 1000 ? claims : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   /** The signed-in user, from a bearer token or the `at` cookie. Foreign emails never pass (AUTH-05). */
   async function currentUser(req) {
     const bearer = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? "")?.[1];
     const token = bearer ?? cookies(req).at;
-    if (!token) return undefined;
+    if (!token) return emailUser(req);
     const claims = await verifyToken(token);
     if (!claims || typeof claims.email !== "string" || !claims.email.endsWith(DOMAIN)) return undefined;
     return claims;
@@ -91,7 +150,63 @@ export function createLoginApp(options = {}) {
   function sessionCookies(tokens) {
     return [set("at", tokens.access_token), set("rt", tokens.refresh_token)];
   }
-  const clearCookies = () => [set("at", "", 0), set("rt", "", 0), set("flow", "", 0)];
+  const clearCookies = () => [set("at", "", 0), set("rt", "", 0), set("flow", "", 0), set("es", "", 0)];
+
+  async function readForm(req) {
+    let size = 0;
+    const chunks = [];
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > MAX_FORM_BYTES) return undefined;
+      chunks.push(chunk);
+    }
+    return new URLSearchParams(Buffer.concat(chunks).toString("utf8"));
+  }
+
+  const escapeHtml = (text) =>
+    text.replace(
+      /[&<>"']/g,
+      (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+    );
+
+  const signInPage = (error) =>
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in</title></head><body><main><h1>Sign in</h1>${
+      error ? `<p role="alert">${escapeHtml(error)}</p>` : ""
+    }<form method="post" action="/auth/email"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="username" required><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required><button type="submit">Sign in with email</button></form><p><a href="/auth/login">Login with Coditas</a></p></main></body></html>`;
+
+  /** Email and password sign-in. One generic error for every failure, so the form never says which email exists. */
+  async function emailSignIn(req, res) {
+    const form = await readForm(req);
+    const email = (form?.get("email") ?? "").trim().toLowerCase();
+    const password = form?.get("password") ?? "";
+    const now = Date.now();
+    const failed = failures.get(email);
+    if (failed && failed.until > now && failed.count >= MAX_FAILED_EMAIL_LOGINS)
+      return send(
+        res,
+        429,
+        { "Content-Type": "text/html", "Retry-After": "900" },
+        signInPage("Too many attempts. Try again later."),
+      );
+    const account = emailLogin.accounts.find((a) => a.email.toLowerCase() === email);
+    // Hash against a dummy when the email is unknown, so timing does not give accounts away.
+    const ok =
+      passwordMatches(password, account?.passwordHash ?? "scrypt$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAA") && account;
+    if (!ok) {
+      const count = failed && failed.until > now ? failed.count + 1 : 1;
+      failures.set(email, { count, until: now + EMAIL_LOCK_MS });
+      return send(res, 401, { "Content-Type": "text/html" }, signInPage("Wrong email or password."));
+    }
+    failures.delete(email);
+    return send(res, 302, {
+      Location: "/dashboard",
+      "Set-Cookie": set(
+        "es",
+        emailSession(account.email, account.name ?? account.email),
+        EMAIL_SESSION_SECONDS,
+      ),
+    });
+  }
 
   function send(res, status, headers = {}, body = "") {
     res.writeHead(status, { "Cache-Control": "no-store", ...headers });
@@ -104,6 +219,12 @@ export function createLoginApp(options = {}) {
     const url = new URL(req.url ?? "/", "http://app.local");
     const route = `${req.method} ${url.pathname}`;
     const e = env();
+
+    if (route === "GET /" && emailLogin) {
+      return send(res, 200, { "Content-Type": "text/html" }, signInPage());
+    }
+
+    if (route === "POST /auth/email" && emailLogin) return emailSignIn(req, res);
 
     if (route === "GET /") {
       return send(
@@ -173,7 +294,7 @@ export function createLoginApp(options = {}) {
     }
 
     if (route === "GET /dashboard") {
-      if (!(await currentUser(req))) return send(res, 302, { Location: "/auth/login" });
+      if (!(await currentUser(req))) return send(res, 302, { Location: emailLogin ? "/" : "/auth/login" });
       return send(res, 200, { "Content-Type": "text/html" }, html("Dashboard", "You are signed in."));
     }
 

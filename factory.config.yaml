@@ -21,6 +21,11 @@ card:
   maxMinutes: 20
   maxAttempts: 5
 
+# Model calls. Free-tier models can need minutes to write a whole test file; 60 s made the sealed-test
+# author time out on every model, so a call may take up to 4 minutes before the router moves on.
+models:
+  callTimeoutSeconds: 240
+
 # Optional Coditas services: auto follows the credentials in .env.
 services:
   potato: auto

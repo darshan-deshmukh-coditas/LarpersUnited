@@ -71,7 +71,14 @@ describe("usage log (M02.T15)", () => {
     expect(typeof rows[1]?.ms).toBe("number");
 
     const stored = events.tail(10);
-    expect(stored.map((e) => e.type)).toEqual(["model.call", "model.429", "model.fallback", "model.call"]);
+    expect(stored.map((e) => e.type)).toEqual([
+      "model.start",
+      "model.call",
+      "model.429",
+      "model.fallback",
+      "model.start",
+      "model.call",
+    ]);
     const last = stored.at(-1);
     expect(last).toMatchObject({ station: "build", cardId: "C1" });
     expect(last?.data).toMatchObject({ model: "b1@pb", provider: "pb", tokensIn: 30, tokensOut: 6 });

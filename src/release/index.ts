@@ -11,7 +11,7 @@ export { createDeployStation, JOURNEYS_MD, type DeployDeps, type DeployResult } 
 export { createWatchStation, triage, type WatchDeps, type WatchResult } from "./watch.js";
 export { rollback, queueFixCards, type RollbackDeps, type RollbackResult } from "./rollback.js";
 export { smoke, keyJourneys, type SmokeOptions } from "./smoke.js";
-export { recordCheck, INTEGRATION_CHECK, TEST_CHECKS, type CheckRecord } from "./checks.js";
+export { recordCheck, recordGateRun, INTEGRATION_CHECK, TEST_CHECKS, type CheckRecord } from "./checks.js";
 export { readPreview, stopPreview, previewEnv, type PotatoStubSettings } from "./preview.js";
 export { dockerBuildArgs, dockerBuildEnv } from "./docker.js";
 export type { ReleaseTarget, SmokeResult, SmokeCheck, PreviewRecord } from "./types.js";

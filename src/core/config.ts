@@ -27,6 +27,8 @@ export const ENV_VARS = [
   "NVIDIA_API_KEY",
   "OPENROUTER_API_KEY",
   "GROQ_API_KEY",
+  // OpenAI (paid): only ever a last-place fallback in models.yaml.
+  "OPENAI_API_KEY",
   "OPENCODE_API_KEY",
   "ZAI_API_KEY",
   // Optional free providers (wired in models.yaml once a key is set).
@@ -84,6 +86,13 @@ export const FactoryConfigSchema = z.strictObject({
       maxMinutes: z.number().positive().default(20),
       /** Rungs of the escalation ladder (§5). */
       maxAttempts: z.number().int().positive().default(5),
+    })
+    .prefault({}),
+  /** Model calls. Free-tier models can take minutes to write a whole test file, so the wait is a setting. */
+  models: z
+    .strictObject({
+      /** Seconds one model call may take before the router tries the next model. */
+      callTimeoutSeconds: z.number().positive().default(60),
     })
     .prefault({}),
   spec: z.strictObject({ council: z.boolean().default(true) }).prefault({}),

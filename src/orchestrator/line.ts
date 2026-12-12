@@ -16,6 +16,10 @@ import type { RunStore } from "../core/run-store.js";
 import { resolveServices, type PotatoMode } from "../core/services.js";
 import type { Station, StationResult } from "../core/station.js";
 import { startLoginStub, type LoginStub } from "../harness/login-target.js";
+import { gates } from "../gates/index.js";
+import { UiVerdictCache } from "../agents/reviewers/ui.js";
+import { defaultLogin } from "./login.js";
+import { criteriaOf, uiReview } from "./ui-review.js";
 import {
   createDeployStation,
   createMergeGate,
@@ -24,7 +28,9 @@ import {
 } from "../release/index.js";
 import { Budgets } from "../router/budgets.js";
 import { addClaudeTestModels } from "../router/claude-cli.js";
-import { loadModels } from "../router/models.js";
+import { loadModels, type ModelRegistry } from "../router/models.js";
+import { OPENCODE_CONFIG_ENV, openCodeConfig } from "../router/opencode-config.js";
+import { packsForTarget } from "../rules/target-packs.js";
 import { Router } from "../router/router.js";
 import { UsageLog } from "../router/usage.js";
 import type { EventLog } from "../status/events.js";
@@ -38,10 +44,18 @@ import { createPreflightStation } from "./preflight.js";
 import { buildStationList, type LineStation } from "./stations.js";
 
 /** Provider keys for the OpenCode coder. OpenCode reads z.ai's key as `ZHIPU_API_KEY`. */
-export function openCodeEnv(env: Config["env"]): Record<string, string | undefined> {
+export function openCodeEnv(
+  env: Config["env"],
+  registry?: ModelRegistry,
+): Record<string, string | undefined> {
   const out: Record<string, string | undefined> = { ...(env as Record<string, string | undefined>) };
+  // The coder is an agent with a shell. OpenAI is paid and is never in the coder pool: keep its key away from it.
+  delete out["OPENAI_API_KEY"];
   if (out["ZHIPU_API_KEY"] === undefined && out["ZAI_API_KEY"] !== undefined)
     out["ZHIPU_API_KEY"] = out["ZAI_API_KEY"];
+  // OpenCode only knows its own Zen provider: declare the keyed NVIDIA/Groq/z.ai coder models inline.
+  const config = registry === undefined ? undefined : openCodeConfig(registry, out);
+  if (config !== undefined) out[OPENCODE_CONFIG_ENV] = config;
   return out;
 }
 
@@ -49,7 +63,13 @@ export function makeRouter(store: RunStore, events: EventLog, config: Config): R
   const registry = loadModels();
   if (config.env.FACTORY_TEST_CLAUDE === "1") addClaudeTestModels(registry);
   const budgets = new Budgets(new Map([...registry.providers].map(([name, p]) => [name, p])));
-  return new Router({ registry, budgets, log: new UsageLog(store, events), env: config.env });
+  return new Router({
+    registry,
+    budgets,
+    log: new UsageLog(store, events),
+    env: config.env,
+    timeoutMs: config.factory.models.callTimeoutSeconds * 1000,
+  });
 }
 
 /**
@@ -139,10 +159,13 @@ export function defaultLine(store: RunStore, events: EventLog, config: Config): 
       view: repoView(store.target),
     });
   const services = resolveServices(config);
+  const uiCache = new UiVerdictCache();
   const fixerDep: Pick<Fixer, "fromFailures"> = { fromFailures: (f, s) => fixer().fromFailures(f, s) };
   const coderModels = () => (getRouter().registry.pools.get(CODER_POOL) ?? []).map((m) => m.ref);
   // M10: the packer builds each coder prompt (map, rules, Sunset docs, failure note).
-  installPacker({ runDir: store.dir, services: { sunset: services.sunset, potato: services.potato } });
+  // Codisoc's backend/frontend conventions are asked of a Codisoc app only (see target-packs.ts).
+  const packs = packsForTarget(store.target);
+  installPacker({ runDir: store.dir, services: { sunset: services.sunset, potato: services.potato }, packs });
   // M07: rung 4 of the ladder re-plans (split or widen) instead of the stub that always parks.
   registerReplanHook({
     fromFailures: (f, s) => fixer().fromFailures(f, s),
@@ -168,17 +191,22 @@ export function defaultLine(store: RunStore, events: EventLog, config: Config): 
           // Per-rung time share: a slow attempt ends and the ladder moves up (ceilings.ts).
           sessionTimeoutMs: attemptShare(cfg.card).minutes * 60_000,
           // `.env` is parsed into config.env, not process.env: hand the keys to the OpenCode child.
-          opencode: { env: openCodeEnv(config.env) },
+          opencode: { env: openCodeEnv(config.env, getRouter().registry) },
         },
         card,
       ),
-    integration: { run: (ctx) => createIntegrationStation({ fixer: fixer() }).run(ctx) },
+    integration: {
+      run: (ctx) => createIntegrationStation({ fixer: fixer(), login: defaultLogin }).run(ctx),
+    },
     acceptance: {
       name: "review",
       run: (ctx) =>
         createAcceptanceStation({ router: getRouter(), fixer: fixerDep, coderModel: coderModels() }).run(ctx),
     },
-    mergeGate: createMergeGate({ required: ["integration", "acceptance"] }),
+    // Every check the build loop ran on each card (recorded when a card lands), plus the two stations.
+    mergeGate: createMergeGate({
+      required: [...gates.names({ sunset: services.sunset }), "integration", "acceptance"],
+    }),
     deploy: {
       name: "deploy",
       run: async (ctx) => createDeployStation({ fixer: fixerDep, ...(await potato.deps()) }).run(ctx),
@@ -193,12 +221,26 @@ export function defaultLine(store: RunStore, events: EventLog, config: Config): 
     report: (s) => writeRunReport(s, new Date(), { team: cfg.team }),
     // M11: card review on a family other than the coder's; `ui` adds the UI reviewer (cut-2).
     installReviewers: ({ ui }) => {
+      const criteria = criteriaOf(store);
       installReviewer({
         router: getRouter(),
         store,
         events,
+        criteria,
+        packs,
         services: { potato: services.potato, sunset: services.sunset },
         config: { ui: { enabled: ui } },
+        // The UI reviewer's screenshots come from the card's worktree (cut-2: skipped when ui is off).
+        ...(ui
+          ? uiReview({
+              store,
+              events,
+              router: getRouter(),
+              sunset: services.sunset,
+              criteria,
+              cache: uiCache,
+            })
+          : {}),
       });
     },
   });

@@ -30,8 +30,10 @@ import {
   type SealedResult,
   type VaultOptions,
 } from "../gates/sealed-tests.js";
-import { startApp, type RunningApp } from "../harness/app-runner.js";
+import { pickFreePort, startApp, type RunningApp, type StartAppOptions } from "../harness/app-runner.js";
+import type { LoginStub } from "../harness/login-target.js";
 import { createWorktree, git, headOf, removeWorktree, runBranch } from "./git.js";
+import { loginFailures, loginPaths, screensDirOf, type LoginDeps } from "./login.js";
 
 export const DEFAULT_INTEGRATION_ROOT = path.join(FACTORY_ROOT, "var", "integration");
 
@@ -57,10 +59,17 @@ export interface IntegrationDeps {
   vault?: VaultOptions;
   /** Default `<factory>/var/integration`. */
   root?: string;
-  /** Start the app for the Playwright UI tests. Default: M04's `startApp` in prod mode. */
-  startApp?: (dir: string, ctx: RunContext) => Promise<RunningApp>;
-  /** Run M05's login tests against the copy. Not run when unset (M14 wires it with the Potato stub). */
-  runLogin?: (input: { dir: string; baseUrl: string | undefined; vault: string }) => Promise<Failure[]>;
+  /**
+   * Start the app for the Playwright UI tests. Default: M04's `startApp` in prod mode. `options` carries the
+   * port and the `POTATO_*` env when the login tests run, so a replacement must pass them on.
+   */
+  startApp?: (
+    dir: string,
+    ctx: RunContext,
+    options?: Pick<StartAppOptions, "port" | "env">,
+  ) => Promise<RunningApp>;
+  /** Run M05's login tests against the copy, with the Potato stub. Not run when unset. */
+  login?: LoginDeps;
   /** Per-command timeout. Default 10 minutes. */
   timeoutMs?: number;
 }
@@ -164,6 +173,7 @@ export function createIntegrationStation(deps: IntegrationDeps): IntegrationStat
 
       const copy = await createWorktree({ target, runId, cardId: String(round), root, from: tip });
       let app: RunningApp | undefined;
+      let stub: LoginStub | undefined;
       try {
         // 1. Full regression suite, the baseline's own test command.
         const command = baseline.commands.test;
@@ -196,13 +206,22 @@ export function createIntegrationStation(deps: IntegrationDeps): IntegrationStat
         }
 
         // 2. The sealed tests (API now, UI and login when an app can run).
-        const needsApp = manifest.files.some((f) => f.path.startsWith("ui/") || f.source === "login");
+        const loginEntry = manifest.files.find((f) => f.source === "login");
+        const login = loginEntry === undefined ? undefined : deps.login;
+        const needsApp = manifest.files.some((f) => f.path.startsWith("ui/")) || login !== undefined;
         if (needsApp) {
           try {
-            app = await (deps.startApp ?? ((dir) => startApp(dir, { mode: "prod", runDir: store.dir })))(
-              copy.dir,
-              ctx,
-            );
+            // The stub's redirect URI names the app's port, so the port is picked first.
+            const paths = loginPaths(spec);
+            const port = login === undefined ? undefined : await pickFreePort();
+            if (login !== undefined && port !== undefined) {
+              stub = await login.startStub(`http://localhost:${String(port)}`, paths);
+            }
+            const options = port === undefined || stub === undefined ? {} : { port, env: stub.env };
+            app = await (
+              deps.startApp ??
+              ((dir, _ctx, extra) => startApp(dir, { mode: "prod", runDir: store.dir, ...extra }))
+            )(copy.dir, ctx, options);
           } catch (error) {
             emit("integration.app-failed", { why: error instanceof Error ? error.message : String(error) });
           }
@@ -227,11 +246,21 @@ export function createIntegrationStation(deps: IntegrationDeps): IntegrationStat
             ...(criteria.length > 0 ? { criteria } : {}),
           });
         }
-        if (deps.runLogin && manifest.files.some((f) => f.source === "login")) {
-          failures.push(...(await deps.runLogin({ dir: copy.dir, baseUrl: app?.baseUrl, vault })));
+        if (login !== undefined && app !== undefined && stub !== undefined) {
+          const outcomes = await login.run({
+            baseUrl: app.baseUrl,
+            stub,
+            paths: loginPaths(spec),
+            screensDir: screensDirOf(store.dir),
+          });
+          emit("integration.login", { passed: outcomes.filter((o) => o.ok).length, total: outcomes.length });
+          failures.push(...loginFailures(outcomes, loginEntry?.criteria));
+        } else if (login !== undefined) {
+          emit("integration.note", { note: "Sign-in tests not run: the app did not start." });
         }
       } finally {
         await app?.stop().catch(() => undefined);
+        await stub?.stub.stop().catch(() => undefined);
         await removeWorktree({ target, dir: copy.dir });
         rmSync(path.join(root, runId, String(round)), { recursive: true, force: true });
       }

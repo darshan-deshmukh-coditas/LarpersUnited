@@ -178,3 +178,18 @@ Gaurav asked not to run the rehearsal again for now; the work moved to the dashb
   - the chips aren't clickable;
   - there is too little detail.
   Next: an output view and these fixes.
+
+## 2026-12-12 07:47-08:50 IST — run 5 (Darshan's machine, free keys only): the coder works, and four defects found
+
+- **Setup:** target `C:\demo\sample-app` (a fresh git copy of the sample app, path without spaces), problem `items-filter.md`, keys for Gemini, NVIDIA and OpenRouter (Groq turned up later). No Potato, no Sunset. Run `20261212-021705-def99f`. Zero money spent (an OpenAI key arrived later; the account has no credit).
+- **Stages 0-3 worked** (preflight, spec with 6 criteria, sealed tests, plan with 2 cards) after three config fixes: `models.callTimeoutSeconds` 240 (60 s timed out every model writing a test file), a retry in the test author when no model is free, and fallbacks in think-M / fast / vision (Gemini 3.8 Flash returned 503 all night).
+- **Build: every coder attempt died in 50 ms at first.** Four separate causes, fixed in this order:
+  1. OpenCode 1.19.6 knows only its own Zen provider (`opencode models` lists 12 `opencode/*-free`). `nvidia/...` gave `ProviderModelNotFoundError`. Fix: declare each keyed OpenAI-compatible coder provider inline (`OPENCODE_CONFIG_CONTENT`, `src/router/opencode-config.ts`); Zen free models count as keyed without a key (`anonymous: true`).
+  2. **The repo path has a space** ("software factory"): `cmd.exe` split the unquoted `opencode.cmd` path, so OpenCode never started. Fix: quote it in `runOpenCode`.
+  3. With the inline config and real keys, OpenCode's hidden title helper picked a slow NVIDIA model and the session hung after the answer. Fix: pin `small_model` to the Zen free model.
+  4. **A catch-22 between two gates:** a fix card lists only `server/app.ts`; `tests-required` wanted a test, `scope` rejected the test file. The free coder did the right thing twice and was rejected twice. Fix: a card also allows each source file's `.test.` sibling.
+- **Review:** the standards reviewer blocked every diff on Codisoc rules (`BE-PERM-04` has_Permission, `BE-ROUTE-01`/`BE-CONV-01` ResponseWrapper) that a plain Express app cannot follow (the follow-up logged on 22:20). Fix: rule packs follow the target; `backend`/`frontend` only for a target with `apps/backend` / `apps/frontend`.
+- **Result after the fixes:** the coder (Zen `deepseek-v4.1-flash-free`) landed cards on attempt 1: `F-1.1` (2bc33c2) and `F-1.2` (8ad7ecc) passed every code gate and the review; later fix rounds landed `F-1-r2` and `F-1-r3`. Regression 11/11.
+- **Open blocker: sealed tests 0/4 in every fix round.** The spec's API contract says "JSON array of item objects ... return []", but the real route (and its existing test) returns `{ items: [...] }`. The sealed test follows the spec, the coder follows the code, so they can never agree. The spec writer (a free model) invented the response shape instead of reading the repo; the spec judge did not raise the conflict this time (it did in run 4's sibling run). Next: give the spec writer the existing route's response shape (public contracts / a code excerpt), and have the judge raise a question when the draft contradicts the repo.
+- **Free-model notes:** Zen `deepseek-v4.1-flash-free` is fast and good enough for these small cards but breaks scope and the tests gate when the card lets it; `glm-5.3-flash@nvidia` takes 37-60 s even to say "pong"; Gemini 3.8 Flash 503s; Groq's `gpt-oss-120b` did the reviews.
+- **Dashboard:** answering the last open question did not restart the run (the process exits on a question); now it does (B1). The plan checker's style rules blocked free planners; now they are warnings (B2).

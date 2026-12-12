@@ -102,6 +102,7 @@ describe("preflight (M14.T01)", () => {
     expect(baseline.testCount).toBe(7);
     expect(baseline.lintCount).toBe(3);
     expect(baseline.sections).toHaveProperty("screens");
+    expect(readFileSync(path.join(fx.store.dir, "map.md"), "utf8")).toContain("# Repo map");
     expect(readFileSync(path.join(fx.store.target, "AGENTS.md"), "utf8")).toContain("factory:start");
     expect(open(fx)).toEqual([]);
   });

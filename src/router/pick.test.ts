@@ -26,6 +26,9 @@ describe("pick", () => {
     expect(pick(registry, budgets, "think-M")?.ref).toBe("openai/gpt-oss-120b@groq");
     spendAll("groq");
     spendAll("openrouter");
+    // the paid fallback is last, so it is only reached once every free provider is spent
+    expect(pick(registry, budgets, "think-M")?.ref).toBe("gpt-4.1-mini@openai");
+    spendAll("openai");
     expect(pick(registry, budgets, "think-M")).toBeNull();
   });
 
@@ -38,6 +41,7 @@ describe("pick", () => {
     spendAll("google");
     spendAll("groq");
     spendAll("openrouter");
+    spendAll("openai");
     // only nvidia has budget left: ban every family it serves in think-M
     expect(
       pick(registry, budgets, "think-M", { notFamily: ["kimi", "glm", "mistral", "nemotron"] }),

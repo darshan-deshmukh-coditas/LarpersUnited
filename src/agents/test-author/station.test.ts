@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { managerFixture, type ManagerFixture } from "../../../test/support/manager-fixture.js";
 import { fixtureSpecText } from "../../../test/support/problem-fixture.js";
 import { readManifest, removeVault, vaultDir } from "../../gates/sealed-tests.js";
+import { NoModelAvailable, type Router } from "../../router/router.js";
 import { createTestAuthorStation, NO_DISTINCT_FAMILY, publicContracts } from "./station.js";
 
 const json = (value: unknown): { content: string } => ({ content: JSON.stringify(value) });
@@ -52,6 +53,66 @@ async function setup(options: Parameters<typeof managerFixture>[0]) {
   });
   return { fx, station, vault: vaultDir(fx.store.runId, { root }) };
 }
+
+/** A router whose first `failures` calls find no model, like a free tier that is busy. */
+function busyRouter(real: Router, failures: number): { router: Router; calls: () => number } {
+  let calls = 0;
+  const router = Object.create(real) as Router;
+  router.call = ((options: Parameters<Router["call"]>[0]) => {
+    calls++;
+    if (calls <= failures)
+      return Promise.reject(new NoModelAvailable("think-M", [{ model: "m@p", reason: "server: HTTP 503" }]));
+    return real.call(options as never);
+  }) as Router["call"];
+  return { router, calls: () => calls };
+}
+
+describe("test author waits for a busy model pool", () => {
+  const draft = json({ files: [file("api/q.test.ts", ALL, apiTest("AC-4", "alp", 1))] });
+
+  it(
+    "asks again after a pause when no model can take the call, and carries on once one can",
+    async () => {
+      const { fx, vault } = await setup({ distinctAuthor: true });
+      fx.llm.script("b1", draft);
+      fx.llm.fallback = draft;
+      const busy = busyRouter(fx.router, 2);
+      const waits: number[] = [];
+      const station = createTestAuthorStation({
+        router: busy.router,
+        vault: { root },
+        copyRoot: path.join(fx.repo.dir, "..", `copies-${fx.store.runId}`),
+        retry: { attempts: 4, waitMs: 10, sleep: (ms) => Promise.resolve(void waits.push(ms)) },
+      });
+      const result = await station.run(fx.ctx);
+      expect(result.ok, result.note).toBe(true);
+      expect(waits).toEqual([10, 20]);
+      expect(fx.events.tail(50).filter((e) => e.type === "sealed.waiting_model")).toHaveLength(2);
+      removeVault(vault);
+    },
+    LONG,
+  );
+
+  it(
+    "blocks the run, with the pool's reasons, only after the last try",
+    async () => {
+      const { fx } = await setup({ distinctAuthor: true });
+      const busy = busyRouter(fx.router, 99);
+      const waits: number[] = [];
+      const station = createTestAuthorStation({
+        router: busy.router,
+        vault: { root },
+        retry: { attempts: 3, waitMs: 5, sleep: (ms) => Promise.resolve(void waits.push(ms)) },
+      });
+      const result = await station.run(fx.ctx);
+      expect(result.ok).toBe(false);
+      expect(result.note).toContain("No model available");
+      expect(busy.calls()).toBe(3);
+      expect(waits).toEqual([5, 10]);
+    },
+    LONG,
+  );
+});
 
 describe("test author station (M08.05)", () => {
   it(

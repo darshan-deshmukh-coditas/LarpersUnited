@@ -73,18 +73,40 @@ export function parseTranscript(transcript: string): {
   };
 }
 
+/** `opencode` is a .cmd shim on Windows, which only a shell can start. */
+export function needsShell(bin: string, platform: string = process.platform): boolean {
+  return platform === "win32" && /\.(?:cmd|bat)$/i.test(bin);
+}
+
+/**
+ * A shell splits an unquoted path at its first space, so `C:\...\software factory\...\opencode.cmd` stops with
+ * "'C:\...\software' is not recognized" and OpenCode never starts. Quote a path that has a space.
+ */
+export function shellQuote(command: string): string {
+  return /\s/.test(command) && !/^".*"$/.test(command) ? `"${command}"` : command;
+}
+
 export async function runOpenCode(options: OpenCodeOptions): Promise<OpenCodeResult> {
   const bin = options.bin ?? defaultBin();
   const args = [...(options.binArgs ?? []), "run", "--model", options.model, "--agent", options.agent];
   const started = Date.now();
+  if (options.usage) {
+    const { log, station, cardId, provider } = options.usage;
+    log.event({
+      type: "model.start",
+      station,
+      ...(cardId === undefined ? {} : { cardId }),
+      data: { model: options.model, provider },
+    });
+  }
 
-  const child = spawn(bin, args, {
+  const viaShell = needsShell(bin);
+  const child = spawn(viaShell ? shellQuote(bin) : bin, args, {
     cwd: options.worktree,
     env: { ...process.env, ...options.env },
     stdio: ["pipe", "pipe", "pipe"],
     windowsHide: true,
-    // `opencode` is a .cmd shim on Windows, which only a shell can start.
-    shell: options.bin === undefined && process.platform === "win32",
+    shell: viaShell,
   });
 
   let transcript = "";

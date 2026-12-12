@@ -116,6 +116,36 @@ Everything Gaurav raised on 2026-12-12. **A** = dashboard, **B** = factory behav
 2. **Organiser models:** follow `docs/MODELS.md`: a key in `ORGANISER_API_KEY`, the `api` block for their request/response format, `"*@organiser"` in the pools, then `npm run doctor -- --probe`.
 3. **Before the demo:** keep `FACTORY_TEST_CLAUDE` empty, delete `var/claude-test-spend.json`, and put gitleaks on PATH (the doctor FAILs without it).
 
+## Status of the TODO above (Darshan's session, 2026-12-12 midday; branch `finish-wiring`)
+
+**Done (tested; fast suite 760 passed):**
+- **A1** output: `cardDetail.output`, `GET /api/output`, `GET /api/commits/<sha>`; PR-style card in the card panel; run **Output** tab (branch, merged badge, commits with patches, SPEC.md, RUN_REPORT.md). Files: `src/status/output.ts`, `dashboard/src/Output.tsx`.
+- **A2** status line: `model.start` event from `Router.send` and `runOpenCode`; `runDetail.activity` (`src/status/activity.ts`); `dashboard/src/StatusLine.tsx` (working / waiting / stopped + Resume / done, last activity N s ago).
+- **A3** "working" only while the run's process is alive. **A4** `EVENT_TEXT` covers every event type; the fallback is words, never JSON. **A9** `CardRow.doing` line on running cards. **A12** a stage that ended with `ok:false` shows as failed.
+- **A10** `/api/board` caches each run's card rows by a cheap signature (state/event file stamps + process alive).
+- **B1** answering the last open question restarts the run (`answerAndResume`, server and CLI; `--no-resume` opts out).
+- **B2** the plan checker's style problems (slice, pattern, components, overlay, semantic) are warnings once the re-plans are used (`plan/warnings.json`, `plan.warnings` event); coverage, cards, cycles, overlap, budget and service rules still block.
+- **B3** decision: **the factory never merges into main by itself.** The Output tab shows "Not merged into main" and a **Merge into main** button (`POST /api/runs/:id/merge`, `src/status/merge.ts`): fast-forward only; refuses while the run is alive, when main moved, when another branch is checked out, or when tracked files are dirty.
+- **B5/B6** planner reads `map.md`; rule packs follow the target; login tests run in integration; the UI reviewer gets screenshots.
+
+**Not done:** A5 placeholder-path markers, A6 clickable chips, A7 Multica-style timeline, A8 more card detail, A11 Overview/Details in shadcn + a Report tab (the legacy views still show raw JSON), per-card Stop/Retry, C (event day). B4: run 5 reached deploy and watch on free models only, but the sealed API tests fail 0/4 (see `docs/REHEARSAL_LOG.md`: the spec invented a bare-array response where the real route returns `{ items: [...] }`); next: give the spec writer the existing route's response shape and let the judge raise a question when a draft contradicts the repo.
+
+## Darshan's session notes (branch `finish-wiring`; Claude Code; free keys only, nothing here costs money)
+
+Potato and Sunset are off on this machine (no credentials). The dashboard is the shadcn workspace UI (a restyle done in this session was dropped in the merge).
+
+- **The coder could not run at all on free keys; now it can, and it lands cards.** Four separate causes, found by running a real rehearsal (log in `docs/REHEARSAL_LOG.md`):
+  1. OpenCode 1.19.6 only knows its own Zen provider, so `--model nvidia/...` died with `ProviderModelNotFoundError`. `src/router/opencode-config.ts` declares each keyed OpenAI-compatible coder provider inline (`OPENCODE_CONFIG_CONTENT`, key as `{env:NAME}`), and skips providers with a custom `api` block. Zen's `-free` models work through the CLI with no key and are refused over HTTP, so `anonymous: true` on `opencode-zen` makes them count as keyed and the probe does not call them.
+  2. The repo path has a space ("software factory"); `cmd.exe` split the unquoted `opencode.cmd` path, so OpenCode never started (exit 1 in 50 ms). `runOpenCode` now quotes it (`shellQuote`, `needsShell`).
+  3. With the inline config and real keys, OpenCode's hidden title helper picked a slow NVIDIA model and the session hung after the answer. The config now pins `small_model` (the Zen free model).
+  4. **A catch-22 between two gates:** a fix card lists only `server/app.ts`; `tests-required` demanded a changed test, `scope` rejected it. `withSiblingTests` (`src/gates/paths.ts`, applied at the start of `runCard`) also allows each source file's `.test.` sibling.
+- **Rule packs follow the target** (the follow-up in the 22:20 log entry): `packsForTarget` (`src/rules/target-packs.ts`) gives a plain app only the `coditas` pack; `backend`/`frontend` only when the target has `apps/backend` / `apps/frontend`. Used by the coder's packer and the reviewers. Before this the standards reviewer blocked every card on `BE-PERM-04`/`BE-ROUTE-01`.
+- **Login tests run in integration** (`src/orchestrator/login.ts`); **per-card gate results reach the merge gate** (`recordGateRun`; the merge gate requires every registered gate plus `integration` and `acceptance`); **the UI reviewer gets screenshots** (`src/orchestrator/ui-review.ts`, page `/` only, skipped with `review.ui_skipped` on any infrastructure failure).
+- **Email sign-in next to SSO** in `test/fixtures/login-good` (opt-in; not wired into the planner or rule cards).
+- **`models.callTimeoutSeconds`** (config; 240 in `factory.config.yaml`) is the full timeout of the router's failover. The test author retries (4 tries, 30 s steps) when no model is free. `services.sunset` is `auto`.
+- **OpenAI (paid) is wired as the last entry of think-L, think-M, review-M, vision and fast** (never code-S), capped at 100 calls a day in `models.yaml`. The test key had no credit (`insufficient_quota`), so it does nothing until the account has credit. `openCodeEnv` never passes `OPENAI_API_KEY` to the coder (an agent with a shell).
+- Gotchas: a shell started from Codex had broken `GIT_CONFIG_*` variables (`fatal: unable to parse command-line config`; `env -u GIT_CONFIG_COUNT git ...` works around it). A dashboard server started from a shell without gitleaks/semgrep on PATH makes every card fail the gitleaks gate; start it from a shell that has both. `server.test.ts` cut-3 fails while any dashboard is on 4317.
+
 ## What changed on 2026-12-12 (read first)
 
 1. **Rehearsal defects fixed, without a new run** (Gaurav: no rehearsal for now). UI sealed tests are no longer deleted by the red check. The fixer gets the repo map and real paths only. Details are in the last entry of `docs/REHEARSAL_LOG.md`.

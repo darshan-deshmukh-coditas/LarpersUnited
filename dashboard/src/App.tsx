@@ -14,6 +14,8 @@ import {
   type RunDetail,
   type RunSummary,
 } from "./api";
+import { OutputTab } from "./Output";
+import { StatusLine } from "./StatusLine";
 import { LIFECYCLE_TEXT } from "./ui";
 import { DetailedView, PipelineExplainer, SimpleView } from "./Views";
 import {
@@ -47,14 +49,14 @@ import { cn } from "@/lib/utils";
 
 export const TAIL_CAP = 500;
 export type Mode = "simple" | "detailed";
-type RunTab = "board" | "overview" | "details";
+type RunTab = "board" | "output" | "overview" | "details";
 
 export type AppProps = { fetcher?: Fetcher; poster?: Poster; pollMs?: number; initialMode?: Mode };
 
 function storedTab(): RunTab {
   try {
     const t = localStorage.getItem("factory.tab");
-    return t === "overview" || t === "details" ? t : "board";
+    return t === "overview" || t === "details" || t === "output" ? t : "board";
   } catch {
     return "board";
   }
@@ -254,6 +256,9 @@ export function App({
                     <TabsTrigger value="board" className="px-2.5 text-xs">
                       Board
                     </TabsTrigger>
+                    <TabsTrigger value="output" className="px-2.5 text-xs">
+                      Output
+                    </TabsTrigger>
                     <TabsTrigger value="overview" className="px-2.5 text-xs">
                       Overview
                     </TabsTrigger>
@@ -304,6 +309,15 @@ export function App({
             </div>
           </header>
 
+          {page === "work" && selected && detail && (
+            <StatusLine
+              activity={detail.activity}
+              canResume={detail.canResume}
+              onResume={() => void resume()}
+              onAnswer={() => setShowQuestions(true)}
+            />
+          )}
+
           {error && (
             <div
               role="alert"
@@ -346,6 +360,8 @@ export function App({
               <div className="legacy p-6">
                 <Welcome fetcher={fetcher} onStart={() => setShowNew(true)} />
               </div>
+            ) : selected && tab === "output" ? (
+              <OutputTab runId={selected} fetcher={fetcher} poster={poster} />
             ) : selected && tab !== "board" ? (
               detail ? (
                 <div className="legacy px-5 py-4">
@@ -391,6 +407,7 @@ export function App({
             runTitle={titleOf(card.runId)}
             cardId={card.cardId}
             fetcher={fetcher}
+            live={live.has(card.runId)}
             onClose={() => setCard(undefined)}
           />
         )}

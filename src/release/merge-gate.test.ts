@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { releaseFixture, type ReleaseFixture } from "../../test/support/release-fixture.js";
 import type { Gate } from "../gates/gate.js";
 import { GateRegistry } from "../gates/gate.js";
-import { recordCheck } from "./checks.js";
-import { requiredChecks, runMergeGate, TRAIL_FILES } from "./merge-gate.js";
+import { recordCheck, recordGateRun } from "./checks.js";
+import { checkResults, requiredChecks, runMergeGate, TRAIL_FILES } from "./merge-gate.js";
 
 const REQUIRED = ["scope", "run-checks", "integration"];
 const cleanLeaks: Gate = {
@@ -197,5 +197,36 @@ describe("gitleaks across the branch", () => {
     const result = await gate(f, leaky);
     expect(scanned).toEqual(["server/extra.test.ts", "server/extra.ts"]);
     expect(result.problems).toEqual([{ kind: "gitleaks", message: "gitleaks: 1 possible secret(s) added" }]);
+  });
+});
+
+describe("recordGateRun", () => {
+  it("records every gate of a landed card with its test count, and the merge gate then finds no missing check", async () => {
+    const f = await releaseFixture();
+    fx = f;
+    const at = new Date("2026-12-12T01:00:00Z");
+    recordGateRun(
+      f.store,
+      {
+        ok: true,
+        results: [
+          { gate: "scope", ok: true, log: "scope: ok\nmore", evidence: { files: [] }, ms: 1 },
+          {
+            gate: "run-checks",
+            ok: true,
+            log: "tests: 3 of 3 passing",
+            evidence: { files: [] },
+            data: { passing: 3, total: 3 },
+            ms: 1,
+          },
+        ],
+      },
+      at,
+    );
+    expect(f.store.loadState().gates).toMatchObject({
+      scope: { ok: true, log: "scope: ok", at: at.toISOString() },
+      "run-checks": { ok: true, tests: 3 },
+    });
+    expect(checkResults(f.store.loadState(), ["scope", "run-checks"])).toEqual([]);
   });
 });

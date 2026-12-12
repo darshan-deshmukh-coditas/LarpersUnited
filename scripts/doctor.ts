@@ -74,6 +74,8 @@ export interface PoolInput {
   /** Provider name -> the env var holding its key. */
   keyEnv: Readonly<Record<string, string>>;
   isSet: (name: string) => boolean;
+  /** Providers whose free models need no key (OpenCode Zen): they count as keyed. */
+  anonymous?: ReadonlySet<string>;
 }
 
 export interface PoolCoverage {
@@ -92,7 +94,7 @@ export function poolCoverage(input: PoolInput): PoolCoverage[] {
     for (const ref of refs) {
       const provider = ref.slice(ref.lastIndexOf("@") + 1);
       const env = input.keyEnv[provider];
-      if (env !== undefined && input.isSet(env)) keyed.push(ref);
+      if (input.anonymous?.has(provider) === true || (env !== undefined && input.isSet(env))) keyed.push(ref);
       else if (env !== undefined) missing.add(env);
     }
     return { pool, keyed, missingKeys: [...missing] };
@@ -453,7 +455,10 @@ export async function collect(options: Options): Promise<Check[]> {
     }
     const pools: Record<string, string[]> = {};
     for (const [pool, models] of registry.pools) pools[pool] = models.map((m) => m.ref);
-    for (const row of poolCoverage({ pools, keyEnv, isSet })) {
+    const anonymous = new Set(
+      [...registry.providers].filter(([, p]) => p.anonymous === true).map(([name]) => name),
+    );
+    for (const row of poolCoverage({ pools, keyEnv, isSet, anonymous })) {
       add(
         row.keyed.length > 0
           ? {
@@ -482,7 +487,14 @@ export async function collect(options: Options): Promise<Check[]> {
       const names = OPENCODE_ENV[provider] ?? [keyEnv[provider] ?? "?"];
       const inShell = names.filter((n) => source(n) === "process");
       const factoryKey = keyEnv[provider] ?? "?";
-      if (!isSet(factoryKey)) {
+      if (!isSet(factoryKey) && anonymous.has(provider)) {
+        add({
+          group: G,
+          name: provider,
+          status: "ok",
+          detail: `${factoryKey} not set: its -free models run without a key inside OpenCode`,
+        });
+      } else if (!isSet(factoryKey)) {
         add({
           group: G,
           name: provider,

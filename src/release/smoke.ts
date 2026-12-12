@@ -96,9 +96,7 @@ export async function smoke(url: string, options: SmokeOptions = {}): Promise<Sm
  * The key journeys for the smoke test: `release.journeys` from config, plus any journey file that
  * `rules/coditas/JOURNEYS.md` lists under a "Key journeys" heading.
  *
- * Format assumed before M09 landed: backticked paths ending in `.spec.ts` or `.journey.ts`, relative
- * to the target, under a "Key journeys" heading. M09's `JOURNEYS.md` has no such section yet, so it
- * adds nothing; a missing file adds nothing either.
+ * Paths are backticked, relative to the target, and optional for projects without that journey.
  */
 export function keyJourneys(target: string, configured: readonly string[], journeysMd?: string): string[] {
   const listed: string[] = [];
