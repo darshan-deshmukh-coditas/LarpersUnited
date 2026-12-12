@@ -147,3 +147,34 @@ Gaurav asked not to run the rehearsal again for now; the work moved to the dashb
 - **Why the fix cards named missing files:** `line.ts` built the fixer without the repo map, so it guessed paths (`src/routes/items.*`, `TBD`). **Fix:** the fixer gets `repoView(target)`; paths with wildcards, placeholders, or a folder the repo lacks are sent back once; if they are still bad, they are dropped (falling back to `nearestPattern`).
 - `pick.test.ts` M02.T05/T06 updated for the current think-M pool.
 - No model was called for any of this.
+
+## 2026-12-12 07:38 IST — run 4: free models only, new problem
+
+- **Why:** Gaurav asked for a full run on free models after the failover and status-posting work, to see how the free models do.
+- **Setup:**
+  - `FACTORY_TEST_CLAUDE` is off in `.env`, so no Claude at all.
+  - Target: a fresh copy of the sample app, `factory-rehearsal/sample-app-filter`.
+  - Problem: `test/fixtures/problems/items-filter.md` (filter items by name; one API change and one UI change).
+  - Started from the dashboard API.
+- **Code in use:** the status poster (not configured: no `STATUS_POST_URL` yet) and fast failover (5 min mark-down, 45 s failover timeout, next model on invalid output).
+- **Probe before the start:** 11 of 16 free models healthy; every pool had a working model. Down at the time:
+  - `gemma-4-31b-it@google` (503, high demand);
+  - `kimi-k3.1-pro@nvidia` (503, overloaded);
+  - `gemma-4-31b-it:free@openrouter` (429);
+  - `deepseek-v4.1-flash-free@opencode-zen` (free usage limit);
+  - `qwen3.8-27b@groq` (400, bad tool call).
+- **Run:** `20261212-020858-aff57c`.
+- **02:13:** spec conflict about debouncing the filter. Gaurav answered: debounce about 300 ms (human input #1). Resumed.
+- **02:15 and 02:40:** the plan step stopped twice with "1 problem after one re-plan".
+  - The strong planners were unavailable: Gemini 4 at its daily limit (429); Kimi, Nemotron, Mistral and GLM timing out. So `gpt-oss-120b@groq` planned.
+  - Each re-plan cut the problems a lot (4 to 1, then 5 to 1), but a different problem was left each time.
+  - Failover worked as designed: each dead model cost 45 s once and was then skipped.
+  - **Fix:** up to 3 re-plans while each one reduces the problems (`MAX_PLAN_ATTEMPTS = 4`); stop at the first re-plan that doesn't.
+- **Gaurav's feedback on the dashboard:**
+  - it doesn't show what the factory produced (the code sits on `factory/<runId>`, never on main);
+  - a stopped run's card still says "working";
+  - placeholder paths are shown as real;
+  - raw JSON appears in Activity;
+  - the chips aren't clickable;
+  - there is too little detail.
+  Next: an output view and these fixes.

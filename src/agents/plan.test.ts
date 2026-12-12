@@ -173,6 +173,33 @@ describe("plan station (M07.05, M07.08)", () => {
     expect((await station(f).run(f.ctx)).ok).toBe(true);
   });
 
+  it("keeps re-planning while the problems shrink (several problems -> fewer -> none)", async () => {
+    const f = await setup();
+    f.llm.script(
+      "a1",
+      json({ cards: [slice({ criteria: ["AC-1"] })] }),
+      json({
+        cards: [slice({ nearestPattern: "src/Nope.tsx" }), depth({ nearestPattern: "server/app.ts" })],
+      }),
+      json({ cards: [slice(), depth()] }),
+      OK_CHECK,
+    );
+    const result = await station(f).run(f.ctx);
+    expect(result.ok).toBe(true);
+    // Three plans (two rejected by the code checks) and one semantic check.
+    expect(f.llm.requestsFor("a1")).toHaveLength(4);
+  });
+
+  it("stops after a re-plan that does not reduce the problems", async () => {
+    const f = await setup();
+    const short = json({ cards: [slice({ criteria: ["AC-1"] })] });
+    f.llm.script("a1", short, short, short, short);
+    const result = await station(f).run(f.ctx);
+    expect(result.ok).toBe(false);
+    expect(f.llm.requestsFor("a1")).toHaveLength(2);
+    expect(result.note).toContain("after 1 re-plan");
+  });
+
   it("flags a card the semantic checker says does not serve its criteria", async () => {
     const f = await setup();
     const verdict = json({ problems: [{ cardId: "C-02", criterion: "AC-5", message: "unrelated to AC-5" }] });
