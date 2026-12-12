@@ -443,10 +443,25 @@ export async function runCard(ctx: CardLoopContext, original: Card): Promise<Car
         noDiffAfterDone: failure.noDiffAfterDone,
         timedOut: failure.timedOut,
       });
-      // The next attempt starts from the run branch as it is now, not as it was when this card began.
-      tree.startCommit = await headOf(store.target, `refs/heads/${runBranch(store.runId)}`);
-      setCard({ startCommit: tree.startCommit });
-      await reset(tree);
+      // A timed-out attempt that already wrote code keeps it: the slow event model (~6 tokens/s) cannot
+      // write a whole card in one session, so the next attempt continues from these files instead of
+      // starting over. Any other failure starts again from the run branch as it is now.
+      let keep = false;
+      if (failure.timedOut === true) {
+        try {
+          keep = (await gitDiff(tree.dir, tree.startCommit)).files.length > 0;
+        } catch {
+          keep = false;
+        }
+      }
+      if (keep) {
+        emit("kept", { attempt: attemptNo, reason: "timed out with code written; the next attempt continues it" });
+      } else {
+        // The next attempt starts from the run branch as it is now, not as it was when this card began.
+        tree.startCommit = await headOf(store.target, `refs/heads/${runBranch(store.runId)}`);
+        setCard({ startCommit: tree.startCommit });
+        await reset(tree);
+      }
 
       let signal: LadderSignal = { kind: "failure" };
       if (failure.noFit) signal = { kind: "no-fit" };
