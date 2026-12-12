@@ -81,6 +81,8 @@ export async function finalReport(
   options: { team?: string; post?: PostTarget; fetch?: typeof fetch; now?: Date } = {},
 ): Promise<void> {
   const now = options.now ?? new Date();
+  // Factory Floor first: `done` is compulsory and the finish time counts; nothing below may stop it.
+  await finalFloor(target, runId, options.fetch);
   const text = tick(target, runId, { now, ...(options.team === undefined ? {} : { team: options.team }) });
   if (options.post) {
     await sendStatus(
@@ -91,7 +93,6 @@ export async function finalReport(
       options.fetch,
     );
   }
-  await finalFloor(target, runId, options.fetch);
 }
 
 /**
@@ -239,6 +240,13 @@ function isEntryScript(): boolean {
 }
 
 if (isEntryScript()) {
+  // A detached reporting process must never die on a stray error: log it and keep going.
+  process.on("unhandledRejection", (error) => {
+    process.stderr.write(`reporter: unhandled: ${error instanceof Error ? error.message : String(error)}\n`);
+  });
+  process.on("uncaughtException", (error) => {
+    process.stderr.write(`reporter: uncaught: ${error.message}\n`);
+  });
   try {
     const args = parseArgs(process.argv.slice(2));
     setConfig(loadConfig());

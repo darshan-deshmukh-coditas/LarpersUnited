@@ -337,6 +337,21 @@ export const BINARY_DEPS: CliDeps = {
     const watchdog = spawnWatchdog({ store, config: config() });
     return {
       stop: async () => {
+        // A run process also exits to wait for a person (or when it stops on a problem). The judges' tile
+        // must keep its heartbeat then (waiting_on_human / blocked), or it turns STALLED after 3 minutes:
+        // only a finished run kills its reporter and watchdog. Both stop themselves on done.
+        let finished = false;
+        try {
+          finished = store.loadState().station === "done";
+        } catch {
+          finished = false;
+        }
+        if (!finished) {
+          await finalReport(store.target, store.runId, { team: config().factory.team, ...postOption() }).catch(
+            () => undefined,
+          );
+          return;
+        }
         if (watchdog !== undefined) {
           try {
             process.kill(watchdog);

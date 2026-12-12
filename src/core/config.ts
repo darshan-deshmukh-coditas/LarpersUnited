@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
-import { isSettingName } from "../telemetry/redact.js";
+import { isSecretName } from "../telemetry/redact.js";
 
 /** Absolute path of the factory repo (works from `src/` and from the built `dist/`). */
 export const FACTORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -306,11 +306,12 @@ export function loadConfig(options: LoadOptions = {}): Config {
   if (Number.isFinite(callTimeout) && callTimeout > 0) factory.models.callTimeoutSeconds = callTimeout;
   const cardMinutes = Number(env.FACTORY_CARD_MINUTES);
   if (Number.isFinite(cardMinutes) && cardMinutes > 0) factory.card.maxMinutes = cardMinutes;
-  // Settings (the model name, modes, minutes, on/off) are not secrets: masking them hid the model from the judges.
+  // Only secret-looking names (keys, tokens, passwords, URLs): masking settings hid the model from the judges, and
+  // masking short values like "true" would corrupt prompts and state.json.
   const secrets = [
     ...new Set(
       [...Object.entries(fileValues), ...Object.entries(env)]
-        .filter(([name]) => !isSettingName(name))
+        .filter(([name]) => isSecretName(name))
         .map(([, value]) => value),
     ),
   ].filter((value): value is string => typeof value === "string" && value !== "");

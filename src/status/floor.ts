@@ -201,7 +201,19 @@ export async function postFloor(
   event: FloorEvent,
   doFetch: typeof fetch = fetch,
 ): Promise<{ result: FloorResult; body: string }> {
-  const body = JSON.stringify(getRedactor().redactDeep(event));
+  let body: string;
+  try {
+    // Mask secrets and the org name everywhere except links: they are already stripped of credentials
+    // (cleanUrl), and a masked URL would not open for the judges.
+    const { links, ...rest } = event;
+    const masked = getRedactor().redactDeep(rest) as FloorEvent;
+    body = JSON.stringify(links ? { ...masked, links } : masked);
+  } catch (error) {
+    return {
+      result: { ok: false, status: 0, ms: 0, error: `could not build the message: ${error instanceof Error ? error.message : String(error)}` },
+      body: "",
+    };
+  }
   const started = Date.now();
   try {
     const response = await doFetch(target.url, {
@@ -328,7 +340,9 @@ export function startFloorLoop(
   void (async () => {
     await sendFloor(store, floor, pipelineEvent(target, runId), by, options.fetch);
     await beat(true);
-  })();
+  })().catch((error: unknown) => {
+    process.stderr.write(`floor: start: ${error instanceof Error ? error.message : String(error)}\n`);
+  });
   const timer = setInterval(() => void beat(false), options.checkMs ?? 15_000);
   return {
     stop: () => {
