@@ -148,8 +148,8 @@ export function checkPlan(cards: readonly Card[], spec: SpecDoc, options: CheckO
       message: `dependsOn has a cycle: ${cycle.join(" -> ")}.`,
     });
 
-  // parallel cards need disjoint files (only meaningful without a cycle)
-  if (!cycle) {
+  // parallel cards need disjoint files (only meaningful without a cycle; not in shared-files mode)
+  if (!cycle && !sharedFiles()) {
     for (let i = 0; i < cards.length; i++) {
       for (let j = i + 1; j < cards.length; j++) {
         const a = cards[i] as Card;
@@ -308,7 +308,7 @@ export function repairPlan(cards: readonly Card[], spec: SpecDoc): Card[] {
     const card = at >= 0 ? out[at] : undefined;
     if (card) out[at] = { ...card, criteria: [...card.criteria, ac.id] };
   }
-  if (findCycle(out)) return out;
+  if (findCycle(out) || sharedFiles()) return out;
   for (let i = 0; i < out.length; i++) {
     for (let j = i + 1; j < out.length; j++) {
       const a = out[i] as Card;
@@ -319,4 +319,9 @@ export function repairPlan(cards: readonly Card[], spec: SpecDoc): Card[] {
     }
   }
   return out;
+}
+
+/** Shared-files mode: see `sharedFilesOn` in orchestrator/queue.ts (kept local to avoid an import cycle). */
+function sharedFiles(): boolean {
+  return !/^(0|off|false|no)$/i.test(process.env["FACTORY_SHARED_FILES"] ?? "");
 }

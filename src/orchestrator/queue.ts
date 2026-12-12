@@ -99,8 +99,18 @@ export function patternsOverlap(a: string, b: string): boolean {
   return under(px, py) || under(py, px);
 }
 
-/** Two cards may build at the same time only when no file can be touched by both. */
+/**
+ * Shared-files mode (default on; FACTORY_SHARED_FILES=off turns it off): cards that touch the same file
+ * still build at the same time. Their edits meet when they land: the rebase merges them (a union merge for
+ * source files) and every gate runs again on the result, so a bad merge is caught and the card retries.
+ */
+export function sharedFilesOn(): boolean {
+  return !/^(0|off|false|no)$/i.test(process.env["FACTORY_SHARED_FILES"] ?? "");
+}
+
+/** Two cards may build at the same time only when no file can be touched by both (or shared-files mode). */
 export function canRunTogether(a: Pick<Card, "allowedFiles">, b: Pick<Card, "allowedFiles">): boolean {
+  if (sharedFilesOn()) return true;
   return a.allowedFiles.every((x) => b.allowedFiles.every((y) => !patternsOverlap(x, y)));
 }
 

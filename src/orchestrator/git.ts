@@ -270,6 +270,21 @@ export async function advanceBranch(
 
 /** Rebase the worktree's commits onto `onto`. Aborts and throws on a conflict. */
 export async function rebaseOnto(dir: string, onto: string, upstream: string): Promise<string> {
+  // Shared-files mode: parallel cards edit the same source files. A union merge keeps both sides' lines;
+  // the gates run again on the result, so a merge that breaks the code is still refused.
+  if (!/^(0|off|false|no)$/i.test(process.env["FACTORY_SHARED_FILES"] ?? "")) {
+    try {
+      const common = (await git(dir, ["rev-parse", "--git-common-dir"])).trim();
+      const file = path.join(path.isAbsolute(common) ? common : path.join(dir, common), "info", "attributes");
+      const line = "*.ts merge=union\n*.tsx merge=union\n*.js merge=union\n*.jsx merge=union\n*.css merge=union\n";
+      const fs = await import("node:fs");
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      const have = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+      if (!have.includes("merge=union")) fs.appendFileSync(file, line);
+    } catch {
+      // best effort: without it a conflict fails the landing and the card retries
+    }
+  }
   try {
     await git(dir, [...IDENTITY, "rebase", "--quiet", "--onto", onto, upstream]);
   } catch (error) {
