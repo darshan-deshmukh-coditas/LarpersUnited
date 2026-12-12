@@ -19,7 +19,15 @@ import { z } from "zod";
 import { runsDir } from "../core/run-store.js";
 import type { Dispatcher } from "./dispatcher.js";
 import { loadGitHub, repoUrlOf, type GitHubOps } from "./github.js";
-import { INBOX_DIR, TaskStore, inboxFile, writeJsonAtomic, type Project, type ProjectStore, type Task } from "./store.js";
+import {
+  INBOX_DIR,
+  TaskStore,
+  inboxFile,
+  writeJsonAtomic,
+  type Project,
+  type ProjectStore,
+  type Task,
+} from "./store.js";
 
 export interface TasksApi {
   projects: ProjectStore;
@@ -47,7 +55,11 @@ const CANCEL = /^\/api\/tasks\/([A-Za-z0-9._-]+)\/cancel$/;
 
 /** Does this path belong to the task-queue API? */
 export function isTasksRoute(pathname: string): boolean {
-  return pathname === "/api/projects" || pathname.startsWith("/api/projects/") || pathname.startsWith("/api/tasks/");
+  return (
+    pathname === "/api/projects" ||
+    pathname.startsWith("/api/projects/") ||
+    pathname.startsWith("/api/tasks/")
+  );
 }
 
 function issues(error: z.ZodError): string {
@@ -83,7 +95,10 @@ function removeFromInboxes(target: string, taskId: string): void {
   }
 }
 
-function findTask(api: TasksApi, taskId: string): { project: Project; store: TaskStore; task: Task } | undefined {
+function findTask(
+  api: TasksApi,
+  taskId: string,
+): { project: Project; store: TaskStore; task: Task } | undefined {
   for (const project of api.projects.list()) {
     const store = new TaskStore(project.target);
     const task = store.get(taskId);
@@ -118,7 +133,12 @@ export async function routeTasks(
     }
     const repoUrl = repoUrlOf(source, opened);
     const target = path.resolve(opened.target);
-    const name = repoUrl ? (repoUrl.replace(/\.git$/, "").split(/[/:]/).pop() ?? path.basename(target)) : path.basename(target);
+    const name = repoUrl
+      ? (repoUrl
+          .replace(/\.git$/, "")
+          .split(/[/:]/)
+          .pop() ?? path.basename(target))
+      : path.basename(target);
     const { project, created } = api.projects.upsert(
       { name, target, defaultBranch: opened.defaultBranch || "main", ...(repoUrl ? { repoUrl } : {}) },
       now,
@@ -137,7 +157,11 @@ export async function routeTasks(
     if (!parsed.success) return { status: 400, body: { error: issues(parsed.error) } };
     const liveRunId = api.dispatcher.liveRunId(project);
     const task = store.add(
-      { projectId: project.id, text: parsed.data.text, ...(parsed.data.title ? { title: parsed.data.title } : {}) },
+      {
+        projectId: project.id,
+        text: parsed.data.text,
+        ...(parsed.data.title ? { title: parsed.data.title } : {}),
+      },
       now,
     );
     if (liveRunId !== undefined) dropInInbox(project, liveRunId, task);
@@ -151,7 +175,10 @@ export async function routeTasks(
     const found = findTask(api, cancel[1]);
     if (!found) return { status: 404, body: { error: `unknown task ${cancel[1]}` } };
     if (found.task.status !== "queued") {
-      return { status: 409, body: { error: `Only a queued task can be cancelled; this one is ${found.task.status}` } };
+      return {
+        status: 409,
+        body: { error: `Only a queued task can be cancelled; this one is ${found.task.status}` },
+      };
     }
     removeFromInboxes(found.project.target, found.task.id);
     return { status: 200, body: found.store.update(found.task.id, { status: "cancelled" }, now) };

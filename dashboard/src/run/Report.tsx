@@ -32,7 +32,9 @@ export function Report({ detail, fetcher }: { detail: RunDetail; fetcher: Fetche
         <CardHeader>
           <CardTitle>RUN_REPORT.md</CardTitle>
           <CardDescription>
-            {report?.written ? "The final report the factory wrote." : "A live preview; the report is written at the end."}
+            {report?.written
+              ? "The final report the factory wrote."
+              : "A live preview; the report is written at the end."}
           </CardDescription>
         </CardHeader>
         <CardContent>

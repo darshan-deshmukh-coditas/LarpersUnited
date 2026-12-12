@@ -48,13 +48,19 @@ export interface WatchdogOptions {
 }
 
 /** One check. Never throws. */
-export async function checkOnce(target: string, runId: string, options: WatchdogOptions): Promise<WatchdogCheck> {
+export async function checkOnce(
+  target: string,
+  runId: string,
+  options: WatchdogOptions,
+): Promise<WatchdogCheck> {
   let store: RunStore;
   try {
     store = RunStore.open(target, runId);
   } catch (error) {
     const at = (options.now?.() ?? new Date()).toISOString();
-    process.stderr.write(`watchdog: cannot open run: ${error instanceof Error ? error.message : String(error)}\n`);
+    process.stderr.write(
+      `watchdog: cannot open run: ${error instanceof Error ? error.message : String(error)}\n`,
+    );
     return { at, runId, healthy: false, reporterAlive: false, actions: ["could not open the run"] };
   }
   const now = options.now?.() ?? new Date();

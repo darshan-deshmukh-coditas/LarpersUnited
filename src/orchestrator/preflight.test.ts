@@ -165,7 +165,9 @@ describe("github note", () => {
     const result = await createPreflightStation(fakes(order)).run(fx.ctx);
     expect(result.ok).toBe(true);
     expect(order).toContain("baseline");
-    expect(readFileSync(path.join(fx.store.logsDir, "github.json"), "utf8")).toContain("gh not logged in (fake)");
+    expect(readFileSync(path.join(fx.store.logsDir, "github.json"), "utf8")).toContain(
+      "gh not logged in (fake)",
+    );
   });
 });
 

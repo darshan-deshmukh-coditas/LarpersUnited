@@ -11,7 +11,15 @@
  * never sees half a file. Two writers can still lose an update to each other; the server is the main writer.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { FACTORY_ROOT } from "../core/config.js";
@@ -96,7 +104,11 @@ export function newTaskId(now = new Date()): string {
 
 /** The title a task gets when none is given: its first non-empty line, at most 120 characters. */
 export function defaultTitle(text: string): string {
-  const line = text.split(/\r?\n/).find((l) => l.trim() !== "")?.trim() ?? "Untitled task";
+  const line =
+    text
+      .split(/\r?\n/)
+      .find((l) => l.trim() !== "")
+      ?.trim() ?? "Untitled task";
   const plain = line.replace(/^#+\s*/, "");
   return plain.length > 120 ? `${plain.slice(0, 117)}...` : plain;
 }
@@ -126,7 +138,8 @@ export class ProjectStore {
     const index = projects.findIndex((p) => targetKey(p.target) === key);
     const existing = index >= 0 ? projects[index] : undefined;
     if (existing) {
-      if (input.repoUrl === undefined || existing.repoUrl !== undefined) return { project: existing, created: false };
+      if (input.repoUrl === undefined || existing.repoUrl !== undefined)
+        return { project: existing, created: false };
       const updated = { ...existing, repoUrl: input.repoUrl };
       projects[index] = updated;
       writeJsonAtomic(this.file, { projects });
@@ -187,8 +200,11 @@ export class TaskStore {
     const index = tasks.findIndex((t) => t.id === id);
     const current = tasks[index];
     if (!current) throw new Error(`No task ${id}`);
-    const merged: Record<string, unknown> = { ...current, ...patch, updatedAt: now.toISOString() };
-    for (const [k, v] of Object.entries(merged)) if (v === undefined) delete merged[k];
+    const merged = Object.fromEntries(
+      Object.entries({ ...current, ...patch, updatedAt: now.toISOString() }).filter(
+        ([, v]) => v !== undefined,
+      ),
+    );
     const next = TaskSchema.parse(merged);
     tasks[index] = next;
     writeJsonAtomic(this.file, { tasks });
@@ -206,5 +222,9 @@ export function inboxFile(target: string, runId: string, taskId: string): string
  * task from `inbox/`). The dispatcher then never starts a separate run for it.
  */
 export function markMergedIntoRun(target: string, taskId: string, runId: string, now = new Date()): Task {
-  return new TaskStore(target).update(taskId, { status: "merged-into-run", runId, branch: `factory/${runId}` }, now);
+  return new TaskStore(target).update(
+    taskId,
+    { status: "merged-into-run", runId, branch: `factory/${runId}` },
+    now,
+  );
 }

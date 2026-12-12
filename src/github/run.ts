@@ -44,9 +44,13 @@ export const defaultRunner: Runner = (command, args, options = {}) =>
           env: { ...process.env, ...QUIET_ENV },
         },
         (error, stdout, stderr) => {
-          if (!error) return resolve({ code: 0, stdout, stderr });
-          const code = typeof (error as { code?: unknown }).code === "number" ? ((error as { code: number }).code) : -1;
-          resolve({ code, stdout: stdout ?? "", stderr: stderr || error.message });
+          if (!error) {
+            resolve({ code: 0, stdout, stderr });
+            return;
+          }
+          const code =
+            typeof (error as { code?: unknown }).code === "number" ? (error as { code: number }).code : -1;
+          resolve({ code, stdout, stderr: stderr || error.message });
         },
       );
     } catch (error) {
@@ -57,11 +61,20 @@ export const defaultRunner: Runner = (command, args, options = {}) =>
 const IDENTITY = ["-c", "user.name=software-factory", "-c", "user.email=factory@localhost"];
 
 /** git in `cwd` with a fallback identity (for merge commits) and no credential prompts. */
-export function runGit(runner: Runner, cwd: string | undefined, args: readonly string[], timeoutMs?: number): Promise<RunResult> {
-  return runner("git", [...IDENTITY, "-c", "credential.interactive=never", "-c", "maintenance.auto=false", ...args], {
-    ...(cwd ? { cwd } : {}),
-    ...(timeoutMs ? { timeoutMs } : {}),
-  });
+export function runGit(
+  runner: Runner,
+  cwd: string | undefined,
+  args: readonly string[],
+  timeoutMs?: number,
+): Promise<RunResult> {
+  return runner(
+    "git",
+    [...IDENTITY, "-c", "credential.interactive=never", "-c", "maintenance.auto=false", ...args],
+    {
+      ...(cwd ? { cwd } : {}),
+      ...(timeoutMs ? { timeoutMs } : {}),
+    },
+  );
 }
 
 /** A short, redacted error line from a failed run. */

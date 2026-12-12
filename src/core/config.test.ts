@@ -77,9 +77,12 @@ describe("M01.T15 required env vars", () => {
 });
 
 describe("secretValues", () => {
-  it("returns every non-empty .env value", () => {
-    const config = loadConfig({ envFile, configFile: missingConfig(), env: {} });
-    expect(config.secretValues()).toEqual(expect.arrayContaining(["ci-bot", "s3cret-pass"]));
+  it("returns the non-empty values of secret-named vars, not settings", () => {
+    const config = loadConfig({ envFile, configFile: missingConfig(), env: { FACTORY_CARD_MINUTES: "60" } });
+    expect(config.secretValues()).toContain("s3cret-pass");
+    // a username or a setting (minutes, mode, model) is not a secret
+    expect(config.secretValues()).not.toContain("ci-bot");
+    expect(config.secretValues()).not.toContain("60");
     expect(config.secretValues()).not.toContain("");
   });
 });

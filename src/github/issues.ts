@@ -37,10 +37,22 @@ export function issuesEnabled(env: Env): boolean {
 }
 
 /** List open issues with gh. Undefined when gh fails (no GitHub remote, no auth). */
-export async function listIssues(target: string, runner: Runner = defaultRunner): Promise<GhIssue[] | undefined> {
+export async function listIssues(
+  target: string,
+  runner: Runner = defaultRunner,
+): Promise<GhIssue[] | undefined> {
   const result = await runner(
     "gh",
-    ["issue", "list", "--state", "open", "--limit", "100", "--json", "number,title,body,createdAt,url,labels"],
+    [
+      "issue",
+      "list",
+      "--state",
+      "open",
+      "--limit",
+      "100",
+      "--json",
+      "number,title,body,createdAt,url,labels",
+    ],
     { cwd: target, timeoutMs: 30_000 },
   );
   if (result.code !== 0) return undefined;
@@ -67,7 +79,13 @@ export async function pollIssues(
     const startedAt = Date.parse(ctx.store.loadState().startedAt);
     const inbox = path.join(ctx.store.dir, "inbox");
     for (const issue of issues.sort((a, b) => a.number - b.number)) {
-      if (since !== "all" && issue.createdAt && Number.isFinite(startedAt) && Date.parse(issue.createdAt) < startedAt) continue;
+      if (
+        since !== "all" &&
+        issue.createdAt &&
+        Number.isFinite(startedAt) &&
+        Date.parse(issue.createdAt) < startedAt
+      )
+        continue;
       if (issue.labels?.some((l) => /^(wontfix|factory-ignore)$/i.test(l.name))) continue;
       const id = `issue-${String(issue.number)}`;
       const file = path.join(inbox, `${id}.json`);
@@ -75,7 +93,14 @@ export async function pollIssues(
       mkdirSync(inbox, { recursive: true });
       const text = `GitHub issue #${String(issue.number)}: ${issue.title}\n\n${issue.body ?? ""}`.trim();
       const tmp = `${file}.tmp`;
-      writeFileSync(tmp, JSON.stringify({ id, title: issue.title, text, createdAt: issue.createdAt ?? new Date().toISOString() }, null, 2));
+      writeFileSync(
+        tmp,
+        JSON.stringify(
+          { id, title: issue.title, text, createdAt: issue.createdAt ?? new Date().toISOString() },
+          null,
+          2,
+        ),
+      );
       // rename is atomic on the same volume, so ChangeIntake never reads half a file
       renameSync(tmp, file);
       taken.push(issue.number);
@@ -97,7 +122,10 @@ export async function pollIssues(
 }
 
 /** Poll for new issues while the run goes. Returns a stop function. */
-export function startIssuePoller(ctx: { store: RunStore; events?: EventLog }, env: Env): { stop: () => void } {
+export function startIssuePoller(
+  ctx: { store: RunStore; events?: EventLog },
+  env: Env,
+): { stop: () => void } {
   if (!issuesEnabled(env)) return { stop: () => undefined };
   const seconds = Math.max(20, Number(env["FACTORY_ISSUES_POLL_SECONDS"] ?? 60) || 60);
   let busy = false;
@@ -110,5 +138,9 @@ export function startIssuePoller(ctx: { store: RunStore; events?: EventLog }, en
   };
   tick();
   const timer = setInterval(tick, seconds * 1000);
-  return { stop: () => clearInterval(timer) };
+  return {
+    stop: () => {
+      clearInterval(timer);
+    },
+  };
 }

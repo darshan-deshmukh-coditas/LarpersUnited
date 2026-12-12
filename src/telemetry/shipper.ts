@@ -49,7 +49,10 @@ export function logPostTarget(env: Readonly<Record<string, string | undefined>>)
 }
 
 /** Request body and content type for a batch of already-serialised JSON lines. */
-export function batchBody(format: LogFormat, lines: readonly string[]): { body: string; contentType: string } {
+export function batchBody(
+  format: LogFormat,
+  lines: readonly string[],
+): { body: string; contentType: string } {
   return format === "jsonl"
     ? { body: `${lines.join("\n")}\n`, contentType: "application/x-ndjson" }
     : { body: `[${lines.join(",")}]`, contentType: "application/json" };
@@ -382,7 +385,8 @@ export class Shipper {
     } catch {
       /* never let a flush break the run's exit */
     }
-    const left = existsSync(this.dir) && readBatch(this.dir, readCursor(this.dir), 1, this.batchBytes).lines.length > 0;
+    const left =
+      existsSync(this.dir) && readBatch(this.dir, readCursor(this.dir), 1, this.batchBytes).lines.length > 0;
     return { shipped: this.shipped, left };
   }
 }

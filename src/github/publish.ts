@@ -51,7 +51,8 @@ async function remoteOf(
   if (!url) return undefined;
   try {
     const source = parseRepoSource(url);
-    if (source.kind === "github") return { url: source.url, owner: source.owner, repo: source.repo, github: source.owner !== "local" };
+    if (source.kind === "github")
+      return { url: source.url, owner: source.owner, repo: source.repo, github: source.owner !== "local" };
   } catch {
     // fall through
   }
@@ -60,10 +61,18 @@ async function remoteOf(
 }
 
 async function baseOf(runner: Runner, target: string): Promise<string> {
-  const head = await gitOut(runner, target, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]);
+  const head = await gitOut(runner, target, [
+    "symbolic-ref",
+    "--quiet",
+    "--short",
+    "refs/remotes/origin/HEAD",
+  ]);
   if (head) return head.replace(/^origin\//, "");
   for (const name of ["main", "master"]) {
-    if ((await gitOut(runner, target, ["rev-parse", "--verify", "--quiet", `refs/heads/${name}`])) !== undefined) return name;
+    if (
+      (await gitOut(runner, target, ["rev-parse", "--verify", "--quiet", `refs/heads/${name}`])) !== undefined
+    )
+      return name;
   }
   return "main";
 }
@@ -83,7 +92,10 @@ export function acceptanceSection(spec: string): string {
   if (start < 0) return "";
   const level = /^#+/.exec(lines[start] ?? "")?.[0].length ?? 2;
   const end = lines.findIndex((l, i) => i > start && new RegExp(`^#{1,${level}}\\s`).test(l));
-  return lines.slice(start + 1, end < 0 ? undefined : end).join("\n").trim();
+  return lines
+    .slice(start + 1, end < 0 ? undefined : end)
+    .join("\n")
+    .trim();
 }
 
 export function prBody(store: RunStore, state: RunState, final: boolean): string {
@@ -101,7 +113,11 @@ export function prBody(store: RunStore, state: RunState, final: boolean): string
     "",
     ...(cards.length === 0
       ? ["_No cards._"]
-      : ["| Card | Status | Attempts | Model |", "| --- | --- | --- | --- |", ...cards.map(([id, c]) => `| ${id} | ${c.status} | ${c.attempts} | ${c.model ?? ""} |`)]),
+      : [
+          "| Card | Status | Attempts | Model |",
+          "| --- | --- | --- | --- |",
+          ...cards.map(([id, c]) => `| ${id} | ${c.status} | ${c.attempts} | ${c.model ?? ""} |`),
+        ]),
     "",
     "## Run report",
     "",
@@ -125,17 +141,35 @@ async function createOrUpdatePr(
     writeFileSync(bodyFile, input.body, "utf8");
     const opts = { cwd: target, timeoutMs: 120_000 };
     const view = await runner("gh", ["pr", "view", input.branch, "--json", "url", "--jq", ".url"], opts);
-    const existing = view.code === 0 ? PR_URL.exec(view.stdout)?.[0] ?? (view.stdout.trim() || undefined) : undefined;
+    const existing =
+      view.code === 0 ? (PR_URL.exec(view.stdout)?.[0] ?? (view.stdout.trim() || undefined)) : undefined;
     if (existing) {
-      const edit = await runner("gh", ["pr", "edit", input.branch, "--title", input.title, "--body-file", bodyFile], opts);
-      if (edit.code !== 0) return { ok: false, url: existing, error: redact(edit.stderr || "gh pr edit failed") };
+      const edit = await runner(
+        "gh",
+        ["pr", "edit", input.branch, "--title", input.title, "--body-file", bodyFile],
+        opts,
+      );
+      if (edit.code !== 0)
+        return { ok: false, url: existing, error: redact(edit.stderr || "gh pr edit failed") };
       if (!input.draft) await runner("gh", ["pr", "ready", input.branch], opts);
       return { ok: true, url: existing };
     }
-    const args = ["pr", "create", "--head", input.branch, "--base", input.base, "--title", input.title, "--body-file", bodyFile];
+    const args = [
+      "pr",
+      "create",
+      "--head",
+      input.branch,
+      "--base",
+      input.base,
+      "--title",
+      input.title,
+      "--body-file",
+      bodyFile,
+    ];
     if (input.draft) args.push("--draft");
     const created = await runner("gh", args, opts);
-    if (created.code !== 0) return { ok: false, error: redact(created.stderr || created.stdout || "gh pr create failed") };
+    if (created.code !== 0)
+      return { ok: false, error: redact(created.stderr || created.stdout || "gh pr create failed") };
     const url = PR_URL.exec(created.stdout)?.[0] ?? created.stdout.trim().split(/\r?\n/).pop()?.trim();
     return url ? { ok: true, url } : { ok: true };
   } catch (error) {
@@ -164,7 +198,10 @@ export async function publishRun(ctx: PublishContext, options: PublishOptions): 
     if (!remote) return { skipped: "no origin remote" };
     if (settings.enabled === undefined && !remote.github) return { skipped: "origin is not GitHub" };
     const branch = `factory/${store.runId}`;
-    if ((await gitOut(runner, target, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])) === undefined)
+    if (
+      (await gitOut(runner, target, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])) ===
+      undefined
+    )
       return { skipped: `no branch ${branch}` };
 
     const state = store.loadState();
@@ -173,7 +210,13 @@ export async function publishRun(ctx: PublishContext, options: PublishOptions): 
     const ahead = await gitOut(runner, target, ["rev-list", "--count", `${base}..${branch}`]);
     if (ahead === "0") return { skipped: "no commits beyond base" };
 
-    const github: GithubState = { url: redact(remote.url), owner: remote.owner, repo: remote.repo, base, ...(state.github ?? {}) };
+    const github: GithubState = {
+      url: redact(remote.url),
+      owner: remote.owner,
+      repo: remote.repo,
+      base,
+      ...(state.github ?? {}),
+    };
     github.base = base;
     const at = () => new Date().toISOString();
 
@@ -186,8 +229,20 @@ export async function publishRun(ctx: PublishContext, options: PublishOptions): 
     if (settings.pr !== "off" && github.push?.ok !== false) {
       const draft = settings.pr === "draft" || (settings.pr === "auto" && !options.final);
       const title = `factory: run ${store.runId}${options.final ? "" : " (partial)"}`;
-      const pr = await createOrUpdatePr(runner, target, { branch, base, title, body: prBody(store, state, options.final), draft });
-      github.pr = { ok: pr.ok, at: at(), draft, ...(pr.url ? { url: pr.url } : {}), ...(pr.error ? { error: pr.error } : {}) };
+      const pr = await createOrUpdatePr(runner, target, {
+        branch,
+        base,
+        title,
+        body: prBody(store, state, options.final),
+        draft,
+      });
+      github.pr = {
+        ok: pr.ok,
+        at: at(),
+        draft,
+        ...(pr.url ? { url: pr.url } : {}),
+        ...(pr.error ? { error: pr.error } : {}),
+      };
       emit("github.pr", github.pr);
     }
 

@@ -8,7 +8,20 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createBranch, hasRemote, openRepo, pull, push, syncFromBase } from "./repo.js";
 import { defaultRunner, type Runner } from "./run.js";
 
-const ID = ["-c", "maintenance.auto=false", "-c", "gc.auto=0", "-c", "user.name=test", "-c", "user.email=test@localhost", "-c", "init.defaultBranch=main", "-c", "commit.gpgsign=false"];
+const ID = [
+  "-c",
+  "maintenance.auto=false",
+  "-c",
+  "gc.auto=0",
+  "-c",
+  "user.name=test",
+  "-c",
+  "user.email=test@localhost",
+  "-c",
+  "init.defaultBranch=main",
+  "-c",
+  "commit.gpgsign=false",
+];
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", [...ID, ...args], { cwd, encoding: "utf8", windowsHide: true }).trim();
@@ -50,7 +63,12 @@ afterAll(() => {
 describe("openRepo", { timeout: 180_000 }, () => {
   it("clones a URL into <workspaces>/<owner>__<repo>", async () => {
     const result = await openRepo(url, { workspaces: ws });
-    expect(result).toMatchObject({ ok: true, cloned: true, defaultBranch: "main", target: path.join(ws, "local__origin") });
+    expect(result).toMatchObject({
+      ok: true,
+      cloned: true,
+      defaultBranch: "main",
+      target: path.join(ws, "local__origin"),
+    });
     expect(result.source).toMatchObject({ kind: "github", owner: "local", repo: "origin" });
     expect(existsSync(path.join(result.target, "README.md"))).toBe(true);
     expect(await hasRemote(result.target)).toBe(true);
@@ -78,22 +96,45 @@ describe("openRepo", { timeout: 180_000 }, () => {
   it("accepts a bare repo folder as the remote", async () => {
     const other = path.join(root, "ws2");
     const result = await openRepo(bare, { workspaces: other });
-    expect(result).toMatchObject({ ok: true, cloned: true, defaultBranch: "main", target: path.join(other, "local__origin") });
+    expect(result).toMatchObject({
+      ok: true,
+      cloned: true,
+      defaultBranch: "main",
+      target: path.join(other, "local__origin"),
+    });
   });
 
   it("clones a github.com /tree/<branch> link and checks that branch out", async () => {
     git(seed, "push", "--quiet", "origin", "main:release");
     // send the github URL to the local bare repo instead of the network
     const runner: Runner = (command, args, options) =>
-      defaultRunner(command, args.map((arg) => (arg === "https://github.com/acme/widgets.git" ? url : arg)), options);
-    const result = await openRepo("https://github.com/acme/widgets/tree/release", { workspaces: path.join(root, "ws3"), runner });
-    expect(result).toMatchObject({ ok: true, cloned: true, defaultBranch: "main", target: path.join(root, "ws3", "acme__widgets") });
+      defaultRunner(
+        command,
+        args.map((arg) => (arg === "https://github.com/acme/widgets.git" ? url : arg)),
+        options,
+      );
+    const result = await openRepo("https://github.com/acme/widgets/tree/release", {
+      workspaces: path.join(root, "ws3"),
+      runner,
+    });
+    expect(result).toMatchObject({
+      ok: true,
+      cloned: true,
+      defaultBranch: "main",
+      target: path.join(root, "ws3", "acme__widgets"),
+    });
     expect(git(result.target, "symbolic-ref", "--short", "HEAD")).toBe("release");
   });
 
   it("uses a working folder in place", async () => {
     const result = await openRepo(seed);
-    expect(result).toMatchObject({ ok: true, cloned: false, target: seed, defaultBranch: "main", source: { kind: "path", path: seed } });
+    expect(result).toMatchObject({
+      ok: true,
+      cloned: false,
+      target: seed,
+      defaultBranch: "main",
+      source: { kind: "path", path: seed },
+    });
   });
 
   it("reads the current branch of a folder without a remote", async () => {
@@ -115,18 +156,21 @@ describe("openRepo", { timeout: 180_000 }, () => {
     mkdirSync(plain);
     expect((await openRepo(plain)).error).toMatch(/not a git repo/);
 
-    const gone = await openRepo(pathToFileURL(path.join(root, "missing.git")).href, { workspaces: path.join(root, "ws4") });
+    const gone = await openRepo(pathToFileURL(path.join(root, "missing.git")).href, {
+      workspaces: path.join(root, "ws4"),
+    });
     expect(gone).toMatchObject({ ok: false, cloned: false });
     expect(gone.error).toMatch(/git clone failed/);
   });
 
   it("redacts tokens from git errors", async () => {
     const token = "ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8";
-    const runner: Runner = async () => ({
-      code: 128,
-      stdout: "",
-      stderr: `fatal: could not read from https://x-access-token:${token}@github.com/acme/widgets.git`,
-    });
+    const runner: Runner = () =>
+      Promise.resolve({
+        code: 128,
+        stdout: "",
+        stderr: `fatal: could not read from https://x-access-token:${token}@github.com/acme/widgets.git`,
+      });
     const result = await openRepo("acme/widgets", { workspaces: path.join(root, "ws5"), runner });
     expect(result.ok).toBe(false);
     expect(result.error).not.toContain(token);
@@ -134,9 +178,7 @@ describe("openRepo", { timeout: 180_000 }, () => {
   });
 
   it("never throws, even when the runner does", async () => {
-    const runner: Runner = async () => {
-      throw new Error("boom");
-    };
+    const runner: Runner = () => Promise.reject(new Error("boom"));
     const result = await openRepo("acme/widgets", { workspaces: path.join(root, "ws6"), runner });
     expect(result.ok).toBe(false);
     expect(result.error).toBe("boom");
@@ -221,7 +263,11 @@ describe("branch, push, pull, sync", { timeout: 180_000 }, () => {
     const result = await syncFromBase(a, "factory/task-1", "main");
     expect(result).toEqual({ ok: true, merged: true, conflicts: [] });
     expect(existsSync(path.join(a, "base-change.txt"))).toBe(true);
-    expect(await syncFromBase(a, "factory/task-1", "main")).toEqual({ ok: true, merged: false, conflicts: [] });
+    expect(await syncFromBase(a, "factory/task-1", "main")).toEqual({
+      ok: true,
+      merged: false,
+      conflicts: [],
+    });
   });
 
   it("aborts on a conflict and returns the files", async () => {

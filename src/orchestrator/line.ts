@@ -75,7 +75,9 @@ export function makeRouter(store: RunStore, events: EventLog, config: Config): R
     onRetry: (e) =>
       events.append({
         runId: store.runId,
-        station: (STATION_NAMES as readonly string[]).includes(e.station ?? "") ? (e.station as StationName) : "build",
+        station: (STATION_NAMES as readonly string[]).includes(e.station ?? "")
+          ? (e.station as StationName)
+          : "build",
         type: "model.retry",
         data: e,
       }),

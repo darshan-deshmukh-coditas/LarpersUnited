@@ -51,7 +51,8 @@ export const InboxTaskSchema = z.object({
 export type InboxTask = z.infer<typeof InboxTaskSchema>;
 
 /** What the change is about: its text, or its title when the text is empty. */
-export const changeText = (task: InboxTask): string => (task.text.trim() !== "" ? task.text : task.title).trim();
+export const changeText = (task: InboxTask): string =>
+  (task.text.trim() !== "" ? task.text : task.title).trim();
 
 export interface PlannedChange {
   /** The new criterion ids. */
@@ -111,9 +112,13 @@ export class ChangeIntake {
   private inbox(): InboxTask[] {
     if (!existsSync(this.inboxDir)) return [];
     const tasks: InboxTask[] = [];
-    for (const name of readdirSync(this.inboxDir).filter((n) => n.endsWith(".json")).sort()) {
+    for (const name of readdirSync(this.inboxDir)
+      .filter((n) => n.endsWith(".json"))
+      .sort()) {
       try {
-        const parsed = InboxTaskSchema.safeParse(JSON.parse(readFileSync(path.join(this.inboxDir, name), "utf8")));
+        const parsed = InboxTaskSchema.safeParse(
+          JSON.parse(readFileSync(path.join(this.inboxDir, name), "utf8")),
+        );
         if (parsed.success) tasks.push(parsed.data);
       } catch {
         // half-written or broken: try again next pass
@@ -148,7 +153,9 @@ export class ChangeIntake {
     for (const task of fresh) {
       this.emit("change.received", { changeId: task.id, text: changeText(task).slice(0, 200) });
       try {
-        (this.opts.onTaken ?? ((t) => markMergedIntoRun(this.ctx.store.target, t.id, this.ctx.store.runId)))(task);
+        (this.opts.onTaken ?? ((t) => markMergedIntoRun(this.ctx.store.target, t.id, this.ctx.store.runId)))(
+          task,
+        );
       } catch {
         // the task list is the server's; a task it does not know is fine
       }
@@ -182,7 +189,10 @@ export class ChangeIntake {
   absorb(): number {
     const list = this.pending();
     if (list.length === 0) return 0;
-    appendProblem(this.ctx, list.map((p) => changeText(p.task)));
+    appendProblem(
+      this.ctx,
+      list.map((p) => changeText(p.task)),
+    );
     for (const { record } of list) this.patch(record.id, { status: "absorbed" });
     return list.length;
   }
@@ -223,7 +233,10 @@ export class ChangeIntake {
         });
         out.push(...planned.cards);
       } catch (error) {
-        this.reject(record.id, `failed to plan: ${error instanceof Error ? error.message : String(error)}`.slice(0, 500));
+        this.reject(
+          record.id,
+          `failed to plan: ${error instanceof Error ? error.message : String(error)}`.slice(0, 500),
+        );
       }
     }
   }

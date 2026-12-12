@@ -46,11 +46,15 @@ export function CriterionChip({
             <p className="leading-relaxed">{criterion.text}</p>
             {criterion.reason && <p className="mt-1.5 text-muted-foreground">{criterion.reason}</p>}
             {criterion.cards.length > 0 && (
-              <p className="mt-1.5 text-[11.5px] text-muted-foreground">Cards: {criterion.cards.join(", ")}</p>
+              <p className="mt-1.5 text-[11.5px] text-muted-foreground">
+                Cards: {criterion.cards.join(", ")}
+              </p>
             )}
           </>
         ) : (
-          <p className="text-muted-foreground">This criterion is not in the run's spec (or it is still loading).</p>
+          <p className="text-muted-foreground">
+            This criterion is not in the run's spec (or it is still loading).
+          </p>
         )}
       </PopoverContent>
     </Popover>

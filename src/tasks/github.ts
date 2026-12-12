@@ -33,7 +33,12 @@ export function isRemoteSource(input: string): boolean {
 
 function git(cwd: string, args: string[]): string | undefined {
   try {
-    return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], windowsHide: true }).trim();
+    return execFileSync("git", args, {
+      cwd,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      windowsHide: true,
+    }).trim();
   } catch {
     return undefined;
   }
@@ -42,9 +47,11 @@ function git(cwd: string, args: string[]): string | undefined {
 /** Fallback used until `src/github/` exists: local folders only, no push, no pull requests. */
 export const localGitHub: GitHubOps = {
   openRepo(input) {
-    if (isRemoteSource(input)) throw new Error("Opening a GitHub URL needs the github module (src/github), which is not available");
+    if (isRemoteSource(input))
+      throw new Error("Opening a GitHub URL needs the github module (src/github), which is not available");
     const target = path.resolve(input.trim());
-    if (!existsSync(target) || !statSync(target).isDirectory()) throw new Error(`That folder does not exist: ${target}`);
+    if (!existsSync(target) || !statSync(target).isDirectory())
+      throw new Error(`That folder does not exist: ${target}`);
     const branch = git(target, ["symbolic-ref", "--short", "HEAD"]);
     return { target, source: target, defaultBranch: branch || "main", cloned: false };
   },
@@ -66,7 +73,11 @@ export function loadGitHub(): Promise<GitHubOps> {
   cached ??= (async () => {
     try {
       const mod = (await import(GITHUB_MODULE)) as Partial<GitHubOps>;
-      if (typeof mod.openRepo === "function" && typeof mod.openPullRequest === "function" && typeof mod.push === "function") {
+      if (
+        typeof mod.openRepo === "function" &&
+        typeof mod.openPullRequest === "function" &&
+        typeof mod.push === "function"
+      ) {
         return mod as GitHubOps;
       }
     } catch {

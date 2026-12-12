@@ -162,7 +162,12 @@ export async function defaultInstall(
 export async function defaultGithubCheck(): Promise<{ ok: boolean; note: string }> {
   const { ghAvailable } = await import("../github/index.js");
   const ok = await ghAvailable();
-  return { ok, note: ok ? "gh is logged in: pushes and PRs on" : "gh is missing or not logged in: no PRs (run `gh auth login`)" };
+  return {
+    ok,
+    note: ok
+      ? "gh is logged in: pushes and PRs on"
+      : "gh is missing or not logged in: no PRs (run `gh auth login`)",
+  };
 }
 
 function onPath(tool: string): boolean {
@@ -300,10 +305,17 @@ export function createPreflightStation(deps: PreflightDeps): PreflightStation {
         note: `gh check failed: ${(error as Error).message}`,
       }));
       emit("preflight.github", gh);
-      store.writeLog("github.json", `${JSON.stringify(gh, null, 2)}
-`);
-      store.writeText(REPORT_FILE, `- GitHub: ${gh.note}
-`, { append: true });
+      store.writeLog(
+        "github.json",
+        `${JSON.stringify(gh, null, 2)}
+`,
+      );
+      store.writeText(
+        REPORT_FILE,
+        `- GitHub: ${gh.note}
+`,
+        { append: true },
+      );
 
       // 6. Potato client_credentials, only when full
       if (services.potato === "full") {

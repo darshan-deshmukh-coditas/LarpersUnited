@@ -37,7 +37,10 @@ function github(owner: string, repoRaw: string, branch?: string): RepoSource | u
 export function parseRepoSource(input: string): RepoSource {
   const raw = input.trim();
 
-  const https = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/\s]+)\/([^/\s?#]+)(?:\/tree\/([^?#\s]+?))?\/?(?:[?#].*)?$/i.exec(raw);
+  const https =
+    /^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/\s]+)\/([^/\s?#]+)(?:\/tree\/([^?#\s]+?))?\/?(?:[?#].*)?$/i.exec(
+      raw,
+    );
   if (https) {
     const branch = https[3] ? decodeURIComponent(https[3]) : undefined;
     const parsed = github(https[1] ?? "", https[2] ?? "", branch);

@@ -37,7 +37,13 @@ export async function git(cwd: string, args: readonly string[]): Promise<string>
       windowsHide: true,
     });
     // telemetry hook: git operation into logs/verbose.jsonl (output capped at 64 KB)
-    logCommand("git.command", { command: `git ${args.join(" ")}`, cwd, code: 0, ms: Date.now() - started, output: stdout });
+    logCommand("git.command", {
+      command: `git ${args.join(" ")}`,
+      cwd,
+      code: 0,
+      ms: Date.now() - started,
+      output: stdout,
+    });
     return stdout;
   } catch (error) {
     const stderr = (error as { stderr?: string }).stderr ?? (error as Error).message;

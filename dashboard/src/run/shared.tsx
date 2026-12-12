@@ -26,7 +26,8 @@ export type StepState = "done" | "failed" | "running" | "warn" | "pending";
 
 /** A stage's real state: the stage a stopped or failed run halted on is failed, never "done". */
 export function stepState(stage: Stage, detail: Pick<RunDetail, "lifecycle" | "stage">): StepState {
-  const halted = detail.lifecycle === "stopped" || detail.lifecycle === "failed" || detail.lifecycle === "stalled";
+  const halted =
+    detail.lifecycle === "stopped" || detail.lifecycle === "failed" || detail.lifecycle === "stalled";
   if (stage.status === "failed") return "failed";
   if (halted && stage.id === detail.stage) return "failed";
   const map: Record<StageStatus, StepState> = {
@@ -88,9 +89,11 @@ const humanKey = (k: string) =>
 
 /** Any unknown value as readable text or a key/value table, never JSON. */
 export function Value({ value }: { value: unknown }): ReactNode {
-  if (value === null || value === undefined || value === "") return <span className="text-muted-foreground">-</span>;
+  if (value === null || value === undefined || value === "")
+    return <span className="text-muted-foreground">-</span>;
   if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (typeof value === "string" || typeof value === "number" || typeof value === "bigint") return String(value);
+  if (typeof value === "string" || typeof value === "number" || typeof value === "bigint")
+    return String(value);
   if (Array.isArray(value)) {
     if (value.length === 0) return <span className="text-muted-foreground">none</span>;
     if (value.every((v) => typeof v !== "object" || v === null)) return value.map(String).join(", ");
@@ -114,7 +117,9 @@ export function KeyValueTable({ data, className }: { data: Record<string, unknow
       <tbody>
         {entries.map(([k, v]) => (
           <tr key={k} className="border-b last:border-0">
-            <th className="w-1/3 py-1 pr-3 text-left align-top font-medium text-muted-foreground">{humanKey(k)}</th>
+            <th className="w-1/3 py-1 pr-3 text-left align-top font-medium text-muted-foreground">
+              {humanKey(k)}
+            </th>
             <td className="py-1 align-top break-words">
               <Value value={v} />
             </td>
@@ -159,7 +164,10 @@ export function DataTable({
               {r.map((c, ci) => (
                 <td
                   key={ci}
-                  className={cn("py-1.5 pr-3 align-top", align?.[ci] === "right" ? "text-right tabular-nums" : "")}
+                  className={cn(
+                    "py-1.5 pr-3 align-top",
+                    align?.[ci] === "right" ? "text-right tabular-nums" : "",
+                  )}
                 >
                   {c}
                 </td>

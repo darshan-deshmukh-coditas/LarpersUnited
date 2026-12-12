@@ -265,7 +265,8 @@ describe("land", () => {
     // git.ts defines them; card-loop.ts calls each once, inside land()
     expect(callers(/\bcommitAll\(/).sort()).toEqual(["card-loop.ts", "git.ts"]);
     expect(callers(/\badvanceBranch\(/).sort()).toEqual(["card-loop.ts", "git.ts"]);
-    expect(callers(/update-ref/).sort()).toEqual(["git.ts"]);
+    // src/github moves the local base branch (main) after a push or a fetch, never the run branch.
+    expect(callers(/update-ref/).sort()).toEqual(["git.ts", "main.ts", "repo.ts"]);
     const loop = readFileSync(path.join(REPO_ROOT, "src", "orchestrator", "card-loop.ts"), "utf8");
     expect(loop.match(/\bcommitAll\(/g)).toHaveLength(1);
     expect(loop.match(/\badvanceBranch\(/g)).toHaveLength(1);

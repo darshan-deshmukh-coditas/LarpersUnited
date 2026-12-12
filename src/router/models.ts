@@ -377,11 +377,12 @@ export function singleModelSettings(
     }
     return undefined;
   }
-  const file = (raw !== null && typeof raw === "object" ? (raw as { single?: unknown }).single : undefined) as
-    | { model?: string; baseUrl?: string; keyEnv?: string; format?: string }
-    | undefined;
+  const file = (
+    raw !== null && typeof raw === "object" ? (raw as { single?: unknown }).single : undefined
+  ) as { model?: string; baseUrl?: string; keyEnv?: string; format?: string } | undefined;
   const ref = env["FACTORY_SINGLE_MODEL"] || file?.model;
-  if (!ref) throw new ModelsConfigError("FACTORY_MODEL_MODE=single needs FACTORY_SINGLE_MODEL=<id>@<provider>");
+  if (!ref)
+    throw new ModelsConfigError("FACTORY_MODEL_MODE=single needs FACTORY_SINGLE_MODEL=<id>@<provider>");
   const at = ref.lastIndexOf("@");
   if (at <= 0 || at === ref.length - 1) {
     throw new ModelsConfigError(`FACTORY_SINGLE_MODEL must be <id>@<provider>, not "${ref}"`);
@@ -390,8 +391,11 @@ export function singleModelSettings(
   if (format !== "openai" && format !== "custom") {
     throw new ModelsConfigError(`FACTORY_SINGLE_FORMAT must be openai or custom, not "${format}"`);
   }
-  const keyEnv = env["FACTORY_SINGLE_API_KEY"] ? "FACTORY_SINGLE_API_KEY" : (file?.keyEnv ?? "ORGANISER_API_KEY");
-  if (!(ENV_VARS as readonly string[]).includes(keyEnv)) throw new ModelsConfigError(`Unknown keyEnv "${keyEnv}"`);
+  const keyEnv = env["FACTORY_SINGLE_API_KEY"]
+    ? "FACTORY_SINGLE_API_KEY"
+    : (file?.keyEnv ?? "ORGANISER_API_KEY");
+  if (!(ENV_VARS as readonly string[]).includes(keyEnv))
+    throw new ModelsConfigError(`Unknown keyEnv "${keyEnv}"`);
   const baseUrl = env["FACTORY_SINGLE_BASE_URL"] || file?.baseUrl;
   assertAllowed({ ...(baseUrl ? { baseUrl } : {}), names: [ref] });
   return {

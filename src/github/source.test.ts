@@ -38,7 +38,12 @@ describe("parseRepoSource", () => {
   });
 
   it("treats other links and words as paths", () => {
-    for (const input of ["https://gitlab.com/acme/widgets", "https://github.com/acme", "https://github.com/acme/widgets/pulls", "a/b/c"]) {
+    for (const input of [
+      "https://gitlab.com/acme/widgets",
+      "https://github.com/acme",
+      "https://github.com/acme/widgets/pulls",
+      "a/b/c",
+    ]) {
       expect(parseRepoSource(input).kind).toBe("path");
     }
   });
@@ -62,7 +67,10 @@ describe("parseRepoSource", () => {
       dir = mkdtempSync(path.join(os.tmpdir(), "gh-src-"));
       mkdirSync(path.join(dir, "acme", "widgets"), { recursive: true });
       process.chdir(dir);
-      expect(parseRepoSource("acme/widgets")).toEqual({ kind: "path", path: path.join(dir, "acme", "widgets") });
+      expect(parseRepoSource("acme/widgets")).toEqual({
+        kind: "path",
+        path: path.join(dir, "acme", "widgets"),
+      });
     });
   });
 

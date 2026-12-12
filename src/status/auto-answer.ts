@@ -111,7 +111,12 @@ function markAutoAnswered(store: RunStore, questionId: string, station: StationN
   }));
   const events = EventLog.open(store.eventsFile);
   try {
-    events.append({ runId: store.runId, station, type: "question.auto_answered", data: { questionId, answer } });
+    events.append({
+      runId: store.runId,
+      station,
+      type: "question.auto_answered",
+      data: { questionId, answer },
+    });
   } finally {
     events.close();
   }
@@ -135,7 +140,7 @@ export function startAutoAnswer(
       // Never let the watcher take the dashboard down.
     }
   }, intervalMs);
-  timer.unref?.();
+  timer.unref();
   return {
     stop: () => {
       clearInterval(timer);

@@ -29,7 +29,8 @@ describe("repo contracts", () => {
       mkdirSync(path.join(dir, "src"));
       const many = Array.from(
         { length: 80 },
-        (_, i) => `router.post("/api/thing${String(i)}", (req, res) => {\n  res.status(201).json({\n    id: ${String(i)},\n    ok: true,\n  });\n});`,
+        (_, i) =>
+          `router.post("/api/thing${String(i)}", (req, res) => {\n  res.status(201).json({\n    id: ${String(i)},\n    ok: true,\n  });\n});`,
       ).join("\n");
       writeFileSync(path.join(dir, "src", "routes.ts"), many);
       const routes = findRouteContracts(dir);

@@ -27,7 +27,10 @@ export interface GhDeps {
 const URL_RE = /https:\/\/\S+\/pull\/\d+/;
 
 async function existingPr(runner: Runner, target: string, branch: string): Promise<string | undefined> {
-  const view = await runner("gh", ["pr", "view", branch, "--json", "url", "--jq", ".url"], { cwd: target, timeoutMs: 60_000 });
+  const view = await runner("gh", ["pr", "view", branch, "--json", "url", "--jq", ".url"], {
+    cwd: target,
+    timeoutMs: 60_000,
+  });
   if (view.code !== 0) return undefined;
   const url = view.stdout.trim();
   return url.startsWith("http") ? url : (URL_RE.exec(view.stdout)?.[0] ?? undefined);
@@ -37,7 +40,11 @@ async function existingPr(runner: Runner, target: string, branch: string): Promi
  * `gh pr create` for `branch` into `base`. If a PR for the branch already exists, returns its URL.
  * The branch must already be pushed (see `push`).
  */
-export async function openPullRequest(target: string, input: PullRequestInput, deps: GhDeps = {}): Promise<PullRequestResult> {
+export async function openPullRequest(
+  target: string,
+  input: PullRequestInput,
+  deps: GhDeps = {},
+): Promise<PullRequestResult> {
   const runner = deps.runner ?? defaultRunner;
   let dir: string | undefined;
   try {
@@ -47,7 +54,18 @@ export async function openPullRequest(target: string, input: PullRequestInput, d
 
     const created = await runner(
       "gh",
-      ["pr", "create", "--head", input.branch, "--base", input.base, "--title", input.title, "--body-file", bodyFile],
+      [
+        "pr",
+        "create",
+        "--head",
+        input.branch,
+        "--base",
+        input.base,
+        "--title",
+        input.title,
+        "--body-file",
+        bodyFile,
+      ],
       { cwd: target, timeoutMs: 120_000 },
     );
     if (created.code === 0) {

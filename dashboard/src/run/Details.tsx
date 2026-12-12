@@ -45,7 +45,9 @@ export function Details({ detail, fetcher }: { detail: RunDetail; fetcher: Fetch
                     </span>
                     <StateBadge state={st} />
                     <span className="text-xs text-muted-foreground">
-                      {s.firstTs ? `${formatTime(s.firstTs)}${s.lastTs ? ` to ${formatTime(s.lastTs)}` : ""}` : "not started"}
+                      {s.firstTs
+                        ? `${formatTime(s.firstTs)}${s.lastTs ? ` to ${formatTime(s.lastTs)}` : ""}`
+                        : "not started"}
                       {ms !== undefined
                         ? ` · ${formatSeconds(ms / 1000)}`
                         : stationMin !== undefined
@@ -118,7 +120,14 @@ export function Details({ detail, fetcher }: { detail: RunDetail; fetcher: Fetch
                 c.status,
                 String(c.attempts),
                 g?.gate ?? "-",
-                g ? <StateBadge state={g.ok ? "done" : "failed"} label={g.ok ? "Passed" : g.headline || "Failed"} /> : "-",
+                g ? (
+                  <StateBadge
+                    state={g.ok ? "done" : "failed"}
+                    label={g.ok ? "Passed" : g.headline || "Failed"}
+                  />
+                ) : (
+                  "-"
+                ),
                 g?.total !== undefined ? `${g.passing ?? 0}/${g.total}` : "-",
                 f.blocker + f.major + f.minor
                   ? `${f.blocker} blocker, ${f.major} major, ${f.minor} minor`

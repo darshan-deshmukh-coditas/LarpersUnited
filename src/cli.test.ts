@@ -47,12 +47,12 @@ afterAll(async () => {
   await fs.rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
-describe("M01.T13 exactly five commands", () => {
-  it("exposes run, status, answer, resume and dashboard and nothing else", () => {
+describe("M01.T13 exactly six commands", () => {
+  it("exposes run, status, answer, resume, dashboard and push-main and nothing else", () => {
     const names = buildProgram(deps())
       .commands.map((command) => command.name())
       .sort();
-    expect(names).toEqual(["answer", "dashboard", "resume", "run", "status"]);
+    expect(names).toEqual(["answer", "dashboard", "push-main", "resume", "run", "status"]);
   });
 
   for (const other of ["deploy", "edit", "help", "exec"]) {

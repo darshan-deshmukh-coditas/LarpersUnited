@@ -141,12 +141,14 @@ export async function resolveRunTarget<T>(input: T, deps: { workspaces?: string 
     return input;
   }
   if (source.kind !== "github") return input;
-  const branch = typeof body.branch === "string" && body.branch.trim() !== "" ? body.branch.trim() : source.branch;
+  const branch =
+    typeof body.branch === "string" && body.branch.trim() !== "" ? body.branch.trim() : source.branch;
   const link = branch ? `https://github.com/${source.owner}/${source.repo}/tree/${branch}` : source.url;
   const opened = await openRepo(source.owner === "local" ? raw : link, {
     ...(deps.workspaces ? { workspaces: deps.workspaces } : {}),
   });
-  if (!opened.ok) throw new ActionError(400, `Could not open ${redact(raw)}: ${opened.error ?? "unknown error"}`);
+  if (!opened.ok)
+    throw new ActionError(400, `Could not open ${redact(raw)}: ${opened.error ?? "unknown error"}`);
   return { ...(input as object), target: opened.target } as T;
 }
 
@@ -260,7 +262,11 @@ export function answerAndResume(
 ): AnswerResult {
   const answered = answer(store, input);
   if (answered.late) {
-    return { ...answered, resumed: false, note: "already auto-answered; your answer was recorded but not applied" };
+    return {
+      ...answered,
+      resumed: false,
+      note: "already auto-answered; your answer was recorded but not applied",
+    };
   }
   const state = store.loadState();
   const open = state.questions.filter((q) => q.answer === undefined).length;

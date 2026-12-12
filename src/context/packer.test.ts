@@ -345,7 +345,8 @@ describe("criteria text and API contract from the run's SPEC.md", () => {
       const result = await hooks.pack(c, MEDIUM, { notes: [], attempt: 1, worktree });
       expect(result.fits).toBe(true);
       const prompt = result.fits ? result.prompt : "";
-      for (const criterion of ITEMS_SPEC.criteria) expect(prompt).toContain(`- ${criterion.id}: ${criterion.text}`);
+      for (const criterion of ITEMS_SPEC.criteria)
+        expect(prompt).toContain(`- ${criterion.id}: ${criterion.text}`);
       const route = ITEMS_SPEC.api.routes[0];
       if (route) {
         expect(prompt).toContain("API contract");
