@@ -460,6 +460,11 @@ export interface RedResult {
   broken: string[];
   /** The load or syntax message per broken file, for the author. */
   brokenMessages: Record<string, string>;
+  /**
+   * UI files that could not run because the red check had no app URL. They stay in the vault: the
+   * integration step starts the app and runs them there. Deleting them left UI criteria with no test.
+   */
+  unchecked: string[];
 }
 
 export interface RedOptions {
@@ -499,10 +504,13 @@ export async function assertRed(vault: string, target: string, options: RedOptio
   const dropped: string[] = [];
   const broken: string[] = [];
   const brokenMessages: Record<string, string> = {};
+  const unchecked: string[] = [];
   for (const file of sealedFiles) {
     const mine = run.results.filter((r) => r.file === file);
     const bad = mine.find((r) => r.status === "broken");
-    if (mine.length === 0) {
+    if (mine.length === 0 && file.startsWith("ui/") && options.baseUrl === undefined) {
+      unchecked.push(file);
+    } else if (mine.length === 0) {
       broken.push(file);
       brokenMessages[file] = run.notes.join(" ") || "no tests ran from this file";
     } else if (bad) {
@@ -514,9 +522,11 @@ export async function assertRed(vault: string, target: string, options: RedOptio
   for (const file of dropped)
     options.emit?.("sealed.dropped", { file, why: "passes on the base commit: proves nothing" });
   for (const file of broken) options.emit?.("sealed.broken", { file });
+  for (const file of unchecked)
+    options.emit?.("sealed.unchecked", { file, why: "UI test kept: no app URL for the red check" });
   removeFromVault(vault, [...dropped, ...broken]);
   const stamped = readManifest(vault);
   stamped.redCheckedAt = (options.now?.() ?? new Date()).toISOString();
   saveManifest(vault, stamped);
-  return { kept, dropped, broken, brokenMessages };
+  return { kept, dropped, broken, brokenMessages, unchecked };
 }

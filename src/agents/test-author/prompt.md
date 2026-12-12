@@ -16,7 +16,10 @@ Rules:
    assert on class names, test ids, internal state, call counts or the exact markup.
 4. A test must FAIL on the code as it is now if the feature does not exist yet. Do not write tests that already pass
    on a repo that lacks the feature (a test of old behaviour proves nothing).
-5. Do not copy text out of PUBLIC CONTRACTS into the tests as a way of asserting it exists; assert behaviour.
+5. Pick the test kind from what the criterion talks about. A criterion about what a page or screen shows (text,
+   headings, labels, counts on screen) gets a UI test. A criterion about a route, status code or JSON field gets an
+   API test. Never test a page's text by requesting the page from the API app.
+6. Do not copy text out of PUBLIC CONTRACTS into the tests as a way of asserting it exists; assert behaviour.
 
 Where files go and how they run (the copy of the repo is the working directory; your files are placed in `.sealed/`):
 - API tests: `api/<name>.test.ts`, Vitest and Supertest:

@@ -23,6 +23,9 @@ describe("pick", () => {
     spendAll("nvidia");
     expect(pick(registry, budgets, "think-M")?.ref).toBe("gemini-3.8-flash@google");
     spendAll("google");
+    expect(pick(registry, budgets, "think-M")?.ref).toBe("openai/gpt-oss-120b@groq");
+    spendAll("groq");
+    spendAll("openrouter");
     expect(pick(registry, budgets, "think-M")).toBeNull();
   });
 
@@ -33,7 +36,10 @@ describe("pick", () => {
       "gemini-3.8-flash@google",
     );
     spendAll("google");
-    expect(pick(registry, budgets, "think-M", { notFamily: ["kimi", "glm"] })).toBeNull();
+    spendAll("groq");
+    spendAll("openrouter");
+    // only nvidia has budget left: ban every family it serves in think-M
+    expect(pick(registry, budgets, "think-M", { notFamily: ["kimi", "glm", "mistral", "nemotron"] })).toBeNull();
     // review-M: ban the coder's family and the rest of the pool is chosen
     expect(pick(registry, budgets, "review-M", { notFamily: "mistral" })?.family).not.toBe("mistral");
   });

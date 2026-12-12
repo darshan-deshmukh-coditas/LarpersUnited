@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { managerFixture, type ManagerFixture } from "../../test/support/manager-fixture.js";
 import type { Card } from "../core/schemas.js";
-import { createFixer, truncateFailure, type Failure } from "./fixer.js";
+import { badFiles, createFixer, truncateFailure, type Failure } from "./fixer.js";
+import type { RepoView } from "./repo-view.js";
 import { ITEMS_SPEC } from "../../test/support/items-spec.js";
 
 const json = (value: unknown): { content: string } => ({ content: JSON.stringify(value) });
@@ -183,5 +184,21 @@ describe("fixer.replan (M07.09)", () => {
     const cards = await createFixer({ router: fx.router, budgetTokens: 100_000, fileTokens }).replan(big, []);
     expect(cards).toHaveLength(1);
     expect(cards[0]).toMatchObject({ id: "C-09", contextTier: "M" });
+  });
+});
+
+describe("fixer.badFiles (rehearsal run 3)", () => {
+  const files = ["src/ItemsPage.tsx", "server/app.ts"];
+  const view = { files, has: (f: string) => files.includes(f) } as unknown as RepoView;
+  it("rejects wildcards, placeholders and missing folders; allows a new file in an existing folder", () => {
+    expect(
+      badFiles(
+        ["src/routes/items.*", "TBD", "src/pages/items.tsx", "src/ItemsPage.tsx", "src/ItemsCount.tsx"],
+        view,
+      ),
+    ).toEqual(["src/routes/items.*", "TBD", "src/pages/items.tsx"]);
+  });
+  it("checks nothing without a repo view", () => {
+    expect(badFiles(["TBD"], undefined)).toEqual([]);
   });
 });

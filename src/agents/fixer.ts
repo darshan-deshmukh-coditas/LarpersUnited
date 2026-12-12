@@ -76,6 +76,34 @@ const ReplanOutputSchema = z.object({ cards: z.array(PlannedCardSchema).min(1) }
 
 const TIERS = ["S", "M", "L"] as const;
 
+/**
+ * The `allowedFiles` entries a coder cannot use: wildcards, placeholders, and paths whose folder the repo
+ * does not have. A new file in an existing folder is fine. Without a repo view nothing can be checked.
+ */
+export function badFiles(files: readonly string[], view: RepoView | undefined): string[] {
+  if (!view) return [];
+  const folders = new Set(view.files.map((f) => f.split("/").slice(0, -1).join("/")));
+  return files.filter((file) => {
+    const f = file.replace(/\\/g, "/").replace(/^\.\//, "");
+    if (/[*?{}[\]]/.test(f) || !/\.[A-Za-z0-9]+$/.test(f)) return true;
+    if (view.has(f)) return false;
+    return !folders.has(f.split("/").slice(0, -1).join("/"));
+  });
+}
+
+const filesProblem = (card: { id: string; allowedFiles: string[] }, bad: string[]): string =>
+  `${card.id} allowedFiles has paths the coder cannot use: ${bad.join(", ")}. Use files from the REPO VIEW, or a new file in a folder it already has.`;
+
+/** Drop unusable paths; when none is left, fall back to the nearest pattern (an existing file) if there is one. */
+function usableFiles(card: Card, view: RepoView | undefined): Card {
+  const bad = new Set(badFiles(card.allowedFiles, view));
+  if (bad.size === 0) return card;
+  const kept = card.allowedFiles.filter((f) => !bad.has(f));
+  if (kept.length > 0) return { ...card, allowedFiles: kept };
+  if (card.nearestPattern && view?.has(card.nearestPattern)) return { ...card, allowedFiles: [card.nearestPattern] };
+  return card;
+}
+
 function save(
   deps: FixerDeps,
   agent: string,
@@ -111,7 +139,7 @@ export function createFixer(deps: FixerDeps): Fixer {
 
   return {
     async fromFailures(failures, spec) {
-      const result = await deps.router.call({
+      const call = (problems: string[]) => deps.router.call({
         pool: CHECKER_POOL,
         station: "plan",
         schema: FixOutputSchema,
@@ -124,10 +152,21 @@ export function createFixer(deps: FixerDeps): Fixer {
               section("CRITERIA", spec.criteria.map((c) => `${c.id}: ${c.text}`).join("\n")),
               section("FAILURES", failureBlock(failures)),
               ...(deps.view ? [section("REPO VIEW", renderRepoView(deps.view, 150))] : []),
+              ...(problems.length > 0
+                ? [section("PROBLEMS", `Your last answer had these problems:\n- ${problems.join("\n- ")}`)]
+                : []),
             ].join("\n\n"),
           },
         ],
       });
+      const pathProblems = (cards: { id: string; allowedFiles: string[] }[]): string[] =>
+        cards.flatMap((c) => {
+          const bad = badFiles(c.allowedFiles, deps.view);
+          return bad.length > 0 ? [filesProblem(c, bad)] : [];
+        });
+      let result = await call([]);
+      const first = pathProblems(result.output.cards);
+      if (first.length > 0) result = await call(first);
       const listed = new Set(result.output.cards.flatMap((c) => c.failures));
       const missing = failures.map((_, i) => i + 1).filter((n) => !listed.has(n));
       const cards = result.output.cards.map((planned, index) => {
@@ -142,13 +181,14 @@ export function createFixer(deps: FixerDeps): Fixer {
         const known = new Set(spec.criteria.map((c) => c.id));
         const criteria =
           fromFailures.length > 0 ? fromFailures : planned.criteria.filter((c) => known.has(c));
-        return toCard(planned, {
+        const card = toCard(planned, {
           kind: "fix",
           title: `${planned.title}${cites.length > 0 ? ` [fixes: ${cites.join("; ")}]` : ""}`,
           criteria: criteria.length > 0 ? criteria : [spec.criteria[0]?.id ?? "AC-1"],
           priority: FIX_PRIORITY,
           id: planned.id.startsWith("F-") ? planned.id : `F-${planned.id}`,
         });
+        return usableFiles(card, deps.view);
       });
       for (const card of cards) CardSchema.parse(card);
       save(
@@ -216,6 +256,12 @@ export function createFixer(deps: FixerDeps): Fixer {
             problems.push("A single card must raise contextTier; otherwise split the card into 2 or more.");
           }
         }
+        problems.push(
+          ...cards.flatMap((c) => {
+            const bad = badFiles(c.allowedFiles, deps.view);
+            return bad.length > 0 ? [filesProblem(c, bad)] : [];
+          }),
+        );
         for (const c of cards) {
           if (cards.length > 1 && !fits(c))
             problems.push(`${c.id} is still over the coder budget: split it further.`);
@@ -230,6 +276,8 @@ export function createFixer(deps: FixerDeps): Fixer {
         problems = check(cards);
       }
       if (problems.length === 0) return chain(card, cards);
+      const onlyPaths = problems.every((p) => p.includes("allowedFiles has paths"));
+      if (onlyPaths) return chain(card, cards.map((c) => usableFiles(c, deps.view)));
       return fallbackSplit(card, fits);
     },
   };
