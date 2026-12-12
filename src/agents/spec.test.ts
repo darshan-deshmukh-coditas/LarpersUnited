@@ -4,12 +4,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ITEMS_SPEC } from "../../test/support/items-spec.js";
 import { managerFixture, type ManagerFixture } from "../../test/support/manager-fixture.js";
 import { REPO_ROOT } from "../../test/support/paths.js";
-import { createSpecStation, judgeSpec } from "./spec.js";
+import { createSpecStation, judgeSpec, specProblems } from "./spec.js";
 import {
   checkVerbatim,
   parseSpecMd,
   renderSpecMd,
   sentenceMap,
+  repairCriteria,
   uncoveredSentences,
   type SpecDoc,
 } from "./spec-doc.js";
@@ -105,7 +106,7 @@ describe("spec station (M07.02-M07.04)", () => {
     expect(readFileSync(path.join(fx.store.dir, "SPEC.md"), "utf8")).toContain("AC-6:");
   });
 
-  it("M07.T03 blocks when the second judge answer still misses a sentence", async () => {
+  it("M07.T03 repairs in code when the second judge answer still misses a sentence", async () => {
     fx = await managerFixture();
     fx.useProblem("items-filter");
     fx.llm
@@ -117,8 +118,20 @@ describe("spec station (M07.02-M07.04)", () => {
       )
       .script("b1", json(ITEMS_SPEC));
     const result = await stationFor(fx).run(fx.ctx);
-    expect(result.ok).toBe(false);
+    expect(result.ok).toBe(true);
+    // no fourth model call: the missing sentences are added in code, with the problem's exact words
     expect(fx.llm.requestsFor("a1")).toHaveLength(3);
+    const problem = readFileSync(path.join(fx.store.dir, "PROBLEM.md"), "utf8");
+    const spec = parseSpecMd(readFileSync(path.join(fx.store.dir, "SPEC.md"), "utf8"));
+    expect(specProblems(problem, spec)).toEqual([]);
+  });
+
+  it("M07.T03 repair cannot fix a criterion when the problem has no sentence to copy", () => {
+    const left = specProblems("", {
+      ...ITEMS_SPEC,
+      criteria: repairCriteria("", [{ id: "AC-1", text: "Users can filter items." }]),
+    });
+    expect(left).toEqual(["AC-1 is not a verbatim copy of the problem; copy the words exactly."]);
   });
 
   it("M07.T04 records change type, module and part as assumptions and asks nothing", async () => {
