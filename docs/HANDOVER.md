@@ -2,7 +2,19 @@
 
 Last updated: 2026-12-12 morning IST. Branch: `integrate-real-modules`. Merged to main: PRs #17 and #18. Every commit after #18 is pushed to this branch but **not PR'd yet**.
 
-## LATEST (2026-12-12 ~10:50 IST): many parallel agents, uncommitted, read `docs/agent-notes/INDEX.md` first
+## LATEST (2026-12-12 ~11:25 IST): Factory Floor reporting, watchdog, masked repo logs
+
+Built from the event slides and the reporting guide (not committed yet):
+- `src/status/floor.ts`: Factory Floor messages: `pipeline` at the start, `heartbeat` every 60 s (and at once on a stage/status change), `done` at the end of a finished run. Built from run files only, no model. Masked before sending. Trail: `<run>/logs/floor-posts.jsonl`, `<run>/logs/floor-last.json`.
+- It runs inside the existing detached reporter process (`dist/status/reporter.js`), on its own timer. `finalReport` sends `done` (or the real final status).
+- `src/status/watchdog.ts`: a second detached process, spawned with the reporter. Every 120 s it checks `floor-last.json`; if older than 150 s it sends a heartbeat itself and restarts a dead reporter. It is deterministic, with no model. Checks go to `<run>/logs/watchdog.jsonl` and `FACTORY_WATCHDOG_POST_URL`.
+- Masking (`src/telemetry/redact.ts`): every log line also masks emails and the organisation names (stored base64; more with `FACTORY_MASK_WORDS`). The redactor now reads `.env` values too (they were not in `process.env`).
+- The verbose log now mirrors to `<target>/factory-logs/<runId>/` (the slides' folder), and `startRunTelemetry` is wired into `cli.ts drive()`.
+- Local mock of the judges' server: `node tools/floor-mock/server.mjs` (launch.json "floor-mock"), page at http://127.0.0.1:8787. It shows the tile, heartbeats, verbose logs and watchdog checks, flags leaks, and prints every message to its console. `.env` points at it (FACTORY_FLOOR_URL / LOG_POST_URL / FACTORY_WATCHDOG_POST_URL); swap these for the organisers' URL and token on the day.
+- Fixed the 3 tsc errors; `npx tsc --noEmit` is clean; `dist` rebuilt.
+- Still to do: a push-to-main mode, picking up GitHub issues as tasks, committing `factory-logs/` with the run, Sunset rules, a Playwright step, and FACTORY.md. Lint and tests not run yet (planned for the end).
+
+## EARLIER (2026-12-12 ~10:50 IST): many parallel agents, uncommitted, read `docs/agent-notes/INDEX.md` first
 
 About 16 subagents are building, at the same time and not yet committed:
 - the GitHub workflow;

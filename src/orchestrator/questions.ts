@@ -46,7 +46,10 @@ export const FALLBACK_DEFAULT_ANSWER =
   "No human answered in time. Proceed with the simplest reasonable assumption and note that assumption in the spec.";
 
 /** The default answer for a question: the recommended one, else the first option, else the fallback text. */
-export function defaultAnswerFor(input: { defaultAnswer?: string; options?: readonly string[] }): string {
+export function defaultAnswerFor(input: {
+  defaultAnswer?: string | undefined;
+  options?: readonly string[] | undefined;
+}): string {
   const recommended = input.defaultAnswer?.trim();
   if (recommended) return recommended;
   const first = input.options?.find((o) => o.trim() !== "")?.trim();

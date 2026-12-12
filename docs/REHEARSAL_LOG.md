@@ -210,3 +210,11 @@ Gaurav asked not to run the rehearsal again for now; the work moved to the dashb
 - **Problems the checker kept finding** were semantic, e.g. "C-03 wires keystrokes to a server request but does not implement the case-insensitive match AC-3 needs".
 - **Conclusion:** on free models the planner can't satisfy the semantic checker. Do TODO B2 in HANDOVER.md: make the semantic and style findings warnings, and block only on coverage, real files and overlap. Until then, use a stronger planner, or keep Haiku on the plan step as a fallback.
 - The dashboard server (127.0.0.1:4317) is running; the run process is stopped.
+
+
+## 2026-12-12 ~11:20 IST: Factory Floor reporting against the local mock
+
+- Mock: `node tools/floor-mock/server.mjs`, port 8787.
+- Reporter and watchdog run against the old run `20261212-020858-aff57c` (sample-app-filter), with no model calls. The mock received `pipeline` then `heartbeat` messages (stage plan, status blocked, "no progress for 168 min"), all 202 with no problems.
+- The watchdog's first check came out STALE (it started in the same second as the reporter), so it sent a heartbeat itself.
+- A telemetry demo wrote lines containing an OpenAI-style key, a GitHub token, an email and the organisation name. The file and the shipped lines show `[REDACTED:openai]`, `[REDACTED:github]`, `[REDACTED:email]` and `[org]`. The mock's leak scan found 0.

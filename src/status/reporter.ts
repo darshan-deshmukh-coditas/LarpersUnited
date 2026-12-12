@@ -14,6 +14,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { config, loadConfig, setConfig } from "../core/config.js";
 import { RunStore } from "../core/run-store.js";
 import type { RunContext } from "../core/station.js";
+import { doneEvent, floorState, floorTarget, sendFloor, startFloorLoop } from "./floor.js";
 import { postStatus, postTarget, type PostTarget } from "./post.js";
 import { renderStatus } from "./render.js";
 import { buildSnapshot, type SnapshotOptions } from "./snapshot.js";
@@ -89,6 +90,25 @@ export async function finalReport(
       { team: options.team ?? "LarpersUnited", at: now },
       options.fetch,
     );
+  }
+  await finalFloor(target, runId, options.fetch);
+}
+
+/**
+ * The last Factory Floor message of a run process: `done` when the run finished, otherwise a
+ * heartbeat with its real status (blocked / waiting_on_human), so the tile never says "working"
+ * for a run that stopped. No-op without `FACTORY_FLOOR_URL`. Never throws.
+ */
+export async function finalFloor(target: string, runId: string, doFetch?: typeof fetch): Promise<void> {
+  const floor = floorTarget(config().env);
+  if (!floor) return;
+  try {
+    const store = RunStore.open(target, runId);
+    const state = floorState(target, runId);
+    const event = state.status === "done" ? doneEvent(target, runId) : state;
+    await sendFloor(store, floor, event, "final", doFetch);
+  } catch {
+    // Reporting never breaks the run.
   }
 }
 
@@ -227,7 +247,11 @@ if (isEntryScript()) {
       team: config().factory.team,
       ...postOption(),
     });
+    // Factory Floor: pipeline now, heartbeat every 60 s, on its own timer, no model involved.
+    const floor = floorTarget(config().env);
+    const floorLoop = floor ? startFloorLoop(args.target, args.runId, floor) : undefined;
     const stop = (): void => {
+      floorLoop?.stop();
       reporter.stop();
       process.exit(0);
     };

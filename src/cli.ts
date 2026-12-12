@@ -7,6 +7,7 @@
  * unless cut-3 is applied, the dashboard. `resume` first resets cards interrupted mid-build to their
  * start commit. `answer` re-queues the cards the question paused. `status` prints the M13 status block.
  */
+import { publishToMain, startMainPusher, mainPushEnabled } from "./github/main.js";
 import { publishRun } from "./github/publish.js";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
@@ -25,6 +26,8 @@ import { answerAndResume, nodeLauncher } from "./status/actions.js";
 import { EventLog } from "./status/events.js";
 import { renderStatus } from "./status/render.js";
 import { finalReport, postOption, spawnReporter } from "./status/reporter.js";
+import { startRunTelemetry } from "./telemetry/index.js";
+import { spawnWatchdog } from "./status/watchdog.js";
 import { writeRunReport } from "./status/run-report.js";
 import { startHome } from "./status/home.js";
 import { maybeStartDashboard } from "./status/server.js";
@@ -107,6 +110,22 @@ export function buildProgram(deps: CliDeps = {}): Command {
     });
 
   program
+    .command("push-main")
+    .description("Merge a run into main with its factory-logs/ and push (the latest run if no id is given)")
+    .argument("[runId]")
+    .option("--target <path>", "look in this target repo instead of the run index")
+    .action(async (runId: string | undefined, options: { target?: string }) => {
+      const store = locate(index, runId, options.target);
+      const events = EventLog.open(store.eventsFile);
+      try {
+        const result = await publishToMain({ store, events }, { why: "manual" });
+        out(`${JSON.stringify(result)}\n`);
+      } finally {
+        events.close();
+      }
+    });
+
+  program
     .command("answer")
     .description("Answer a human question")
     .argument("<questionId>")
@@ -177,7 +196,13 @@ async function drive(
   deps: CliDeps,
 ): Promise<void> {
   const events = EventLog.open(store.eventsFile);
+  // Verbose, redacted log: <run>/logs/verbose.jsonl, mirrored to <target>/factory-logs/<runId>/ and
+  // shipped to LOG_POST_URL when set. Never throws.
+  const telemetry = startRunTelemetry({ runDir: store.dir, runId: store.runId });
   const reporter = deps.reporter?.(store);
+  const runEnv = { ...process.env, ...(config().env as Record<string, string | undefined>) };
+  // FACTORY_GITHUB_MAIN=on: merge the run into main (with its factory-logs/) every few minutes and at the end.
+  const mainPusher = startMainPusher({ store, events }, runEnv);
   const dashboard =
     deps.dashboard && config().factory.dashboard.enabled
       ? await deps.dashboard(store).catch(() => undefined)
@@ -190,13 +215,14 @@ async function drive(
     );
     if (result.status === "failed") await deps.report?.(store).catch(() => undefined);
     // GitHub: push factory/<runId> and open/update its PR (ready when done, a draft "partial" one otherwise).
-    await publishRun(
-      { store, events },
-      { final: result.status === "done", env: { ...process.env, ...(config().env as Record<string, string | undefined>) } },
-    ).catch(() => undefined);
+    await publishRun({ store, events }, { final: result.status === "done", env: runEnv }).catch(() => undefined);
+    await mainPusher.stop();
+    if (mainPushEnabled(runEnv)) await publishToMain({ store, events }, { why: "end" }).catch(() => undefined);
   } finally {
+    await mainPusher.stop();
     await reporter?.stop();
     await dashboard?.close();
+    await telemetry.close();
     events.close();
   }
   if (result.status === "failed") {
@@ -303,8 +329,17 @@ export const BINARY_DEPS: CliDeps = {
   line: (store, events) => defaultLine(store, events, config()),
   reporter: (store) => {
     const pid = spawnReporter({ store, config: config() });
+    // Checks every 2 min that a heartbeat reached Factory Floor; re-sends and restarts the reporter if not.
+    const watchdog = spawnWatchdog({ store, config: config() });
     return {
       stop: async () => {
+        if (watchdog !== undefined) {
+          try {
+            process.kill(watchdog);
+          } catch {
+            // Already gone.
+          }
+        }
         if (pid !== undefined) {
           try {
             process.kill(pid);

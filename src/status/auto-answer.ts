@@ -12,6 +12,7 @@
  */
 import { RunIndex } from "../core/run-index.js";
 import { RunStore } from "../core/run-store.js";
+import type { StationName } from "../core/schemas.js";
 import { defaultAnswerFor } from "../orchestrator/questions.js";
 import { answerAndResume, type ActionDeps, type AnswerResult } from "./actions.js";
 import { EventLog } from "./events.js";
@@ -103,7 +104,7 @@ export function autoAnswerTick(settings: AutoAnswerSettings, deps: AutoAnswerDep
   return done;
 }
 
-function markAutoAnswered(store: RunStore, questionId: string, station: string, answer: string): void {
+function markAutoAnswered(store: RunStore, questionId: string, station: StationName, answer: string): void {
   store.updateState((state) => ({
     ...state,
     questions: state.questions.map((q) => (q.id === questionId ? { ...q, autoAnswered: true } : q)),

@@ -1,3 +1,4 @@
+import { STATION_NAMES, type StationName } from "../core/schemas.js";
 /**
  * The production wiring of the line (M14.09): M02 router, M03 build loop, M07 agents, M08 tests,
  * M10 context packer, M11 reviewers, M12 release and M13 status. `factory run` and
@@ -72,7 +73,12 @@ export function makeRouter(store: RunStore, events: EventLog, config: Config): R
   configureModelRetry({
     ...config.factory.models.retry,
     onRetry: (e) =>
-      events.append({ runId: store.runId, station: e.station ?? "router", type: "model.retry", data: e }),
+      events.append({
+        runId: store.runId,
+        station: (STATION_NAMES as readonly string[]).includes(e.station ?? "") ? (e.station as StationName) : "build",
+        type: "model.retry",
+        data: e,
+      }),
   });
   return new Router({
     registry,

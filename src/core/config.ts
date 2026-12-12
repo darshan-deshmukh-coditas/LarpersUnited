@@ -52,6 +52,22 @@ export const ENV_VARS = [
   "STATUS_POST_URL",
   "STATUS_POST_TOKEN",
   "STATUS_POST_FORMAT",
+  // Factory Floor (organisers' big screen): pipeline / heartbeat every 60 s / done. src/status/floor.ts
+  "FACTORY_FLOOR_URL",
+  "FACTORY_FLOOR_TOKEN",
+  "FACTORY_FLOOR_INTERVAL_SECONDS",
+  // Heartbeat watchdog (src/status/watchdog.ts).
+  "FACTORY_WATCHDOG_SECONDS",
+  "FACTORY_WATCHDOG_STALE_SECONDS",
+  "FACTORY_WATCHDOG_POST_URL",
+  // Extra words masked in every log (comma separated), e.g. a client name.
+  "FACTORY_MASK_WORDS",
+  // Verbose log shipping and the repo log folder (src/telemetry).
+  "LOG_POST_URL",
+  "LOG_POST_TOKEN",
+  "LOG_POST_FORMAT",
+  "FACTORY_LOG_DIR",
+  "FACTORY_LOG_VERBOSE",
   "FACTORY_TEST_CLAUDE",
   "FACTORY_TEST_CLAUDE_MAX_USD",
   // GitHub: tokens for gh/git push (never handed to the coder), and the switches (src/github/settings.ts).
@@ -61,6 +77,9 @@ export const ENV_VARS = [
   "FACTORY_GITHUB_PUSH",
   "FACTORY_GITHUB_PR",
   "FACTORY_WORKSPACES",
+  // Push the run to main (event rule: main at the freeze is the submission). src/github/main.ts
+  "FACTORY_GITHUB_MAIN",
+  "FACTORY_MAIN_PUSH_MINUTES",
 ] as const;
 export type EnvVar = (typeof ENV_VARS)[number];
 

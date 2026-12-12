@@ -13,7 +13,8 @@
  * (so other modules' tests do not grow files in their temp run folders); `FACTORY_VERBOSE_LOG=0`
  * turns it off anywhere.
  */
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import dotenv from "dotenv";
 import path from "node:path";
 import { FACTORY_ROOT } from "../core/config.js";
 import { Redactor, envNamesIn } from "./redact.js";
@@ -40,9 +41,25 @@ export function telemetryEnabled(env: Readonly<Record<string, string | undefined
   return true;
 }
 
-/** The process redactor, built once from process.env and the names in `.env.example`. */
+/**
+ * `.env` (read only to learn what to mask and where to ship) under `process.env`, which wins. The
+ * factory loads `.env` through its config, not into `process.env`, so without this the redactor
+ * would not know the secret values.
+ */
+export function factoryEnv(): Record<string, string | undefined> {
+  let file: Record<string, string> = {};
+  try {
+    const envFile = path.join(FACTORY_ROOT, ".env");
+    if (existsSync(envFile)) file = dotenv.parse(readFileSync(envFile));
+  } catch {
+    file = {};
+  }
+  return { ...file, ...process.env };
+}
+
+/** The process redactor, built once from `.env` + process.env and the names in `.env.example`. */
 export function getRedactor(): Redactor {
-  redactor ??= Redactor.fromEnv(process.env, envNamesIn(path.join(FACTORY_ROOT, ".env.example")));
+  redactor ??= Redactor.fromEnv(factoryEnv(), envNamesIn(path.join(FACTORY_ROOT, ".env.example")));
   return redactor;
 }
 
@@ -53,24 +70,35 @@ export function resetTelemetry(): void {
   active = undefined;
 }
 
+/** The folder, inside the target repo, that carries the agent logs and prompts (event rule). */
+export const TARGET_LOG_FOLDER = "factory-logs";
+
 /**
- * The factory repo's own log folder: `FACTORY_LOG_DIR`, default `<factory>/logs`. Every run's verbose
- * log is copied to `<it>/runs/<runId>/verbose.jsonl` unless `FACTORY_LOG_VERBOSE=0`.
+ * Where run logs are copied. `FACTORY_LOG_DIR` when set; otherwise `<target>/.factory/factory-logs`
+ * (git-excluded, so it never collides with checkouts); `src/github/main.ts` commits it to the base
+ * branch as `factory-logs/<runId>/`. `runDir` is `<target>/.factory/runs/<runId>`; without it the
+ * fallback is `<factory>/logs`.
  */
-export function repoLogDir(env: Readonly<Record<string, string | undefined>> = process.env): string {
+export function repoLogDir(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  runDir?: string,
+): string {
   const dir = env["FACTORY_LOG_DIR"]?.trim();
-  return dir ? path.resolve(dir) : path.join(FACTORY_ROOT, "logs");
+  if (dir) return path.resolve(dir);
+  if (runDir !== undefined) return path.join(path.resolve(runDir, "..", ".."), TARGET_LOG_FOLDER);
+  return path.join(FACTORY_ROOT, "logs");
 }
 
-/** Where a run's repo-level copy goes, or undefined when `FACTORY_LOG_VERBOSE` turns it off. */
+/** Where a run's copy goes (`<logDir>/<runId>`), or undefined when `FACTORY_LOG_VERBOSE` turns it off. */
 export function repoRunLogDir(
   runId: string,
   env: Readonly<Record<string, string | undefined>> = process.env,
+  runDir?: string,
 ): string | undefined {
   const flag = env["FACTORY_LOG_VERBOSE"]?.trim().toLowerCase();
   if (flag === "0" || flag === "false" || flag === "off") return undefined;
   if (!/^[A-Za-z0-9._-]+$/.test(runId)) return undefined;
-  return path.join(repoLogDir(env), "runs", runId);
+  return path.join(repoLogDir(env, runDir), runId);
 }
 
 /** The verbose log of a run folder (cached per folder). */
@@ -78,7 +106,7 @@ export function verboseFor(runDir: string, runId = path.basename(runDir)): Verbo
   const key = path.resolve(runDir);
   let log = logs.get(key);
   if (!log) {
-    const mirror = repoRunLogDir(runId);
+    const mirror = repoRunLogDir(runId, factoryEnv(), key);
     log = new VerboseLog({
       dir: path.join(key, "logs"),
       runId,
@@ -112,7 +140,7 @@ const NOOP: RunTelemetry = {
 
 /** Open the run's verbose log as this process's active run and start shipping if `LOG_POST_URL` is set. */
 export function startRunTelemetry(options: StartOptions): RunTelemetry {
-  const env = options.env ?? process.env;
+  const env = options.env ?? factoryEnv();
   if (!telemetryEnabled(env)) return NOOP;
   try {
     const log = verboseFor(options.runDir, options.runId);

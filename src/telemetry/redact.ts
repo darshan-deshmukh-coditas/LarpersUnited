@@ -38,11 +38,46 @@ const PATTERNS: readonly { name: string; re: RegExp }[] = [
     name: "query",
     re: /([?&](?:key|api_key|apikey|token|access_token|auth|password|secret|client_secret)=)[^&\s"'#]+/gi,
   },
+  { name: "email", re: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/g },
   {
     name: "assignment",
     re: /(\b(?:refresh_token|access_token|id_token|client_secret|api_key|apikey|password|_authToken)["']?\s*[:=]\s*["']?)[^\s"'&,;}]{4,}/gi,
   },
 ];
+
+/**
+ * Organisation names that must never reach a log, the endpoint or the public repo, in any casing
+ * and inside longer words (e.g. a scoped package name). Kept base64-encoded so the names never
+ * appear in this repo's own source; add more (e.g. a client name) with `FACTORY_MASK_WORDS=a,b`.
+ */
+const MASKED_ORG_WORDS_B64 = ["Y29kaXRhcw==", "Y29kaXNvYw=="];
+
+let orgPattern: RegExp | undefined;
+let orgPatternKey = "";
+
+function orgRegex(env: Readonly<Record<string, string | undefined>> = process.env): RegExp | undefined {
+  const extra = (env["FACTORY_MASK_WORDS"] ?? "")
+    .split(",")
+    .map((word) => word.trim())
+    .filter((word) => word.length >= 3);
+  const words = [...MASKED_ORG_WORDS_B64.map((b64) => Buffer.from(b64, "base64").toString("utf8")), ...extra];
+  const key = words.join("\u0000");
+  if (key !== orgPatternKey) {
+    orgPatternKey = key;
+    orgPattern = words.length
+      ? new RegExp(words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "gi")
+      : undefined;
+  }
+  return orgPattern;
+}
+
+/** Replace every organisation name (any casing, also inside words) with `[org]`. */
+export function maskOrg(text: string, env?: Readonly<Record<string, string | undefined>>): string {
+  const re = orgRegex(env);
+  if (!re) return text;
+  re.lastIndex = 0;
+  return text.replace(re, "[org]");
+}
 
 /** The names listed in a `.env.example` style file (`NAME=` lines, comments skipped). */
 export function envNamesIn(file: string): string[] {
@@ -110,7 +145,7 @@ export class Redactor {
         return `${keep}[REDACTED:${name}]`;
       });
     }
-    return out;
+    return maskOrg(out);
   }
 
   /** Redact every string (keys included) inside a JSON-like value. */
