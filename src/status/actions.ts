@@ -16,6 +16,7 @@ import { FACTORY_ROOT } from "../core/config.js";
 import { RunIndex } from "../core/run-index.js";
 import { RunStore } from "../core/run-store.js";
 import { answerQuestion } from "../orchestrator/questions.js";
+import { isEmptyTarget } from "../orchestrator/seed.js";
 import { EventLog } from "./events.js";
 import { PROCESS_FILE, PROCESS_LOG, readProcess } from "./run-view.js";
 
@@ -130,7 +131,10 @@ export function startRun(
   if (!existsSync(targetDir) || !statSync(targetDir).isDirectory()) {
     throw new ActionError(400, `That folder does not exist: ${targetDir}`);
   }
-  if (!isGitRepo(targetDir)) throw new ActionError(400, `That folder is not a git repository: ${targetDir}`);
+  // An empty folder is fine: preflight runs `git init` and seeds the starter app.
+  if (!isGitRepo(targetDir) && !isEmptyTarget(targetDir)) {
+    throw new ActionError(400, `That folder is not a git repository: ${targetDir}`);
+  }
   const store = RunStore.create(realpathSync.native(targetDir), {
     ...(deps.windowMinutes === undefined ? {} : { windowMinutes: deps.windowMinutes }),
     ...(deps.now ? { now: deps.now() } : {}),

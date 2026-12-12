@@ -130,6 +130,12 @@ Everything Gaurav raised on 2026-12-12. **A** = dashboard, **B** = factory behav
 
 **Not done:** A5 placeholder-path markers, A6 clickable chips, A7 Multica-style timeline, A8 more card detail, A11 Overview/Details in shadcn + a Report tab (the legacy views still show raw JSON), per-card Stop/Retry, C (event day). B4: run 5 reached deploy and watch on free models only, but the sealed API tests fail 0/4 (see `docs/REHEARSAL_LOG.md`: the spec invented a bare-array response where the real route returns `{ items: [...] }`); next: give the spec writer the existing route's response shape and let the judge raise a question when a draft contradicts the repo.
 
+## Gaurav's session, 2026-12-12 ~10:30 IST (branch `seed-empty-target`)
+
+- **Empty target → starter app.** Event day: we will most likely get a repo link + requirements, clone it, and run the factory on it. If the target folder is empty (only `.git` / `.factory`), the new preflight step `seed` (`src/orchestrator/seed.ts`, before `install`) copies `test/fixtures/sample-app` in, names the package after the folder, adds `.factory/` to `.gitignore`, runs `git init` if needed and commits it. A folder with any other file is never touched. The dashboard's Start now accepts an empty non-git folder. A stopped run on an empty folder can simply be resumed.
+- **White dashboard fixed.** Cause: a dashboard server started before the pull (old API, no `activity` field) serving the new page; `StatusLine` read `activity.sinceSeconds` and React unmounted. The status line now renders only when `activity` exists, and `main.tsx` has an error boundary (message + Reload instead of a blank page). **Always restart the server after a pull:** `npm run dashboard`.
+- Open run `20261212-044444-0c5d3a` (Todo, `Documents\Hackathon\Todo`) stopped at `npm ci failed` because the folder was empty; resume it after the restart and it seeds itself.
+
 ## Darshan's session notes (branch `finish-wiring`; Claude Code; free keys only, nothing here costs money)
 
 Potato and Sunset are off on this machine (no credentials). The dashboard is the shadcn workspace UI (a restyle done in this session was dropped in the merge).

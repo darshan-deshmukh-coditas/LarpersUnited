@@ -7,6 +7,7 @@
  *   2. the Anthropic assert on `models.yaml` (before any model call) [S19];
  *   3. `probeModels()`: every pool needs a healthy model that calls tools;
  *   4. the gate tools: gitleaks, semgrep, opencode, Playwright's Chromium;
+ *   5a. `seedIfEmpty`: an empty target (only `.git` / `.factory`) gets the starter app as its first commit;
  *   5. `npm-login.sh` then `npm ci --prefer-offline` (Sunset on), or a plain `npm ci` (off);
  *      a 401 or an unreachable registry is case (c);
  *   6. `checkPotatoCredentials()` when Potato is `full` (AUTH-09);
@@ -44,12 +45,14 @@ import { renderMapMd, summarizeModules } from "../context/module-summaries.js";
 import { writeAgentsMd } from "../context/agents-md.js";
 import { RUN_REPORT_FILE as REPORT_FILE } from "../status/run-report.js";
 import { SERVICES_FILE } from "../status/trail.js";
+import { seedIfEmpty, type SeedResult } from "./seed.js";
 
 export const PREFLIGHT_STEPS = [
   "services",
   "anthropic",
   "probe",
   "tools",
+  "seed",
   "install",
   "potato",
   "baseline",
@@ -73,6 +76,8 @@ export interface PreflightDeps {
   probe?: (router: Router, store: RunStore) => Promise<ProbeRow[]>;
   /** Gate tools that are not installed. */
   missingTools?: () => Promise<string[]>;
+  /** Copy the starter app into an empty target and commit it. */
+  seed?: (target: string) => Promise<SeedResult>;
   install?: (target: string, sunset: SunsetMode, config: Config) => Promise<InstallResult>;
   potato?: (config: Config, mode: PotatoMode) => Promise<PotatoCheckResult>;
   baseline?: (target: string, store: RunStore) => Promise<Baseline>;
@@ -259,6 +264,17 @@ export function createPreflightStation(deps: PreflightDeps): PreflightStation {
       const missingTools = await (deps.missingTools ?? defaultMissingTools)();
       step("tools", { missing: missingTools });
       if (missingTools.length > 0) return stop(`missing tool(s): ${missingTools.join(", ")}`);
+
+      // 5a. an empty target (only .git / .factory) gets the starter app as its first commit
+      let seeded: SeedResult;
+      try {
+        seeded = await (deps.seed ?? seedIfEmpty)(target);
+      } catch (error) {
+        step("seed", { seeded: false, error: (error as Error).message });
+        return stop(`could not seed the empty target with the starter app: ${(error as Error).message}`);
+      }
+      step("seed", seeded);
+      if (seeded.seeded) emit("target.seeded", seeded);
 
       // 5. registry login and install
       const installed = await (deps.install ?? defaultInstall)(target, services.sunset, ctx.config);

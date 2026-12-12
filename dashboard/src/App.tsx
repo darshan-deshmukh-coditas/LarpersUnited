@@ -309,7 +309,8 @@ export function App({
             </div>
           </header>
 
-          {page === "work" && selected && detail && (
+          {/* `activity` is missing when an older server answers: skip the line rather than blank the page. */}
+          {page === "work" && selected && detail?.activity && (
             <StatusLine
               activity={detail.activity}
               canResume={detail.canResume}
@@ -629,51 +630,60 @@ function NewRunDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-xl" aria-label="Start a new run">
+      {/* A long prompt must never push the buttons out of reach: the fields scroll, the footer stays put. */}
+      <DialogContent className="flex max-h-[90vh] flex-col gap-4 sm:max-w-xl" aria-label="Start a new run">
         <DialogHeader>
           <DialogTitle>Start a new run</DialogTitle>
           <DialogDescription>
             Runs go side by side on one board. One run per project at a time.
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={(e) => void submit(e)} className="space-y-4">
-          <label className="block space-y-1.5">
-            <span className="text-sm font-medium">Project folder</span>
-            <Input
-              aria-label="Project folder"
-              placeholder="C:\projects\my-app"
-              value={target}
-              onChange={(e) => setTarget(e.target.value)}
-            />
-            <span className="block text-xs text-muted-foreground">
-              The full path of a git repository on this computer.
-            </span>
-          </label>
-          <label className="block space-y-1.5">
-            <span className="text-sm font-medium">What should the factory build?</span>
-            <Textarea
-              aria-label="Problem statement"
-              rows={10}
-              className="font-mono text-xs"
-              placeholder={
-                "# Risk filters on the items page\n\nUsers should be able to filter items by risk level...\n\nDone when:\n- ..."
-              }
-              value={problem}
-              onChange={(e) => setProblem(e.target.value)}
-            />
-          </label>
-          <label className="block space-y-1.5">
-            <span className="text-sm font-medium">…or load a Markdown file</span>
-            <Input
-              aria-label="Load problem file"
-              type="file"
-              accept=".md,.markdown,.txt"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) void f.text().then(setProblem);
-              }}
-            />
-          </label>
+        <form onSubmit={(e) => void submit(e)} className="flex min-h-0 flex-1 flex-col gap-4">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-0.5">
+            <label className="block space-y-1.5">
+              <span className="text-sm font-medium">Project folder</span>
+              <Input
+                aria-label="Project folder"
+                placeholder="C:\projects\my-app"
+                value={target}
+                onChange={(e) => setTarget(e.target.value)}
+              />
+              <span className="block text-xs text-muted-foreground">
+                The full path of a git repository on this computer.
+              </span>
+            </label>
+            <label className="block space-y-1.5">
+              <span className="text-sm font-medium">What should the factory build?</span>
+              <Textarea
+                aria-label="Problem statement"
+                rows={10}
+                // The shadcn textarea grows with its content; a long prompt would fill the screen. Fixed height, own scrollbar.
+                className="field-sizing-fixed h-48 max-h-[40vh] resize-y overflow-y-auto font-mono text-xs"
+                placeholder={
+                  "# Risk filters on the items page\n\nUsers should be able to filter items by risk level...\n\nDone when:\n- ..."
+                }
+                value={problem}
+                onChange={(e) => setProblem(e.target.value)}
+              />
+              {problem !== "" && (
+                <span className="block text-xs text-muted-foreground">
+                  {problem.split("\n").length} lines · {problem.length} characters
+                </span>
+              )}
+            </label>
+            <label className="block space-y-1.5">
+              <span className="text-sm font-medium">…or load a Markdown file</span>
+              <Input
+                aria-label="Load problem file"
+                type="file"
+                accept=".md,.markdown,.txt"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) void f.text().then(setProblem);
+                }}
+              />
+            </label>
+          </div>
           {err && (
             <p role="alert" className="text-sm text-destructive">
               {err}
