@@ -309,7 +309,8 @@ export function App({
             </div>
           </header>
 
-          {page === "work" && selected && detail && (
+          {/* `activity` is missing when an older server answers: skip the line rather than blank the page. */}
+          {page === "work" && selected && detail?.activity && (
             <StatusLine
               activity={detail.activity}
               canResume={detail.canResume}

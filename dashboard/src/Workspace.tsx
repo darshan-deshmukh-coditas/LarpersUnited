@@ -619,6 +619,7 @@ export const EVENT_TEXT: Record<string, (d: Data, e: FactoryEvent) => string> = 
   // preflight, spec, sealed tests, plan
   "preflight.step": (d) => `ran the preflight check "${text(d.step, "step")}"`,
   "preflight.refused": (d) => `refused to start: ${text(d.text ?? d.note, "a check failed")}`,
+  "target.seeded": () => "the project folder was empty, so it was given the starter app as its first commit",
   "spec.written": (d) =>
     `wrote the spec with ${count(num(d.criteria), "criterion")}${num(d.questions) > 0 ? ` and ${count(num(d.questions), "question")} for you` : ""}`,
   "sealed.written": (d) => `wrote ${count(Array.isArray(d.files) ? d.files.length : 0, "sealed test file")}`,

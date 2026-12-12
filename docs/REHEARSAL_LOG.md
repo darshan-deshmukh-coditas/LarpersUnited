@@ -193,3 +193,9 @@ Gaurav asked not to run the rehearsal again for now; the work moved to the dashb
 - **Open blocker: sealed tests 0/4 in every fix round.** The spec's API contract says "JSON array of item objects ... return []", but the real route (and its existing test) returns `{ items: [...] }`. The sealed test follows the spec, the coder follows the code, so they can never agree. The spec writer (a free model) invented the response shape instead of reading the repo; the spec judge did not raise the conflict this time (it did in run 4's sibling run). Next: give the spec writer the existing route's response shape (public contracts / a code excerpt), and have the judge raise a question when the draft contradicts the repo.
 - **Free-model notes:** Zen `deepseek-v4.1-flash-free` is fast and good enough for these small cards but breaks scope and the tests gate when the card lets it; `glm-5.3-flash@nvidia` takes 37-60 s even to say "pong"; Gemini 3.8 Flash 503s; Groq's `gpt-oss-120b` did the reviews.
 - **Dashboard:** answering the last open question did not restart the run (the process exits on a question); now it does (B1). The plan checker's style rules blocked free planners; now they are warnings (B2).
+
+## 2026-12-12 ~10:20 IST: Todo run on an empty folder; white dashboard
+
+- Run `20261212-044444-0c5d3a` on `Documents\Hackathon\Todo` (problem: a basic todo app) stopped at understand: `npm ci failed`. The folder was an empty git repo (no package.json, no commits). Fix: preflight step `seed` copies the starter app into an empty target and commits it.
+- Dashboard went white when opening/starting a run. Cause: server process from 08:25 (pre-pull code, no `activity` in `/api/run`) serving the rebuilt page; `StatusLine` crashed on `activity.sinceSeconds`. Fix: render the status line only when `activity` exists, plus a top-level error boundary. Restart the server after every pull.
+

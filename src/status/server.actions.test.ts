@@ -267,7 +267,9 @@ describe("dashboard actions: start, answer, resume", () => {
     expect(
       (await post("/api/runs", { target: path.join(repo, "missing"), problem: "Add a page" })).status,
     ).toBe(400);
+    // A folder with files but no git is refused (an EMPTY folder is allowed: preflight seeds it).
     const plain = mkdtempSync(path.join(os.tmpdir(), "factory-plain-"));
+    writeFileSync(path.join(plain, "README.md"), "not a repo\n");
     try {
       expect((await post("/api/runs", { target: plain, problem: "Add a page" })).status).toBe(400);
     } finally {
