@@ -128,6 +128,7 @@ describe("task dispatcher", () => {
   });
 
   it("pushes and opens a PR after a run with commits on a GitHub project; fails soft", async () => {
+    projects = new ProjectStore(path.join(dir, "projects-gh.json"));
     project = projects.upsert({ name: "repo", target, defaultBranch: "develop", repoUrl: "https://github.com/o/repo" }).project;
     const tasks = new TaskStore(target);
     const a = tasks.add({ projectId: project.id, title: "Add filter", text: "filter by name" });

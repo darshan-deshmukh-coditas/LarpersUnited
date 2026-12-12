@@ -372,32 +372,19 @@ describe("dashboard: a run", () => {
     expect(localStorage.getItem("factory.tab")).toBe("overview");
   });
 
-  it("the Details tab keeps the pipeline, KPIs, cards board, drawer and timeline", async () => {
+  it("the Details tab shows stations, model calls, gates per card and files changed, never JSON", async () => {
     const fetcher = makeFetcher();
     render(<App fetcher={fetcher} poster={vi.fn()} pollMs={60_000} />);
     await openRun();
     await screen.findByText("Building feature 3 of 4");
     pickTab("Details");
 
-    const pipeline = await screen.findByRole("region", { name: "Pipeline" });
-    const build = pipeline.querySelector('[data-stage="build"]') as HTMLElement;
-    expect(build.className).toContain("node-active");
-    fireEvent.click(within(build).getByRole("button"));
-    expect(within(pipeline).getByRole("note").textContent).toMatch(/What build does/);
-
-    expect(screen.getByTestId("kpi-cards").textContent).toMatch(/1\/4/);
-    expect(screen.getByTestId("kpi-criteria").textContent).toMatch(/1\/2/);
-
-    fireEvent.click(screen.getByRole("tab", { name: "Cards" }));
-    const building = screen.getByRole("list", { name: "Building cards" });
-    fireEvent.click(within(building).getByRole("button"));
-    const drawer = await screen.findByRole("dialog", { name: "Card C02" });
-    expect(await within(drawer).findByText("Use the shared baseApi.")).toBeTruthy();
-    expect(within(drawer).getByText(/Attempt 2/)).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("tab", { name: "Timeline" }));
-    const list = await screen.findByRole("list", { name: "Events" });
-    await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(2));
+    const stations = await screen.findByRole("list", { name: "Stations" });
+    expect(within(stations).getAllByRole("listitem").length).toBeGreaterThan(0);
+    expect(screen.getByText("Model calls")).toBeTruthy();
+    expect(screen.getByText("Gate results per card")).toBeTruthy();
+    expect(screen.getByText("Files changed")).toBeTruthy();
+    expect(document.body.textContent ?? "").not.toMatch(/[{}]/);
 
     // Only GETs go through the fetcher.
     for (const call of fetcher.mock.calls) expect(call[0]).toMatch(/^\/api\//);

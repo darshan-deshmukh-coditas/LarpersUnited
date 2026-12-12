@@ -141,7 +141,8 @@ FACTORY_SINGLE_FORMAT=openai
   switching models.
 
 **To switch back**, set `FACTORY_MODEL_MODE=multi` (the `FACTORY_SINGLE_*` lines are then
-ignored), run `npm run build`, then `npm run doctor -- --probe`.
+ignored). After any change to `.env`, restart the dashboard (see below) and run
+`npm run doctor -- --probe` to confirm the models answer.
 
 ### Keys from the organisers
 

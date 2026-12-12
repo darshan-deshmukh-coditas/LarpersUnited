@@ -47,7 +47,7 @@ export function Overview({ detail, onAnswer }: { detail: RunDetail; onAnswer?: (
       <Card>
         <CardHeader>
           <CardTitle>Problem</CardTitle>
-          <CardDescription>{detail.headline}</CardDescription>
+          <CardDescription data-testid="headline">{detail.headline}</CardDescription>
         </CardHeader>
         <CardContent>
           <p className="whitespace-pre-wrap">{detail.problem || detail.title || "No problem statement recorded."}</p>
@@ -99,7 +99,7 @@ export function Overview({ detail, onAnswer }: { detail: RunDetail; onAnswer?: (
             {criteria.length === 0 ? (
               <p className="text-muted-foreground">The spec is not written yet.</p>
             ) : (
-              <ul className="flex flex-col gap-2">
+              <ul aria-label="Acceptance criteria" className="flex flex-col gap-2">
                 {criteria.map((c) => (
                   <li key={c.id} className="flex items-start gap-2">
                     {c.done ? (

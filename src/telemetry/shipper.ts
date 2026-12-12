@@ -232,6 +232,10 @@ export interface ShipperOptions {
   timeoutMs?: number;
   fetch?: typeof fetch;
   now?: () => number;
+  /** Put in each log-posts.jsonl record. */
+  runId?: string;
+  /** A second log-posts.jsonl (the factory repo's `logs/log-posts.jsonl`). */
+  extraPostsFile?: string | undefined;
 }
 
 export class Shipper {
@@ -245,6 +249,8 @@ export class Shipper {
   private readonly timeoutMs: number;
   private readonly doFetch: typeof fetch;
   private readonly now: () => number;
+  private readonly runId: string | undefined;
+  private readonly extraPostsFile: string | undefined;
   private timer: NodeJS.Timeout | undefined;
   private running: Promise<void> | undefined;
   private pending = 0;
@@ -265,6 +271,8 @@ export class Shipper {
     this.timeoutMs = options.timeoutMs ?? 15_000;
     this.doFetch = options.fetch ?? fetch;
     this.now = options.now ?? Date.now;
+    this.runId = options.runId;
+    this.extraPostsFile = options.extraPostsFile;
   }
 
   start(): this {
@@ -325,22 +333,33 @@ export class Shipper {
   }
 
   private record(result: ShipResult, count: number): void {
-    try {
-      appendFileSync(
-        path.join(this.dir, POSTS_FILE),
-        `${JSON.stringify({
-          ts: new Date(this.now()).toISOString(),
-          ok: result.ok,
-          ...(result.status === undefined ? {} : { status: result.status }),
-          count,
-          ms: result.ms,
-          format: this.target.format,
-          ...(result.error === undefined ? {} : { error: result.error.slice(0, 300) }),
-        })}\n`,
-      );
-    } catch {
-      /* the record is best effort */
+    const line = `${JSON.stringify({
+      ts: new Date(this.now()).toISOString(),
+      ...(this.runId === undefined ? {} : { runId: this.runId }),
+      ok: result.ok,
+      ...(result.status === undefined ? {} : { status: result.status }),
+      count,
+      ms: result.ms,
+      format: this.target.format,
+      // A fetch error can echo the URL, which may carry a token: never write it.
+      ...(result.error === undefined ? {} : { error: this.scrub(result.error) }),
+    })}\n`;
+    for (const file of [path.join(this.dir, POSTS_FILE), this.extraPostsFile]) {
+      if (file === undefined) continue;
+      try {
+        appendFileSync(file, line);
+      } catch {
+        /* the record is best effort */
+      }
     }
+  }
+
+  private scrub(error: string): string {
+    let out = error;
+    for (const secret of [this.target.url, this.target.token]) {
+      if (secret) out = out.split(secret).join("[REDACTED]");
+    }
+    return out.slice(0, 300);
   }
 
   /**

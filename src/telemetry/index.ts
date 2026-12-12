@@ -13,7 +13,7 @@
  * (so other modules' tests do not grow files in their temp run folders); `FACTORY_VERBOSE_LOG=0`
  * turns it off anywhere.
  */
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { FACTORY_ROOT } from "../core/config.js";
 import { Redactor, envNamesIn } from "./redact.js";
@@ -53,12 +53,38 @@ export function resetTelemetry(): void {
   active = undefined;
 }
 
+/**
+ * The factory repo's own log folder: `FACTORY_LOG_DIR`, default `<factory>/logs`. Every run's verbose
+ * log is copied to `<it>/runs/<runId>/verbose.jsonl` unless `FACTORY_LOG_VERBOSE=0`.
+ */
+export function repoLogDir(env: Readonly<Record<string, string | undefined>> = process.env): string {
+  const dir = env["FACTORY_LOG_DIR"]?.trim();
+  return dir ? path.resolve(dir) : path.join(FACTORY_ROOT, "logs");
+}
+
+/** Where a run's repo-level copy goes, or undefined when `FACTORY_LOG_VERBOSE` turns it off. */
+export function repoRunLogDir(
+  runId: string,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string | undefined {
+  const flag = env["FACTORY_LOG_VERBOSE"]?.trim().toLowerCase();
+  if (flag === "0" || flag === "false" || flag === "off") return undefined;
+  if (!/^[A-Za-z0-9._-]+$/.test(runId)) return undefined;
+  return path.join(repoLogDir(env), "runs", runId);
+}
+
 /** The verbose log of a run folder (cached per folder). */
 export function verboseFor(runDir: string, runId = path.basename(runDir)): VerboseLog {
   const key = path.resolve(runDir);
   let log = logs.get(key);
   if (!log) {
-    log = new VerboseLog({ dir: path.join(key, "logs"), runId, redactor: getRedactor() });
+    const mirror = repoRunLogDir(runId);
+    log = new VerboseLog({
+      dir: path.join(key, "logs"),
+      runId,
+      redactor: getRedactor(),
+      ...(mirror !== undefined && path.resolve(mirror) !== path.join(key, "logs") ? { mirrorDir: mirror } : {}),
+    });
     logs.set(key, log);
   }
   return log;
@@ -92,7 +118,13 @@ export function startRunTelemetry(options: StartOptions): RunTelemetry {
     const log = verboseFor(options.runDir, options.runId);
     const target = logPostTarget(env);
     const shipper = target
-      ? new Shipper({ ...options.shipper, dir: log.dir, target }).start()
+      ? new Shipper({
+          ...options.shipper,
+          dir: log.dir,
+          target,
+          runId: options.runId,
+          extraPostsFile: repoPostsFile(env),
+        }).start()
       : undefined;
     if (shipper) log.onWrite = () => shipper.noteWrite();
     active = { log, ...(shipper ? { shipper } : {}) };
@@ -275,6 +307,17 @@ export function logError(kind: string, error: unknown, context: Record<string, u
     msg: `${e.name}: ${e.message}`,
     data: { ...context, name: e.name, message: e.message, stack: e.stack },
   });
+}
+
+/** `<FACTORY_LOG_DIR>/log-posts.jsonl`: every run's shipment results in one place (no payloads). */
+function repoPostsFile(env: Readonly<Record<string, string | undefined>>): string | undefined {
+  try {
+    const dir = repoLogDir(env);
+    mkdirSync(dir, { recursive: true });
+    return path.join(dir, "log-posts.jsonl");
+  } catch {
+    return undefined;
+  }
 }
 
 function installCrashMonitor(): void {

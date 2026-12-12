@@ -71,6 +71,11 @@ export interface VerboseLogOptions {
   maxBytes?: number;
   /** Per-string cap, in bytes. Default 64 KB. */
   entryCap?: number;
+  /**
+   * A second folder that gets the same (already redacted) lines, e.g. the factory repo's
+   * `logs/runs/<runId>/`. It rotates on its own. Failures there never affect the main file.
+   */
+  mirrorDir?: string | undefined;
   /** Called after each line is written (the shipper counts lines). */
   onWrite?: () => void;
   now?: () => Date;
@@ -108,6 +113,7 @@ export class VerboseLog {
   readonly dir: string;
   readonly runId: string;
   readonly file: string;
+  readonly mirrorDir: string | undefined;
   /** Lines that could not be written. */
   dropped = 0;
   private seq: number;
@@ -126,10 +132,14 @@ export class VerboseLog {
     this.entryCap = options.entryCap ?? DEFAULT_ENTRY_CAP;
     this.now = options.now ?? (() => new Date());
     this.onWrite = options.onWrite;
-    try {
-      mkdirSync(this.dir, { recursive: true });
-    } catch {
-      /* write() will count the drop */
+    this.mirrorDir = options.mirrorDir;
+    for (const dir of [this.dir, this.mirrorDir]) {
+      if (dir === undefined) continue;
+      try {
+        mkdirSync(dir, { recursive: true });
+      } catch {
+        /* write() will count the drop */
+      }
     }
     this.seq = lastSeq(this.dir);
   }
@@ -163,9 +173,17 @@ export class VerboseLog {
         ...(state.truncated ? { truncated: true as const } : {}),
       };
       const text = `${JSON.stringify(line)}\n`;
-      this.rotateIfNeeded(Buffer.byteLength(text));
+      this.rotateIfNeeded(this.dir, Buffer.byteLength(text));
       appendFileSync(this.file, text);
       this.seq = line.seq;
+      if (this.mirrorDir !== undefined) {
+        try {
+          this.rotateIfNeeded(this.mirrorDir, Buffer.byteLength(text));
+          appendFileSync(path.join(this.mirrorDir, ACTIVE_FILE), text);
+        } catch {
+          /* the repo copy is best effort */
+        }
+      }
       try {
         this.onWrite?.();
       } catch {
@@ -178,18 +196,19 @@ export class VerboseLog {
     }
   }
 
-  private rotateIfNeeded(incoming: number): void {
+  private rotateIfNeeded(dir: string, incoming: number): void {
+    const file = path.join(dir, ACTIVE_FILE);
     let size: number;
     try {
-      size = statSync(this.file).size;
+      size = statSync(file).size;
     } catch {
       return; // no active file yet
     }
     if (size === 0 || size + incoming <= this.maxBytes) return;
-    const next = path.join(this.dir, `verbose.${String(activeSegment(this.dir))}.jsonl`);
+    const next = path.join(dir, `verbose.${String(activeSegment(dir))}.jsonl`);
     for (let attempt = 0; ; attempt++) {
       try {
-        renameSync(this.file, next);
+        renameSync(file, next);
         return;
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code;

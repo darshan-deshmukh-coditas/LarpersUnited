@@ -29,7 +29,7 @@ export function Details({ detail, fetcher }: { detail: RunDetail; fetcher: Fetch
           <CardDescription>Each step of the line, when it ran and for how long.</CardDescription>
         </CardHeader>
         <CardContent>
-          <ol className="relative flex flex-col gap-3 border-l pl-5">
+          <ol aria-label="Stations" className="relative flex flex-col gap-3 border-l pl-5">
             {stages.map((s) => {
               const st = stepState(s, detail);
               const ms = durationMs(s.firstTs, st === "running" ? undefined : s.lastTs);

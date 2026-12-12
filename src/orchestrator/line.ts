@@ -43,6 +43,7 @@ import { createIntegrationStation } from "./integration.js";
 import { CODER_POOL } from "./ladder.js";
 import { createPreflightStation } from "./preflight.js";
 import { buildStationList, type LineStation } from "./stations.js";
+import { createChangePlanner } from "./changes.js";
 
 /** Provider keys for the OpenCode coder. OpenCode reads z.ai's key as `ZHIPU_API_KEY`. */
 export function openCodeEnv(
@@ -228,6 +229,8 @@ export function defaultLine(store: RunStore, events: EventLog, config: Config): 
         createWatchStation({ fixer: fixerDep, router: getRouter(), ...(await potato.deps()) }).run(ctx),
     },
     fixer: fixerDep,
+    // Change requests added while the run goes: new criteria in SPEC.md and `CR<n>-` cards (changes.ts).
+    planChange: (ctx, change) => createChangePlanner({ router: getRouter() })(ctx, change),
     report: (s) => writeRunReport(s, new Date(), { team: cfg.team }),
     // M11: card review on a family other than the coder's; `ui` adds the UI reviewer (cut-2).
     installReviewers: ({ ui }) => {
