@@ -38,6 +38,10 @@ export const ENV_VARS = [
   "ORGANISER_API_KEY",
   "ORGANISER_API_KEY_2",
   "ORGANISER_API_KEY_3",
+  // The organisers' central status URL (Buildathon: "posted to a central URL every few minutes").
+  "STATUS_POST_URL",
+  "STATUS_POST_TOKEN",
+  "STATUS_POST_FORMAT",
   "FACTORY_TEST_CLAUDE",
   "FACTORY_TEST_CLAUDE_MAX_USD",
 ] as const;
