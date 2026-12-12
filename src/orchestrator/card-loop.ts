@@ -331,12 +331,29 @@ export async function runCard(ctx: CardLoopContext, original: Card): Promise<Car
       let failure: Failure | undefined;
       let landed: string | undefined;
       let landedGates: GateRun | undefined;
+      let landTried = false;
 
-      if (!step.ok) {
+      // A session that ended early (timeout, or OpenCode exiting non-zero on a 502/503 from the slow
+      // shared server) may already have written the card. Trust the diff: the gates judge that code
+      // instead of throwing it away unseen.
+      const interrupted = !step.ok && (step.reason === "timeout" || step.reason === "coder-exit");
+      let work: { diff: Diff; why: string } | undefined;
+      if (step.ok) {
+        work = { diff: step.diff, why: step.envelope.why };
+      } else if (interrupted) {
+        const partial = await gitDiff(tree.dir, tree.startCommit).catch(() => undefined);
+        if (partial && partial.files.length > 0) {
+          work = { diff: partial, why: `the session ended early (${step.detail}); gating the code it wrote` };
+          emit("interrupted", { attempt: attemptNo, reason: step.reason, files: partial.files.length });
+        }
+      }
+
+      if (!work) {
+        if (step.ok) throw new Error("runCard: a finished attempt has no diff");
         failure = coderFailure(step);
       } else {
         const gated = await runGates(
-          { worktree: tree, card, baseline: ctx.baseline, diff: step.diff, logsDir: store.logsDir },
+          { worktree: tree, card, baseline: ctx.baseline, diff: work.diff, logsDir: store.logsDir },
           gateList,
         );
         for (const result of gated.results) emitGate(result);
@@ -345,24 +362,24 @@ export async function runCard(ctx: CardLoopContext, original: Card): Promise<Car
           failure = {
             gate: bad.gate,
             log: bad.log,
-            files: step.diff.files.map((file) => file.path),
-            tried: step.envelope.why,
+            files: work.diff.files.map((file) => file.path),
+            tried: work.why,
             failedTests: stringList(bad.data?.failedTests),
             noDiffAfterDone: false,
             timedOut: false,
             noFit: false,
           };
         } else {
-          failure = await checkTreeUnchanged(tree, step.diff, step.envelope.why);
+          failure = await checkTreeUnchanged(tree, work.diff, work.why);
           if (!failure) {
             setCard({ status: "review" });
-            const review = await hooks.review(card, step.diff, { worktree: tree, model, attempt: attemptNo });
+            const review = await hooks.review(card, work.diff, { worktree: tree, model, attempt: attemptNo });
             if (!review.approved) {
               failure = {
                 gate: "review",
                 log: ["review: changes requested", ...review.findings].join("\n"),
-                files: step.diff.files.map((file) => file.path),
-                tried: step.envelope.why,
+                files: work.diff.files.map((file) => file.path),
+                tried: work.why,
                 failedTests: [],
                 noDiffAfterDone: false,
                 timedOut: false,
@@ -370,6 +387,7 @@ export async function runCard(ctx: CardLoopContext, original: Card): Promise<Car
               };
               emit("gate.fail", { gate: "review", headline: "review: changes requested" });
             } else {
+              landTried = true;
               const result = await land({
                 store,
                 card,
@@ -387,8 +405,8 @@ export async function runCard(ctx: CardLoopContext, original: Card): Promise<Car
                 failure = {
                   gate: result.gate,
                   log: result.log,
-                  files: step.diff.files.map((file) => file.path),
-                  tried: step.envelope.why,
+                  files: work.diff.files.map((file) => file.path),
+                  tried: work.why,
                   failedTests: [],
                   noDiffAfterDone: false,
                   timedOut: false,
@@ -415,7 +433,7 @@ export async function runCard(ctx: CardLoopContext, original: Card): Promise<Car
       if (!failure) throw new Error("runCard: attempt neither landed nor failed");
 
       // ---- failed attempt: note, reset, next rung ----
-      if (!step.ok) emit("gate.fail", { gate: failure.gate, headline: failure.log.split(/\r?\n/)[0] ?? "" });
+      if (!work) emit("gate.fail", { gate: failure.gate, headline: failure.log.split(/\r?\n/)[0] ?? "" });
       const note = writeFailureNote(store, card.id, {
         attempt: attemptNo,
         model: model.ref,
@@ -439,15 +457,16 @@ export async function runCard(ctx: CardLoopContext, original: Card): Promise<Car
         model: model.ref,
         gate: failure.gate,
         failedTests: failure.failedTests,
-        fileHashes: await hashFiles(tree, step.diff ?? undefined),
+        fileHashes: await hashFiles(tree, work?.diff ?? step.diff ?? undefined),
         noDiffAfterDone: failure.noDiffAfterDone,
         timedOut: failure.timedOut,
       });
-      // A timed-out attempt that already wrote code keeps it: the slow event model (~6 tokens/s) cannot
-      // write a whole card in one session, so the next attempt continues from these files instead of
-      // starting over. Any other failure starts again from the run branch as it is now.
+      // An attempt cut short (timeout, or OpenCode exiting non-zero) that already wrote code keeps it: the
+      // slow event model (~6 tokens/s) cannot write a whole card in one session, so the next attempt
+      // continues from these files instead of starting over. Any other failure (and a failed landing)
+      // starts again from the run branch as it is now.
       let keep = false;
-      if (failure.timedOut === true) {
+      if (interrupted && !landTried) {
         try {
           keep = (await gitDiff(tree.dir, tree.startCommit)).files.length > 0;
         } catch {
@@ -455,7 +474,7 @@ export async function runCard(ctx: CardLoopContext, original: Card): Promise<Car
         }
       }
       if (keep) {
-        emit("kept", { attempt: attemptNo, reason: "timed out with code written; the next attempt continues it" });
+        emit("kept", { attempt: attemptNo, reason: "cut short with code written; the next attempt continues it" });
       } else {
         // The next attempt starts from the run branch as it is now, not as it was when this card began.
         tree.startCommit = await headOf(store.target, `refs/heads/${runBranch(store.runId)}`);
