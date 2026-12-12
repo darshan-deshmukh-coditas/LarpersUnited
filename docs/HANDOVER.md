@@ -12,7 +12,13 @@ Built from the event slides and the reporting guide (not committed yet):
 - The verbose log now mirrors to `<target>/factory-logs/<runId>/` (the slides' folder), and `startRunTelemetry` is wired into `cli.ts drive()`.
 - Local mock of the judges' server: `node tools/floor-mock/server.mjs` (launch.json "floor-mock"), page at http://127.0.0.1:8787. It shows the tile, heartbeats, verbose logs and watchdog checks, flags leaks, and prints every message to its console. `.env` points at it (FACTORY_FLOOR_URL / LOG_POST_URL / FACTORY_WATCHDOG_POST_URL); swap these for the organisers' URL and token on the day.
 - Fixed the 3 tsc errors; `npx tsc --noEmit` is clean; `dist` rebuilt.
-- Still to do: a push-to-main mode, picking up GitHub issues as tasks, committing `factory-logs/` with the run, Sunset rules, a Playwright step, and FACTORY.md. Lint and tests not run yet (planned for the end).
+- Push to main (`src/github/main.ts`, `FACTORY_GITHUB_MAIN=on`, `factory push-main`): tested on a local bare repo. It merged with the factory identity, added `factory-logs/<runId>/` and pushed.
+- New GitHub issues (`src/github/issues.ts`) go to `<run>/inbox/issue-<n>.json` and then ChangeIntake. It polls every 60 s while a run is alive.
+- TODO, added 2026-12-12 by Gaurav, in priority order:
+  1. Parallel cards: the DAG already exists (`dependsOn` in queue.ts). Set `queue.parallel: true` in factory.config.yaml and test it in a rehearsal; watch rate limits with one model.
+  2. "Task is stuck" questions come from a fixed template (stations.ts `onParked`). Put the card's last failure (gate or test output) into the question so a human can answer it.
+  3. (low) The dashboard KPI cards (Cards, Criteria, Tests, Commits, ...) do not update live.
+- Older to-do items: a push-to-main mode, picking up GitHub issues as tasks, committing `factory-logs/` with the run, Sunset rules, a Playwright step, and FACTORY.md. Lint and tests not run yet (planned for the end).
 
 ## EARLIER (2026-12-12 ~10:50 IST): many parallel agents, uncommitted, read `docs/agent-notes/INDEX.md` first
 

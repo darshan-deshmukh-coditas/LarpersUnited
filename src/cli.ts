@@ -8,6 +8,7 @@
  * start commit. `answer` re-queues the cards the question paused. `status` prints the M13 status block.
  */
 import { publishToMain, startMainPusher, mainPushEnabled } from "./github/main.js";
+import { startIssuePoller } from "./github/issues.js";
 import { publishRun } from "./github/publish.js";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
@@ -203,6 +204,8 @@ async function drive(
   const runEnv = { ...process.env, ...(config().env as Record<string, string | undefined>) };
   // FACTORY_GITHUB_MAIN=on: merge the run into main (with its factory-logs/) every few minutes and at the end.
   const mainPusher = startMainPusher({ store, events }, runEnv);
+  // New GitHub issues -> <run>/inbox/issue-<n>.json -> ChangeIntake -> new cards in this run.
+  const issuePoller = startIssuePoller({ store, events }, runEnv);
   const dashboard =
     deps.dashboard && config().factory.dashboard.enabled
       ? await deps.dashboard(store).catch(() => undefined)
@@ -219,6 +222,7 @@ async function drive(
     await mainPusher.stop();
     if (mainPushEnabled(runEnv)) await publishToMain({ store, events }, { why: "end" }).catch(() => undefined);
   } finally {
+    issuePoller.stop();
     await mainPusher.stop();
     await reporter?.stop();
     await dashboard?.close();

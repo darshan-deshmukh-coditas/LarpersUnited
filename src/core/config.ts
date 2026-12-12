@@ -80,6 +80,10 @@ export const ENV_VARS = [
   // Push the run to main (event rule: main at the freeze is the submission). src/github/main.ts
   "FACTORY_GITHUB_MAIN",
   "FACTORY_MAIN_PUSH_MINUTES",
+  // New GitHub issues become tasks of the live run. src/github/issues.ts
+  "FACTORY_GITHUB_ISSUES",
+  "FACTORY_ISSUES_SINCE",
+  "FACTORY_ISSUES_POLL_SECONDS",
 ] as const;
 export type EnvVar = (typeof ENV_VARS)[number];
 
