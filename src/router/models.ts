@@ -504,7 +504,10 @@ function applyMixedModel(raw: unknown, single: SingleModelSettings): unknown {
       (ref) => ref !== single.ref,
     );
     const lead = where === "first" || (where === "coder" && name === "code-S");
-    pools[name] = lead ? [single.ref, ...list] : [...list, single.ref];
+    // Paid OpenRouter entries (the organisers' key) stay ahead of it; the free roster comes after.
+    let at = 0;
+    while (at < list.length && typeof list[at] === "string" && (list[at] as string).endsWith("@openrouter") && !(list[at] as string).includes(":free")) at++;
+    pools[name] = lead || at > 0 ? [...list.slice(0, at), single.ref, ...list.slice(at)] : [...list, single.ref];
   }
   const models = (Array.isArray(file.models) ? file.models : []).filter((m) => {
     const entry = m as { id?: unknown; provider?: unknown } | null;

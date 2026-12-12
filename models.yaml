@@ -20,9 +20,9 @@ providers:
   openrouter:
     baseUrl: https://openrouter.ai/api/v1
     keyEnv: OPENROUTER_API_KEY
-    rpm: 20
-    rpd: 50 # ~50 requests/day: thinking calls only
-    tpm: 200000
+    rpm: 300 # event key (paid credit): no tight limit of our own; its 429s still count
+    rpd: 100000
+    tpm: 20000000
     maxPromptTokens: 128000
   groq:
     baseUrl: https://api.groq.com/openai/v1
@@ -88,6 +88,48 @@ providers:
   # github: { baseUrl: https://models.github.ai/inference, keyEnv: GITHUB_MODELS_TOKEN, rpm: 15, rpd: 150, tpm: 100000, maxPromptTokens: 8000 }
 
 models:
+  - {
+      id: "deepseek/deepseek-v4.1-flash",
+      provider: openrouter,
+      family: deepseek,
+      context: 128000,
+      caps: { tools: true, vision: false, toolChoice: true, jsonMode: true },
+    }
+  - {
+      id: "z-ai/glm-5.3-flash",
+      provider: openrouter,
+      family: glm,
+      context: 128000,
+      caps: { tools: true, vision: false, toolChoice: true, jsonMode: true },
+    }
+  - {
+      id: "minimax/minimax-m3.1-flash",
+      provider: openrouter,
+      family: minimax,
+      context: 128000,
+      caps: { tools: true, vision: false, toolChoice: true, jsonMode: true },
+    }
+  - {
+      id: "deepseek/deepseek-v4-pro-0813",
+      provider: openrouter,
+      family: deepseek,
+      context: 128000,
+      caps: { tools: true, vision: false, toolChoice: true, jsonMode: true },
+    }
+  - {
+      id: "moonshotai/kimi-k3.1-pro",
+      provider: openrouter,
+      family: kimi,
+      context: 128000,
+      caps: { tools: true, vision: false, toolChoice: true, jsonMode: true },
+    }
+  - {
+      id: "mistralai/mistral-large-4-0",
+      provider: openrouter,
+      family: mistral,
+      context: 128000,
+      caps: { tools: true, vision: false, toolChoice: true, jsonMode: true },
+    }
   - {
       id: gemini-4-hydrogen,
       provider: google,
@@ -222,6 +264,8 @@ models:
 pools:
   think-L:
     [
+      "deepseek/deepseek-v4.1-flash@openrouter",
+      "z-ai/glm-5.3-flash@openrouter",
       gemini-4-hydrogen@google,
       "moonshotai/kimi-k3.1-pro@nvidia",
       "nvidia/nemotron-3-ultra-550b-a55b:free@openrouter",
@@ -232,6 +276,8 @@ pools:
     ]
   think-M:
     [
+      "deepseek/deepseek-v4.1-flash@openrouter",
+      "z-ai/glm-5.3-flash@openrouter",
       "moonshotai/kimi-k3.1-pro@nvidia",
       "z-ai/glm-5.3-flash@nvidia",
       gemini-3.8-flash@google,
@@ -245,6 +291,8 @@ pools:
     ]
   code-S:
     [
+      "deepseek/deepseek-v4.1-flash@openrouter",
+      "z-ai/glm-5.3-flash@openrouter",
       deepseek-v4.1-flash-free@opencode-zen,
       "z-ai/glm-5.3-flash@nvidia",
       "moonshotai/kimi-k3.1-pro@nvidia",
@@ -254,6 +302,8 @@ pools:
     ]
   review-M:
     [
+      "z-ai/glm-5.3-flash@openrouter",
+      "deepseek/deepseek-v4.1-flash@openrouter",
       "mistralai/mistral-large-4-1t-a52b@nvidia",
       "openai/gpt-oss-120b@groq",
       "google/gemma-4-31b-it:free@openrouter",
@@ -268,6 +318,8 @@ pools:
     ]
   fast:
     [
+      "z-ai/glm-5.3-flash@openrouter",
+      "deepseek/deepseek-v4.1-flash@openrouter",
       "openai/gpt-oss-20b@groq",
       "z-ai/glm-5.3-flash@nvidia",
       "gemma-4-31b-it@google",
