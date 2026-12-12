@@ -254,7 +254,7 @@ export function expandShortcuts(raw: unknown): unknown {
         const wild = typeof ref === "string" ? /^\*@(.+)$/.exec(ref) : null;
         if (wild) {
           for (const m of models)
-            if (m?.provider === wild[1] && typeof m.id === "string") refs.push(`${m.id}@${wild[1]}`);
+            if (m.provider === wild[1] && typeof m.id === "string") refs.push(`${m.id}@${wild[1]}`);
         } else refs.push(ref);
       }
       out[name] = [...new Set(refs)];

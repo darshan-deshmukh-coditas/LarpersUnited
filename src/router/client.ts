@@ -167,12 +167,16 @@ function parse(raw: unknown): ChatResult {
 
 type Vars = Record<string, unknown>;
 
+/** A filled value as header/query/text: strings as they are, anything else as JSON. */
+const asText = (value: unknown): string =>
+  value === undefined || value === null ? "" : typeof value === "string" ? value : JSON.stringify(value);
+
 const textOf = (content: unknown): string =>
   typeof content === "string"
     ? content
     : Array.isArray(content)
       ? content
-          .map((part) => (typeof part === "string" ? part : String((part as { text?: unknown }).text ?? "")))
+          .map((part) => (typeof part === "string" ? part : asText((part as { text?: unknown }).text)))
           .join("")
       : JSON.stringify(content ?? "");
 
@@ -243,7 +247,7 @@ function buildUrl(baseUrl: string, api: ApiFormat | undefined, vars: Vars): stri
   const suffix =
     api?.path === undefined ? "/chat/completions" : api.path === "" ? "" : `/${api.path.replace(/^\/+/, "")}`;
   const url = new URL(`${base}${suffix}`);
-  for (const [k, v] of Object.entries(api?.query ?? {})) url.searchParams.set(k, String(fill(v, vars) ?? ""));
+  for (const [k, v] of Object.entries(api?.query ?? {})) url.searchParams.set(k, asText(fill(v, vars)));
   return url.toString();
 }
 
@@ -255,8 +259,7 @@ function buildHeaders(
   const headers: Record<string, string> = { "content-type": "application/json" };
   const auth = api?.auth ?? { header: "authorization", prefix: "Bearer " };
   if (apiKey && auth !== "none") headers[auth.header.toLowerCase()] = `${auth.prefix ?? ""}${apiKey}`;
-  for (const [k, v] of Object.entries(api?.headers ?? {}))
-    headers[k.toLowerCase()] = String(fill(v, vars) ?? "");
+  for (const [k, v] of Object.entries(api?.headers ?? {})) headers[k.toLowerCase()] = asText(fill(v, vars));
   return headers;
 }
 

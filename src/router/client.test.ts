@@ -14,9 +14,9 @@ const request = {
 /** A fetch that records the call and answers with `reply`. */
 function fakeFetch(reply: unknown) {
   const calls: { url: string; init: RequestInit }[] = [];
-  const impl = (async (url: string | URL, init?: RequestInit) => {
+  const impl = ((url: string | URL, init?: RequestInit) => {
     calls.push({ url: String(url), init: init ?? {} });
-    return new Response(JSON.stringify(reply), { status: 200 });
+    return Promise.resolve(new Response(JSON.stringify(reply), { status: 200 }));
   }) as typeof fetch;
   return { impl, calls };
 }
@@ -72,7 +72,7 @@ describe("chat: an organiser's own format (models.yaml `api`)", () => {
     expect(headers["x-api-key"]).toBe("secret");
     expect(headers.authorization).toBeUndefined();
     expect(headers["x-team"]).toBe("larpers");
-    expect(JSON.parse(String(f.calls[0]?.init.body))).toEqual({
+    expect(JSON.parse(f.calls[0]?.init.body as string)).toEqual({
       model_name: "tier-1",
       system_prompt: "Be brief.",
       input: "Hello",
@@ -107,7 +107,9 @@ describe("chat: an organiser's own format (models.yaml `api`)", () => {
       },
     });
     expect(f.calls[0]?.url).toBe("https://org.test/?key=k1");
-    expect(JSON.parse(String(f.calls[0]?.init.body))).toEqual({ prompt: "system: Be brief.\n\nuser: Hello" });
+    expect(JSON.parse(f.calls[0]?.init.body as string)).toEqual({
+      prompt: "system: Be brief.\n\nuser: Hello",
+    });
   });
 });
 

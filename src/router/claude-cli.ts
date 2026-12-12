@@ -156,7 +156,7 @@ export async function claudeCliChat(
     "--system-prompt-file",
     systemFile,
     "--max-budget-usd",
-    String(Math.max(0.01, cap - spend.usd).toFixed(2)),
+    Math.max(0.01, cap - spend.usd).toFixed(2),
   ];
   try {
     const raw = await new Promise<string>((resolve, reject) => {
