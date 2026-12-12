@@ -62,7 +62,7 @@ async function baseBranch(runner: Runner, target: string): Promise<string> {
 }
 
 /** Copy the run's trail into the worktree. Returns true when something was copied. */
-function copyTrail(store: RunStore, dir: string): boolean {
+export function copyTrail(store: RunStore, dir: string): boolean {
   let copied = false;
   const logs = path.join(store.target, ".factory", TARGET_LOG_FOLDER, store.runId);
   if (existsSync(logs)) {
